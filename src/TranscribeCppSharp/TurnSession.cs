@@ -165,7 +165,7 @@ public sealed class TurnSession : IDisposable
         {
             RunNative(pcm, runParams);
         }
-        catch (TranscribeException ex) when (ex.StatusCode == Status.ErrAborted)
+        catch (TranscribeException ex) when (ex.StatusCode == Status.ErrAborted && ct.IsCancellationRequested)
         {
             throw new OperationCanceledException(ct);
         }

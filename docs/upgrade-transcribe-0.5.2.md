@@ -164,10 +164,10 @@ build + `dotnet test` verts, `check-upstream.sh`, `scripts/regenerate-bindings.s
 (SAVA Q8_0) sur audio réel `jfk.wav`, contre la lib native v0.5.2 : rôles, info, `run`, streaming,
 `feed_batch`, `flush`, `reset`, seuils, `ErrNotImplemented`/`ErrUnsupportedRole`, timings. JFK
 (`…and ask not what your country can do for you.`) → Smart Turn P≈0.946 / tour fini.
+**Annulation** (`SetAbortCallback`, `CancellationToken`) testée (`TurnAbortTests`, `TurnSessionTests`).
 
 **Non vérifié / hypothèse.** Aucune mesure de *qualité métier*. Que TURN améliore la segmentation
 voiceprint, la calibration FAR/FRR, ou le classement des locuteurs est **à tester**, pas acquis.
-Annulation (`SetAbortCallback` / `CancellationToken`) exposée mais **pas exercée**.
 TURN **ne** fait **pas** d'identification de locuteur.
 
 ## 6. Réponse directe : la détection de fin de tour est-elle utile pour les voiceprints ?
