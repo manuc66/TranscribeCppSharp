@@ -132,13 +132,13 @@ fetch_verified \
     "Sortformer diarizer Q8_0 (~139 MB)"
 
 fetch_verified \
-    "https://huggingface.co/handy-computer/smart-turn-v3.2-gguf/resolve/main/smart-turn-v3.2-Q8_0.gguf" \
+    "https://huggingface.co/handy-computer/smart-turn-v3.2-gguf/resolve/c298dfe77553dc2f15a2b2ffee6d256abf96e82a/smart-turn-v3.2-Q8_0.gguf" \
     "$MODEL_DIR/smart-turn-v3.2-Q8_0.gguf" \
     "23ff4cde7f41b2466cfe39ef273ef67d84c00fe203a732b808eafceecdb25982" \
     "Smart Turn v3.2 end-of-turn Q8_0 (~10.6 MB)"
 
 fetch_verified \
-    "https://huggingface.co/handy-computer/sava-gguf/resolve/main/sava-Q8_0.gguf" \
+    "https://huggingface.co/handy-computer/sava-gguf/resolve/14148ff23a26fb049b8491388b9b23c3ddd05834/sava-Q8_0.gguf" \
     "$MODEL_DIR/sava-Q8_0.gguf" \
     "b44d5ce86b6d45e53284b134b498d3f785c873e36cdc41befe848f00f68620b8" \
     "SAVA end-of-turn + VAD streaming Q8_0 (~28.5 MB)"
