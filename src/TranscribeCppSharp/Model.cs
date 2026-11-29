@@ -160,6 +160,56 @@ public sealed class Model : IDisposable
     }
 
     /// <summary>
+    /// Whether the model accepts an extension of <paramref name="kind"/> in
+    /// <paramref name="slot"/> (<c>transcribe_model_accepts_ext_kind</c>).
+    /// </summary>
+    public bool AcceptsExtKind(ExtSlot slot, uint kind)
+    {
+        ThrowIfDisposed();
+        return NativeMethods.ModelAcceptsExtKind(handle, slot, kind);
+    }
+
+    /// <summary>
+    /// Validate the universal shape of an extension before a family casts it
+    /// (<c>transcribe_ext_check</c>): null ext is OK; size &lt; sizeof(transcribe_ext)
+    /// or min_size, or kind mismatch, returns an error status. Returns
+    /// <see cref="Status"/> rather than throwing.
+    /// </summary>
+    public static Status CheckExt(IntPtr ext, uint expectedKind, ulong minSize)
+        => NativeMethods.ExtCheck(ext, expectedKind, minSize);
+
+    /// <summary>Create an end-of-turn detection session from this model (upstream transcribe.cpp 0.5).</summary>
+    /// <exception cref="TranscribeException"><see cref="Status.ErrUnsupportedRole"/> when the model does not serve <see cref="TranscribeRole.Turn"/>.</exception>
+    public TurnSession CreateTurnSession(Action<TurnSessionParamsBuilder>? configure = null)
+    {
+        ThrowIfDisposed();
+        return TurnSession.Create(handle, this, configure);
+    }
+
+    /// <summary>
+    /// Facts about the model as an end-of-turn detector. Throws a
+    /// <see cref="TranscribeException"/> with <see cref="Status.ErrUnsupportedRole"/>
+    /// when the model does not serve <see cref="TranscribeRole.Turn"/>.
+    /// </summary>
+    public TurnSession.TurnInfo GetTurnInfo()
+    {
+        ThrowIfDisposed();
+        var size = (int)NativeMethods.AbiStructSize(AbiStruct.AbiTurnInfo);
+        return StackAllocHelper.RunWithBuffer(size, ptr =>
+        {
+            NativeMethods.TurnInfoInit(ptr);
+            var status = NativeMethods.TurnGetInfo(handle, ptr);
+            if (status != Status.Ok)
+            {
+                throw new TranscribeException(status, nameof(NativeMethods.TurnGetInfo));
+            }
+
+            var info = Marshal.PtrToStructure<Interop.TurnInfo>(ptr);
+            return new TurnSession.TurnInfo(info.sampleRate, info.maxAudioMs, info.frameSamples, info.hasSpeech, info.threshold);
+        });
+    }
+
+    /// <summary>
     /// Facts about the model as a voice-activity detector. Throws a
     /// <see cref="TranscribeException"/> with <see cref="Status.ErrUnsupportedRole"/>
     /// when the model does not serve <see cref="TranscribeRole.Vad"/>.
