@@ -137,6 +137,12 @@ fetch_verified \
     "23ff4cde7f41b2466cfe39ef273ef67d84c00fe203a732b808eafceecdb25982" \
     "Smart Turn v3.2 end-of-turn Q8_0 (~10.6 MB)"
 
+fetch_verified \
+    "https://huggingface.co/handy-computer/sava-gguf/resolve/main/sava-Q8_0.gguf" \
+    "$MODEL_DIR/sava-Q8_0.gguf" \
+    "b44d5ce86b6d45e53284b134b498d3f785c873e36cdc41befe848f00f68620b8" \
+    "SAVA end-of-turn + VAD streaming Q8_0 (~28.5 MB)"
+
 # Set library path for native library (the CopyNativeLib target also places the
 # libs in the app output dir, which the DllImportResolver checks first; these env
 # vars are a belt-and-braces fallback and are only meaningful on Unix).
