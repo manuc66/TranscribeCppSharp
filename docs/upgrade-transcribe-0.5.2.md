@@ -71,8 +71,9 @@ Ce qui change pour la branche identification :
 
 ## 3. Potentiel lien : détection de fin de tour + identification des locuteurs
 
-*Votre phrase semble coupée après « car potentiellement la détection de fin de tour… ». Ce qui suit
-est le raisonnement honnête, à valider avec vous, pas une décision prise.*
+*Intention clarifiée : « potentiellement la détection de fin de tour peut être utile pour les
+voiceprints, ou pas en fait ». Voir le verdict en §6. Le raisonnement ci-dessous reste à valider
+par mesure, pas une décision prise.*
 
 **Ce que la détection de fin de tour EST (v0.5.2, rôle TURN).**
 Modèle qui écoute l'audio 16 kHz mono et renvoie une **probabilité que le locuteur a fini son tour**
@@ -109,8 +110,8 @@ seulement *si* le tour est fini. Elle ne remplace pas Sortformer ni le voiceprin
    appel (« many users talk to one model, much faster than one feed each ») — pertinent pour
    `feat/meeting-analytics*`. Batching de flux ≠ attribution de locuteur ; combiner TURN (quand
    couper) + diarisation (qui parle) + voiceprint (quelle personne).
-4. **Interaction avec votre recherche anti-biais.**
-   *(Note de session précédente : « Biais humains dans le classement des corpus ».)*
+4. **Interaction avec une recherche anti-biais.**
+   *(Cf. session LexiSharp « Biais humains dans le classement des corpus ».)*
    Si la segmentation change (frontières de tour vs silence), **les distributions d'entrée du
    classement/voiceprint changent** → risque de décalage de calibration, et tout audit de biais sur
    le classement des corpus/locuteurs devrait être refait sur les segments produits par TURN.
@@ -129,8 +130,8 @@ Exposer une surface C# haut niveau pour `transcribe_turn_*` (rôle `Turn`, sessi
 `transcribe_turn_result`, speech probs), fournir/épingler les modèles **Smart Turn v3.2** / **SAVA**
 (`.gguf`, SHA-256, comme pour le modèle sherpa-onnx), décider de la règle de seuil
 (`threshold`, 0.5 vs 0.9), et concevoir le pipeline segmentation → diarisation → voiceprint.
-La question exacte derrière « potentiellement la détection de fin de tour… » n'est pas visible
-(message coupé) — à clarifier avec vous.
+**Verdict honnête (voir §6).** Potentiellement utile, pas garanti ; probablement *complémentaire*
+plutôt que remplaçante ; à mesurer.
 
 ## 4. Coordination entre branches (IMPORTANT)
 
@@ -161,5 +162,53 @@ build + `dotnet test` verts, `check-upstream.sh`, `scripts/regenerate-bindings.s
 
 **Non vérifié / hypothèse.** Aucune mesure de qualité propre. Que TURN améliore la segmentation
 voiceprint, la calibration FAR/FRR, ou le classement des locuteurs est **à tester**, pas acquis.
-TURN **ne** fait **pas** d'identification de locuteur. Votre phrase finale est **tronquée** ;
-l'intention exacte (fusion ? conflit ? complément ?) n'est pas connue.
+TURN **ne** fait **pas** d'identification de locuteur.
+
+## 6. Réponse directe : la détection de fin de tour est-elle utile pour les voiceprints ?
+
+**« Peut-être. Pas garanti. À mesurer. »** La plupart du travail de segmentation nécessaire au
+voiceprint est déjà couvert, et la détection de fin de tour n'attaque qu'une partie.
+
+**D'abord, une précision de vocabulaire.** `SpeakerSnippetExtractor` appelle `turn` ce qui est en
+réalité un **segment de diarisation** (`SpeakerSegmentResult(Start, End, SpeakerId, Probability)`,
+sorti de `DiarizeSession`, ex. Sortformer). Le `turn` de `SpeakerSnippetExtractor`, ce n'est **pas**
+un `transcribe_turn_*` TURN. La détection de fin de tour v0.5.2 serait une **raffinement en amont**,
+pas un remplacement.
+
+**Ce dont un voiceprint a réellement besoin d'une segmentation :**
+1. **Pureté locuteur** — snippet = seulement la personne cible. → **Diarisation** (Sortformer),
+   pas TURN. TURN ne sépare pas les locuteurs.
+2. **Frontières propres** — ne pas couper un mot, ne pas inclure de silence/autre voix au bord. →
+   **VAD Silero + `paddingMs`** aujourd'hui. TURN peut **nettoyer la fin de parole**.
+3. **Durée suffisante** pour un embedding stable. → déjà `minTurnMs`, `MaxSnippetMs`, politiques
+   `AudioQuality*` ; (cf. session précédente : **pas de durée universelle codée**, `minTurnMs=0`,
+   `SourceSampleCount=1` possibles).
+4. **Qualité acoustique** — pas d'overlap, pas de bruit, pas de musique. → `AudioQualityAnalyzer`,
+   `AudioQualityPolicy`, `VoiceprintQualityAnalyzer` ; **TURN ne détecte pas l'overlap.**
+
+**Ce que la fin de tour apporte, et ce qu'elle n'apporte pas.**
+- ✅ Frontière *fin de parole* plus fiable que « silence dépassé X ms » (le modèle écoute comment on
+  parle, pas juste une pause — une pause n'est pas une fin de tour).
+- ✅ Souvent, fin de tour ≈ changement de locuteur en turn-taking propre → snippet mono-locuteur.
+- ❌ Ne dit **pas qui** parle. Ne dit **pas** changement de locuteur. Un changement de locuteur peut
+  arriver **sans** fin de tour (interruption/overlap, back-channel « mhm », intervention) ; une fin
+  de tour peut arriver **sans** changement (même locuteur continue après une pause, pensée finie).
+- ❌ N'enlève pas l'overlap ni améliore l'acoustique.
+- ❌ Ne remplace pas la diarisation ni le voiceprint.
+
+**Faut-il l'ajouter à la branche identification ?**
+**Complémentaire, à évaluer** — pas un remplacement. Garder diarisation (pureté) + VAD (silence) +
+qualité ; tester TURN pour **affiner les frontières** des snippets. **Mesurer avant de conclure**,
+sur le même corpus, avec les outils déjà présents : `DiarizedVoiceprintSmoke`
+(Sortformer → SpeakerSnippetExtractor → matcher), `PersonCorrectEvaluation`, **FAR/FRR**
+(`PersonCorrectEvaluator`), `AmbiguityRechecker`, `VoiceprintQualityAnalyzer`.
+Comparer trois configurations de segmentation identiques par ailleurs : (a) diarisation seule,
+(b) diarisation + VAD/Silero, (c) (a ou b) + TURN. Regarder : score de match, FAR/FRR,
+taux d'enrôlement accepté, durée moyenne snippet, et **toute métrique de calibration/biais**
+(la segmentation change la distribution d'entrée ; refaire l'audit). Si (c) ne bat pas (b)
+significativement sur les mêmes données, **ne pas en dépendre**.
+
+**Réponse courte pour ton collègue :** « utile potentiellement pour nettoyer les frontières de tour
+→ snippets voiceprint plus propres, surtout les fins de parole et le turn-taking simple ; à défaut,
+la diarisation + VAD + qualité existantes suffisent souvent. Pas un substitut à l'identification.
+À trancher par une mesure FAR/FRR. »
