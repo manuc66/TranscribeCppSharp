@@ -1,6 +1,6 @@
 # Note pour la personne qui travaille sur l'identification des locuteurs
 
-*Concerne la branche `feat/upgrade-transcribe-0.5.2` (créée depuis `feat/local-voiceprint`).*
+*Concerne la branche `feat/upgrade-transcribe-0.5.2` (rebasée sur `origin/main` ; ne contient PAS la branche identification `feat/local-voiceprint`).*
 
 ## 1. Ce que fait cette branche
 
@@ -145,11 +145,11 @@ besoin de transcribe.cpp v0.5.2 ; sinon merger `feat/upgrade-transcribe-0.5.2` d
 - `catalog/PINNED.json`, `catalog/SHA256SUMS`, `catalog/catalog.zip`, `catalog/README.md`
 - `tests/.../CatalogPinningTests.cs`, `UpstreamCatalogEmbeddingTests.cs`, `UpstreamCatalogDetailTests.cs`
 
-Branches locuteur connues : `feat/local-voiceprint` (base de cette branche),
+Branches locuteur connues : `feat/local-voiceprint`,
 `feat/meeting-analytics`, `feat/meeting-analytics-voiceprint`
 (worktree `/tmp/opencode/TranscribeCppSharp-meeting-voiceprint`), `feat/meeting-analytics-voiceprint`.
-Si votre branche identification n'est pas `feat/local-voiceprint`, rebasez la vôtre sur celle-ci
-plutôt que de refaire les étapes 1–4 à la main.
+Si votre branche identification (ex. `feat/local-voiceprint`) n'inclut pas cette branche, rebasez
+la vôtre sur `feat/upgrade-transcribe-0.5.2` plutôt que de refaire les étapes 1–4 à la main.
 
 ## 5. Faits vérifiés vs hypothèses
 
