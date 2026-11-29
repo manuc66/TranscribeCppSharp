@@ -108,6 +108,11 @@ en haut niveau** par `TurnSession` + `TurnParamsBuilder` + `TurnSessionParamsBui
 `TurnParams.threshold` : `TurnParamsBuilder.WithThreshold` (négatif → défaut modèle).
 `TurnSessionParams.n_threads` : `TurnSessionParamsBuilder.WithThreads`.
 
+**Vérifié en exécution réelle** : `TurnSessionTests` (Smart Turn v3.2 Q8_0, 8 tests) +
+`SavaTurnStreamingTests` (SAVA Q8_0, 5 tests) + vérification console manuelle, contre le natif
+v0.5.2 et `jfk.wav`. Modèles téléchargés avec SHA-256 épinglé dans `scripts/run-integration-tests.sh`.
+**Annulation** (`SetAbortCallback`, `CancellationToken`) exposée, **non exercée**.
+
 **Modèles** (non bundlés upstream) : `smart-turn-v3.2` (Pipecat; clip 8 s; pas streaming; seuil 0.5),
 `sava` (Inworld; streaming 40 ms; `has_speech`; seuil 0.9; rôle VAD aussi). Catalogue v0.5.2 inclus ;
 non ajoutés au `models.json` de l'app (décision produit).
