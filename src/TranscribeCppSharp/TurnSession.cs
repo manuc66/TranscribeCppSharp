@@ -26,6 +26,10 @@ public sealed class TurnSession : IDisposable
     // NOSONAR S4487
     private readonly Model model;
     private readonly IntPtr handle;
+
+    // Rooted for the session lifetime: the native library keeps this pointer.
+    // Sonar S1450 would make it a local, which would let it be collected.
+    // NOSONAR S1450
     private readonly AbortCallback abortCallback;
     private Func<bool>? userAbort;
     private CancellationToken cancellation;
@@ -148,7 +152,7 @@ public sealed class TurnSession : IDisposable
     {
         ThrowIfDisposed();
         ct.ThrowIfCancellationRequested();
-        ArgumentOutOfRangeException.ThrowIfZero(pcm.Length, nameof(pcm));
+        ArgumentOutOfRangeException.ThrowIfZero(pcm.Length);
 
         using var runParams = new TurnParamsBuilder();
         configure?.Invoke(runParams);
@@ -213,6 +217,21 @@ public sealed class TurnSession : IDisposable
         ArgumentNullException.ThrowIfNull(pcm);
         ArgumentNullException.ThrowIfNull(nSamples);
 
+        int n = ValidateBatch(sessions, pcm, nSamples);
+        using var batch = BatchBuffers.Allocate(sessions, pcm, nSamples, n);
+
+        var status = NativeMethods.TurnStreamFeedBatch(batch.Sessions, batch.Pcm, batch.Counts, n);
+        if (status != Status.Ok)
+        {
+            throw new TranscribeException(status, nameof(NativeMethods.TurnStreamFeedBatch));
+        }
+    }
+
+    private static int ValidateBatch(
+        IReadOnlyList<TurnSession> sessions,
+        IReadOnlyList<float[]> pcm,
+        IReadOnlyList<int> nSamples)
+    {
         int n = sessions.Count;
         ArgumentOutOfRangeException.ThrowIfLessThan(n, 1);
         if (pcm.Count != n || nSamples.Count != n)
@@ -231,16 +250,37 @@ public sealed class TurnSession : IDisposable
             }
         }
 
-        var sessionPtrs = new IntPtr[n];
-        var pcmPtrs = new IntPtr[n];
-        var counts = new int[n];
-        var allocated = new List<IntPtr>(n);
+        return n;
+    }
 
-        IntPtr sessionsPtr = IntPtr.Zero;
-        IntPtr pcmArrayPtr = IntPtr.Zero;
-        IntPtr countsPtr = IntPtr.Zero;
-        try
+    /// <summary>Unmanaged arrays for <c>transcribe_turn_stream_feed_batch</c>; freed on dispose.</summary>
+    private sealed class BatchBuffers : IDisposable
+    {
+        public IntPtr Sessions { get; private init; }
+        public IntPtr Pcm { get; private init; }
+        public IntPtr Counts { get; private init; }
+
+        private readonly List<IntPtr> allocated;
+
+        private BatchBuffers(IntPtr sessions, IntPtr pcm, IntPtr counts, List<IntPtr> allocated)
         {
+            Sessions = sessions;
+            Pcm = pcm;
+            Counts = counts;
+            this.allocated = allocated;
+        }
+
+        public static BatchBuffers Allocate(
+            IReadOnlyList<TurnSession> sessions,
+            IReadOnlyList<float[]> pcm,
+            IReadOnlyList<int> nSamples,
+            int n)
+        {
+            var sessionPtrs = new IntPtr[n];
+            var pcmPtrs = new IntPtr[n];
+            var counts = new int[n];
+            var allocated = new List<IntPtr>(n);
+
             for (int i = 0; i < n; i++)
             {
                 sessionPtrs[i] = sessions[i].handle;
@@ -260,16 +300,12 @@ public sealed class TurnSession : IDisposable
                     Marshal.Copy(buffer, 0, mem, count);
                     pcmPtrs[i] = mem;
                 }
-                else
-                {
-                    pcmPtrs[i] = IntPtr.Zero;
-                }
             }
 
             int ptrSize = IntPtr.Size;
-            sessionsPtr = Marshal.AllocHGlobal(n * ptrSize);
-            pcmArrayPtr = Marshal.AllocHGlobal(n * ptrSize);
-            countsPtr = Marshal.AllocHGlobal(n * sizeof(int));
+            IntPtr sessionsPtr = Marshal.AllocHGlobal(n * ptrSize);
+            IntPtr pcmArrayPtr = Marshal.AllocHGlobal(n * ptrSize);
+            IntPtr countsPtr = Marshal.AllocHGlobal(n * sizeof(int));
             for (int i = 0; i < n; i++)
             {
                 Marshal.WriteIntPtr(sessionsPtr, i * ptrSize, sessionPtrs[i]);
@@ -277,33 +313,32 @@ public sealed class TurnSession : IDisposable
                 Marshal.WriteInt32(countsPtr, i * sizeof(int), counts[i]);
             }
 
-            var status = NativeMethods.TurnStreamFeedBatch(sessionsPtr, pcmArrayPtr, countsPtr, n);
-            if (status != Status.Ok)
-            {
-                throw new TranscribeException(status, nameof(NativeMethods.TurnStreamFeedBatch));
-            }
+            return new BatchBuffers(sessionsPtr, pcmArrayPtr, countsPtr, allocated);
         }
-        finally
+
+        public void Dispose()
         {
-            if (sessionsPtr != IntPtr.Zero)
+            if (Sessions != IntPtr.Zero)
             {
-                Marshal.FreeHGlobal(sessionsPtr);
+                Marshal.FreeHGlobal(Sessions);
             }
 
-            if (pcmArrayPtr != IntPtr.Zero)
+            if (Pcm != IntPtr.Zero)
             {
-                Marshal.FreeHGlobal(pcmArrayPtr);
+                Marshal.FreeHGlobal(Pcm);
             }
 
-            if (countsPtr != IntPtr.Zero)
+            if (Counts != IntPtr.Zero)
             {
-                Marshal.FreeHGlobal(countsPtr);
+                Marshal.FreeHGlobal(Counts);
             }
 
             foreach (var mem in allocated)
             {
                 Marshal.FreeHGlobal(mem);
             }
+
+            GC.SuppressFinalize(this);
         }
     }
 
