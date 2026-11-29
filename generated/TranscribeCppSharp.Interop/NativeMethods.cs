@@ -255,6 +255,16 @@ public enum AbiStruct
     AbiVadParams = 26,
     AbiVadResult = 27,
     AbiVadSegment = 28,
+
+    /// <summary>
+    /// <para>
+    /// include/transcribe/turn.h
+    /// </para>
+    /// </summary>
+    AbiTurnInfo = 29,
+    AbiTurnSessionParams = 30,
+    AbiTurnParams = 31,
+    AbiTurnResult = 32,
 }
 
 /// <summary>
@@ -591,6 +601,7 @@ public enum Role
     RoleDiarize = 2,
     RoleLangid = 4,
     RoleVad = 8,
+    RoleTurn = 16,
 }
 
 /// <summary>
@@ -1000,9 +1011,9 @@ public struct BackendInitParams
 /// One registered compute device.
 /// </para>
 /// <para>
-/// name / description / kind / device_id are borrowed pointers into
-/// runtime-owned storage: valid for the life of the process, never freed by
-/// the caller.
+/// name / description / kind / device_id / device_uuid are borrowed pointers
+/// into runtime-owned storage: valid for the life of the process, never freed
+/// by the caller.
 /// </para>
 /// <para>
 /// kind is the library's vendor classification, one of: "cpu", "accel" (a
@@ -1014,6 +1025,13 @@ public struct BackendInitParams
 /// device_id is a stable hardware identifier when the backend reports one
 /// (for PCI devices the lower-case bus id "domain:bus:device.function", e.g.
 /// "0000:c1:00.0"), or NULL when unknown (e.g. Metal).
+/// </para>
+/// <para>
+/// device_uuid is the device's UUID as lower-case 8-4-4-4-12 hex, as
+/// <c>vulkaninfo</c> prints it, or NULL when unknown (Vulkan and CUDA report one).
+/// It is not guaranteed unique, and some drivers (Mesa, Intel) derive it from
+/// the PCI location. To find a saved device again, match device_uuid, then
+/// device_id, and compare kind.
 /// </para>
 /// <para>
 /// memory_total is the device's reported capacity in bytes. memory_free is a
@@ -1037,6 +1055,7 @@ public struct DeviceInfo
     public ulong memoryTotal;
     public ulong memoryFree;
     public DeviceType deviceType;
+    public IntPtr deviceUuid;
 }
 
 /// <summary>
@@ -1063,8 +1082,9 @@ public struct DeviceInfo
 /// rejected with TRANSCRIBE_ERR_INVALID_ARG.
 /// </para>
 /// <para>
-/// Handles are process-local. Persist device_id (when available), then
-/// enumerate and resolve a fresh handle in each process.
+/// Handles are process-local. Persist device_uuid or device_id (when
+/// available), then enumerate and resolve a fresh handle in each
+/// process.
 /// </para>
 /// <para>
 /// no_mmap: false (the default) memory-maps the model file and serves the
@@ -2086,6 +2106,136 @@ public struct SortformerDiarizeExt
 
 /// <summary>
 /// <para>
+/// What a turn model needs and supports.
+/// </para>
+/// </summary>
+[StructLayout(LayoutKind.Sequential, Pack = 8)]
+public struct TurnInfo
+{
+    public ulong structSize;
+    public int sampleRate;
+
+    /// <summary>
+    /// <para>
+    /// Longest audio transcribe_turn_run looks at; longer audio is scored on
+    /// its last max_audio_ms. 0 means no limit.
+    /// </para>
+    /// </summary>
+    public int maxAudioMs;
+
+    /// <summary>
+    /// <para>
+    /// Samples per frame for streaming; 0 means the model cannot stream.
+    /// </para>
+    /// </summary>
+    public int frameSamples;
+
+    /// <summary>
+    /// <para>
+    /// True if the model also returns a speech probability for each frame
+    /// (transcribe_turn_speech_probs), so no separate VAD is needed.
+    /// </para>
+    /// </summary>
+    [MarshalAs(UnmanagedType.I1)]
+    public bool hasSpeech;
+
+    /// <summary>
+    /// <para>
+    /// The model's recommended cut-off: the default threshold.
+    /// </para>
+    /// </summary>
+    public double threshold;
+}
+
+[StructLayout(LayoutKind.Sequential, Pack = 8)]
+public struct TurnSessionParams
+{
+    public ulong structSize;
+    public int nThreads;
+}
+
+/// <summary>
+/// <para>
+/// Settings for transcribe_turn_run. Call transcribe_turn_params_init to set
+/// the defaults.
+/// </para>
+/// </summary>
+[StructLayout(LayoutKind.Sequential, Pack = 8)]
+public struct TurnParams
+{
+    public ulong structSize;
+
+    /// <summary>
+    /// <para>
+    /// Probability at or above which the turn counts as ended. Default: -1;
+    /// any negative value uses transcribe_turn_info::threshold. Otherwise use
+    /// 0 to 1.
+    /// </para>
+    /// </summary>
+    public double threshold;
+}
+
+/// <summary>
+/// <para>
+/// Summary of the last run, feed or flush.
+/// </para>
+/// </summary>
+[StructLayout(LayoutKind.Sequential, Pack = 8)]
+public struct TurnResult
+{
+    public ulong structSize;
+
+    /// <summary>
+    /// <para>
+    /// After run: the probability that the turn has ended at the end of the
+    /// clip, and whether p reached the threshold. 0 and false after feed or
+    /// flush.
+    /// </para>
+    /// </summary>
+    public float p;
+    [MarshalAs(UnmanagedType.I1)]
+    public bool ended;
+
+    /// <summary>
+    /// <para>
+    /// Number of per-frame turn probabilities (transcribe_turn_probs);
+    /// probability i is for the end of frame first_frame + i. Always 0 for
+    /// models that cannot stream.
+    /// </para>
+    /// </summary>
+    public int nProbs;
+
+    /// <summary>
+    /// <para>
+    /// Index of the first returned frame, counting from 0. Always 0 after
+    /// run. For feed or flush, counts frames processed before this call.
+    /// A frame starts at sample: frame index * frame_samples.
+    /// </para>
+    /// </summary>
+    public long firstFrame;
+
+    /// <summary>
+    /// <para>
+    /// Number of per-frame speech probabilities
+    /// (transcribe_turn_speech_probs) and the index of their first frame.
+    /// Always 0 when has_speech is false.
+    /// </para>
+    /// <para>
+    /// A model may judge speech a fixed number of frames late (lookahead;
+    /// SAVA: 3). In a stream, the speech probability of frame t then arrives
+    /// with the turn probability of frame t + lookahead; after a feed that
+    /// returns speech probabilities, lookahead =
+    /// (first_frame + n_probs) - (speech_first_frame + n_speech_probs).
+    /// Flush returns the speech probabilities still missing. After run,
+    /// every frame has both.
+    /// </para>
+    /// </summary>
+    public int nSpeechProbs;
+    public long speechFirstFrame;
+}
+
+/// <summary>
+/// <para>
 /// Audio requirements of a VAD model.
 /// </para>
 /// </summary>
@@ -2185,7 +2335,7 @@ public struct VadResult
     /// <summary>
     /// <para>
     /// Index of the first returned frame, counting from 0. Always 0 after
-    /// run. For feed or flush, counts frames processed before this call.
+    /// run. For feed or flush, counts frames judged before this call.
     /// A frame starts at sample: frame index * frame_samples.
     /// </para>
     /// </summary>
@@ -2422,7 +2572,7 @@ internal static class AbiLayout
     [
         ("Ext", 16, 8, [("size", 0), ("kind", 8)]),
         ("BackendInitParams", 24, 8, [("structSize", 0), ("artifactDir", 8), ("allowedBackends", 16)]),
-        ("DeviceInfo", 64, 8, [("structSize", 0), ("name", 8), ("description", 16), ("kind", 24), ("deviceId", 32), ("memoryTotal", 40), ("memoryFree", 48), ("deviceType", 56)]),
+        ("DeviceInfo", 72, 8, [("structSize", 0), ("name", 8), ("description", 16), ("kind", 24), ("deviceId", 32), ("memoryTotal", 40), ("memoryFree", 48), ("deviceType", 56), ("deviceUuid", 64)]),
         ("ModelLoadParams", 32, 8, [("structSize", 0), ("backend", 8), ("device", 16), ("noMmap", 24)]),
         ("SessionParams", 24, 8, [("structSize", 0), ("nThreads", 8), ("kvType", 12), ("nCtx", 16)]),
         ("RunParams", 104, 8, [("structSize", 0), ("task", 8), ("timestamps", 12), ("pnc", 16), ("itn", 20), ("diarize", 24), ("language", 32), ("targetLanguage", 40), ("keepSpecialTags", 48), ("family", 56), ("specKDrafts", 64), ("vocabulary", 72), ("nVocabulary", 80), ("prompt", 88), ("prefix", 96)]),
@@ -2448,6 +2598,10 @@ internal static class AbiLayout
         ("ParakeetStreamExt", 24, 8, [("ext", 0), ("attContextRight", 16)]),
         ("ParakeetBufferedStreamExt", 32, 8, [("ext", 0), ("leftMs", 16), ("chunkMs", 20), ("rightMs", 24)]),
         ("SortformerDiarizeExt", 24, 8, [("ext", 0), ("preset", 16)]),
+        ("TurnInfo", 32, 8, [("structSize", 0), ("sampleRate", 8), ("maxAudioMs", 12), ("frameSamples", 16), ("hasSpeech", 20), ("threshold", 24)]),
+        ("TurnSessionParams", 16, 8, [("structSize", 0), ("nThreads", 8)]),
+        ("TurnParams", 16, 8, [("structSize", 0), ("threshold", 8)]),
+        ("TurnResult", 48, 8, [("structSize", 0), ("p", 8), ("ended", 12), ("nProbs", 16), ("firstFrame", 24), ("nSpeechProbs", 32), ("speechFirstFrame", 40)]),
         ("VadInfo", 16, 8, [("structSize", 0), ("sampleRate", 8), ("frameSamples", 12)]),
         ("VadSessionParams", 16, 8, [("structSize", 0), ("nThreads", 8)]),
         ("VadParams", 40, 8, [("structSize", 0), ("threshold", 8), ("negThreshold", 16), ("minSpeechMs", 24), ("minSilenceMs", 28), ("speechPadMs", 32), ("maxSpeechMs", 36)]),
@@ -4043,6 +4197,177 @@ internal static partial class NativeMethods
     /// Call each struct's init function before using it.
     /// </para>
     /// </summary>
+    [LibraryImport(LibName, EntryPoint = "transcribe_turn_info_init", StringMarshalling = StringMarshalling.Utf8)]
+    public static partial void TurnInfoInit(IntPtr /* transcribe_turn_info */ @out);
+
+    [LibraryImport(LibName, EntryPoint = "transcribe_turn_session_params_init", StringMarshalling = StringMarshalling.Utf8)]
+    public static partial void TurnSessionParamsInit(IntPtr /* transcribe_turn_session_params */ @params);
+
+    /// <summary>
+    /// <para>
+    /// Clear the struct and set the default settings documented above.
+    /// </para>
+    /// </summary>
+    [LibraryImport(LibName, EntryPoint = "transcribe_turn_params_init", StringMarshalling = StringMarshalling.Utf8)]
+    public static partial void TurnParamsInit(IntPtr /* transcribe_turn_params */ @params);
+
+    [LibraryImport(LibName, EntryPoint = "transcribe_turn_result_init", StringMarshalling = StringMarshalling.Utf8)]
+    public static partial void TurnResultInit(IntPtr /* transcribe_turn_result */ @out);
+
+    /// <summary>
+    /// <para>
+    /// Get what the model needs and supports.
+    /// Returns UNSUPPORTED_ROLE if the model cannot detect turn ends.
+    /// </para>
+    /// </summary>
+    [LibraryImport(LibName, EntryPoint = "transcribe_turn_get_info", StringMarshalling = StringMarshalling.Utf8)]
+    public static partial Status TurnGetInfo(IntPtr model, IntPtr /* transcribe_turn_info */ @out);
+
+    /// <summary>
+    /// <para>
+    /// Create a session for processing audio. NULL params uses defaults.
+    /// Returns UNSUPPORTED_ROLE if the model cannot detect turn ends.
+    /// On failure, *out_session is NULL.
+    /// </para>
+    /// </summary>
+    [LibraryImport(LibName, EntryPoint = "transcribe_turn_session_init", StringMarshalling = StringMarshalling.Utf8)]
+    public static partial Status TurnSessionInit(IntPtr model, IntPtr /* transcribe_turn_session_params */ @params, IntPtr outSession);
+
+    /// <summary>
+    /// <para>
+    /// Free the session. NULL does nothing.
+    /// </para>
+    /// </summary>
+    [LibraryImport(LibName, EntryPoint = "transcribe_turn_session_free", StringMarshalling = StringMarshalling.Utf8)]
+    public static partial void TurnSessionFree(IntPtr /* transcribe_turn_session */ session);
+
+    /// <summary>
+    /// <para>
+    /// Check this callback during run, feed, feed_batch or flush. Return true to
+    /// stop processing with TRANSCRIBE_ERR_ABORTED.
+    /// </para>
+    /// </summary>
+    [LibraryImport(LibName, EntryPoint = "transcribe_turn_set_abort_callback", StringMarshalling = StringMarshalling.Utf8)]
+    public static partial void TurnSetAbortCallback(IntPtr /* transcribe_turn_session */ session, AbortCallback cb, IntPtr userData);
+
+    /// <summary>
+    /// <para>
+    /// Score one clip: has the turn ended at the end of this audio? Pass the
+    /// current turn's audio, from where the speaker started, with no NaN or
+    /// infinite values; n_samples > 0. NULL params uses defaults.
+    /// </para>
+    /// <para>
+    /// Discards any live stream and replaces the last result. Audio longer than
+    /// max_audio_ms is scored on its last max_audio_ms. Models that can stream
+    /// also return a probability for every frame.
+    /// </para>
+    /// <para>
+    /// Invalid input (NULL session or pcm, invalid n_samples, NaN, infinity or
+    /// out-of-range settings) leaves the stream and last result unchanged.
+    /// </para>
+    /// </summary>
+    [LibraryImport(LibName, EntryPoint = "transcribe_turn_run", StringMarshalling = StringMarshalling.Utf8)]
+    public static partial Status TurnRun(IntPtr /* transcribe_turn_session */ session, ReadOnlySpan<float> pcm, int nSamples, IntPtr /* transcribe_turn_params */ @params);
+
+    /// <summary>
+    /// <para>
+    /// Process incoming audio with no NaN or infinite values, keeping an
+    /// incomplete frame for the next call. n_samples may be 0; pcm may be NULL
+    /// then. Returns a turn probability for each frame completed during this
+    /// call and a speech probability for each frame the model judged.
+    /// Returns NOT_IMPLEMENTED if the model cannot stream.
+    /// </para>
+    /// <para>
+    /// The stream continues until stream_reset, stream_flush or run.
+    /// Invalid input (NULL session, NULL pcm with n_samples > 0, negative
+    /// n_samples, NaN or infinity) leaves the stream and last result unchanged.
+    /// An abort or processing error resets the stream and clears the result.
+    /// </para>
+    /// </summary>
+    [LibraryImport(LibName, EntryPoint = "transcribe_turn_stream_feed", StringMarshalling = StringMarshalling.Utf8)]
+    public static partial Status TurnStreamFeed(IntPtr /* transcribe_turn_session */ session, ReadOnlySpan<float> pcm, int nSamples);
+
+    /// <summary>
+    /// <para>
+    /// Feed several streams in one call: when many users talk to one model, it
+    /// processes them together, much faster than one feed each. Each session
+    /// ends up exactly as after transcribe_turn_stream_feed(sessions[i], pcm[i],
+    /// n_samples[i]); read each result from its own session. Uses the thread
+    /// count of sessions[0] and checks every session's abort callback. Returns
+    /// NOT_IMPLEMENTED if the model cannot stream.
+    /// </para>
+    /// <para>
+    /// n >= 1; the sessions must be distinct and of one model. Invalid input
+    /// (as for feed, or NULL arrays, a repeated session, mixed models) leaves
+    /// every stream and result unchanged. An abort or processing error resets
+    /// every listed stream and clears every result.
+    /// </para>
+    /// </summary>
+    [LibraryImport(LibName, EntryPoint = "transcribe_turn_stream_feed_batch", StringMarshalling = StringMarshalling.Utf8)]
+    public static partial Status TurnStreamFeedBatch(IntPtr sessions, IntPtr pcm, IntPtr nSamples, int n);
+
+    /// <summary>
+    /// <para>
+    /// Process leftover audio, zero padding the last frame, then end the stream.
+    /// Returns that frame's turn probability (if audio was left over) and the
+    /// speech probabilities of every frame not yet judged. The next feed starts
+    /// a new stream at frame 0.
+    /// </para>
+    /// </summary>
+    [LibraryImport(LibName, EntryPoint = "transcribe_turn_stream_flush", StringMarshalling = StringMarshalling.Utf8)]
+    public static partial Status TurnStreamFlush(IntPtr /* transcribe_turn_session */ session);
+
+    /// <summary>
+    /// <para>
+    /// Discard the stream and leftover audio without processing them; the next
+    /// feed starts at frame 0. Keeps the last result. NULL does nothing.
+    /// </para>
+    /// </summary>
+    [LibraryImport(LibName, EntryPoint = "transcribe_turn_stream_reset", StringMarshalling = StringMarshalling.Utf8)]
+    public static partial void TurnStreamReset(IntPtr /* transcribe_turn_session */ session);
+
+    /// <summary>
+    /// <para>
+    /// Get the summary of the last run, feed or flush.
+    /// Empty before any processing, and after an abort or processing error.
+    /// Invalid input leaves the previous result unchanged.
+    /// </para>
+    /// </summary>
+    [LibraryImport(LibName, EntryPoint = "transcribe_turn_get_result", StringMarshalling = StringMarshalling.Utf8)]
+    public static partial Status TurnGetResult(IntPtr /* transcribe_turn_session */ session, IntPtr /* transcribe_turn_result */ @out);
+
+    /// <summary>
+    /// <para>
+    /// Get the last call's n_probs turn probabilities or n_speech_probs speech
+    /// probabilities, or NULL if there are none. Do not free these pointers.
+    /// They are valid until the next run, feed, flush or session free.
+    /// </para>
+    /// </summary>
+    [LibraryImport(LibName, EntryPoint = "transcribe_turn_probs", StringMarshalling = StringMarshalling.Utf8)]
+    public static partial IntPtr TurnProbs(IntPtr /* transcribe_turn_session */ session);
+
+    [LibraryImport(LibName, EntryPoint = "transcribe_turn_speech_probs", StringMarshalling = StringMarshalling.Utf8)]
+    public static partial IntPtr TurnSpeechProbs(IntPtr /* transcribe_turn_session */ session);
+
+    /// <summary>
+    /// <para>
+    /// Get model load and last-call processing times in milliseconds. load_ms
+    /// is the load time; the others cover the last run, feed or flush (0 after
+    /// a failed one):
+    /// mel_ms     a separate audio front end (Smart Turn's log-mel); else 0.
+    /// encode_ms  the model's compute (SAVA: its front end included). After
+    /// feed_batch, the time of the batched computes it took part in.
+    /// decode_ms  0.
+    /// </para>
+    /// </summary>
+    [LibraryImport(LibName, EntryPoint = "transcribe_turn_get_timings", StringMarshalling = StringMarshalling.Utf8)]
+    public static partial Status TurnGetTimings(IntPtr /* transcribe_turn_session */ session, IntPtr /* transcribe_timings */ @out);
+
+    /// <summary>
+    /// <para>
+    /// Call each struct's init function before using it.
+    /// </para>
+    /// </summary>
     [LibraryImport(LibName, EntryPoint = "transcribe_vad_info_init", StringMarshalling = StringMarshalling.Utf8)]
     public static partial void VadInfoInit(IntPtr /* transcribe_vad_info */ @out);
 
@@ -4122,7 +4447,10 @@ internal static partial class NativeMethods
     /// <para>
     /// Process incoming audio. Keep incomplete frames for the next call.
     /// Input must be 16 kHz mono floats with no NaN or infinite values.
-    /// Returns a probability for each completed frame through transcribe_vad_probs.
+    /// Returns a probability for each frame the model judged during this call
+    /// through transcribe_vad_probs: each completed frame, or with a model that
+    /// looks ahead, the frames it can now judge (a fixed number of frames
+    /// behind the last completed one).
     /// n_samples may be 0; pcm may be NULL in that case.
     /// </para>
     /// <para>
@@ -4138,7 +4466,8 @@ internal static partial class NativeMethods
     /// <summary>
     /// <para>
     /// Process leftover audio, filling the last frame with zeros, then end
-    /// the stream. Returns one probability, or none if no audio was left over.
+    /// the stream. Returns the probabilities of every frame not yet judged
+    /// (with no lookahead: one, or none if no audio was left over).
     /// The next feed starts a new stream at frame 0.
     /// </para>
     /// </summary>
