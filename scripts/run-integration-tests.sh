@@ -131,6 +131,12 @@ fetch_verified \
     "a5dacdc650790266c7a362e54e6bf51952015487edaa606c4e11632bc32442a9" \
     "Sortformer diarizer Q8_0 (~139 MB)"
 
+fetch_verified \
+    "https://huggingface.co/handy-computer/smart-turn-v3.2-gguf/resolve/main/smart-turn-v3.2-Q8_0.gguf" \
+    "$MODEL_DIR/smart-turn-v3.2-Q8_0.gguf" \
+    "23ff4cde7f41b2466cfe39ef273ef67d84c00fe203a732b808eafceecdb25982" \
+    "Smart Turn v3.2 end-of-turn Q8_0 (~10.6 MB)"
+
 # Set library path for native library (the CopyNativeLib target also places the
 # libs in the app output dir, which the DllImportResolver checks first; these env
 # vars are a belt-and-braces fallback and are only meaningful on Unix).
