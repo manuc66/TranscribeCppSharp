@@ -36,4 +36,11 @@ public enum TranscribeRole
 
     /// <summary>Voice activity detection: <see cref="Model.CreateVadSession"/>.</summary>
     Vad = Role.RoleVad,
+
+    /// <summary>
+    /// End-of-turn detection (upstream transcribe.cpp 0.5): has the speaker
+    /// finished talking? Surfaced as a role flag; the turn API
+    /// (<c>transcribe_turn_*</c>) is not yet wrapped at the high level.
+    /// </summary>
+    Turn = Role.RoleTurn,
 }

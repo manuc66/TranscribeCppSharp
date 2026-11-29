@@ -152,7 +152,7 @@
  * exactly and refuses to load a native provider that does not match.
  */
 #define TRANSCRIBE_VERSION_MAJOR 0
-#define TRANSCRIBE_VERSION_MINOR 4
+#define TRANSCRIBE_VERSION_MINOR 5
 #define TRANSCRIBE_VERSION_PATCH 2
 
 #define TRANSCRIBE_VERSION_STRINGIZE_(x) #x
@@ -406,6 +406,11 @@ typedef enum {
     TRANSCRIBE_ABI_VAD_PARAMS             = 26,
     TRANSCRIBE_ABI_VAD_RESULT             = 27,
     TRANSCRIBE_ABI_VAD_SEGMENT            = 28,
+    /* include/transcribe/turn.h */
+    TRANSCRIBE_ABI_TURN_INFO              = 29,
+    TRANSCRIBE_ABI_TURN_SESSION_PARAMS    = 30,
+    TRANSCRIBE_ABI_TURN_PARAMS            = 31,
+    TRANSCRIBE_ABI_TURN_RESULT            = 32,
 } transcribe_abi_struct;
 
 /* sizeof / alignof of the selected public struct, or 0 for an unknown id.
@@ -895,7 +900,8 @@ TRANSCRIBE_API uint32_t transcribe_allowed_backends(void);
  * Opaque process-local compute-device handle. Handles are owned by the
  * runtime, remain valid for the life of the process, and must not be freed.
  * They may be compared for equality but are not persistent identifiers; use
- * transcribe_device_get_info() and its device_id field for persistence.
+ * transcribe_device_get_info() and its device_uuid / device_id fields for
+ * persistence.
  */
 struct transcribe_device;
 typedef struct transcribe_device * transcribe_device_t;
@@ -937,9 +943,9 @@ typedef enum {
 /*
  * One registered compute device.
  *
- * name / description / kind / device_id are borrowed pointers into
- * runtime-owned storage: valid for the life of the process, never freed by
- * the caller.
+ * name / description / kind / device_id / device_uuid are borrowed pointers
+ * into runtime-owned storage: valid for the life of the process, never freed
+ * by the caller.
  *
  * kind is the library's vendor classification, one of: "cpu", "accel" (a
  * host-memory accelerator such as BLAS/AMX), "metal", "vulkan", "cuda",
@@ -949,6 +955,12 @@ typedef enum {
  * device_id is a stable hardware identifier when the backend reports one
  * (for PCI devices the lower-case bus id "domain:bus:device.function", e.g.
  * "0000:c1:00.0"), or NULL when unknown (e.g. Metal).
+ *
+ * device_uuid is the device's UUID as lower-case 8-4-4-4-12 hex, as
+ * `vulkaninfo` prints it, or NULL when unknown (Vulkan and CUDA report one).
+ * It is not guaranteed unique, and some drivers (Mesa, Intel) derive it from
+ * the PCI location. To find a saved device again, match device_uuid, then
+ * device_id, and compare kind.
  *
  * memory_total is the device's reported capacity in bytes. memory_free is a
  * SNAPSHOT of available bytes at the moment this struct was filled; it goes
@@ -968,6 +980,7 @@ struct transcribe_device_info {
     uint64_t               memory_total; /* reported capacity in bytes, or 0 */
     uint64_t               memory_free;  /* available bytes snapshot, or 0 */
     transcribe_device_type device_type;  /* CPU/GPU/IGPU/ACCEL axis */
+    const char *           device_uuid;  /* device UUID (8-4-4-4-12 hex) or NULL */
 };
 
 TRANSCRIBE_API void transcribe_device_info_init(struct transcribe_device_info * p);
@@ -1045,8 +1058,9 @@ TRANSCRIBE_API transcribe_device_t transcribe_model_device(const struct transcri
  *          selected as a primary. Invalid, foreign, or mismatched handles are
  *          rejected with TRANSCRIBE_ERR_INVALID_ARG.
  *
- *          Handles are process-local. Persist device_id (when available), then
- *          enumerate and resolve a fresh handle in each process.
+ *          Handles are process-local. Persist device_uuid or device_id (when
+ *          available), then enumerate and resolve a fresh handle in each
+ *          process.
  *
  * no_mmap: false (the default) memory-maps the model file and serves the
  *          weights straight from it wherever the primary device can use host
@@ -1405,6 +1419,7 @@ typedef enum {
     TRANSCRIBE_ROLE_DIARIZE = 1u << 1,
     TRANSCRIBE_ROLE_LANGID  = 1u << 2,
     TRANSCRIBE_ROLE_VAD     = 1u << 3,
+    TRANSCRIBE_ROLE_TURN    = 1u << 4,
 } transcribe_role;
 
 /*

@@ -7,10 +7,10 @@ the project whose native library this one packages. Everything here is their wor
 ```json
 {
   "repository": "https://github.com/handy-computer/transcribe.cpp",
-  "tag": "v0.4.2",
-  "tag_object": "22337ad2eebe38f4506823613a5da362ef380d02",
-  "commit": "275cd50d2c4104c204009a197ac091b9687668e5",
-  "files": 77
+  "tag": "v0.5.2",
+  "tag_object": "2b6b5d23723603dcb37fae1f702c6f2b986b0953",
+  "commit": "af4ea6d44ebf23ab6b70b6d698b8bb50d2ec3982",
+  "files": 79
 }
 ```
 

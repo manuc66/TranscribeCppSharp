@@ -12,7 +12,7 @@ using TranscribeCppSharp.Interop;
 /// Field-offset integrity is verified separately (AbiLayout, generated from the
 /// bindgen compile-time checks) — see AbiLayoutTest.
 /// </summary>
-internal static class AbiValidation
+public static class AbiValidation
 {
     /// <summary>
     /// The native library reports ABI sizes that cannot change within a loaded
@@ -69,4 +69,10 @@ internal static class AbiValidation
             ? $" Loaded native: {path}."
             : $" Loaded native: {path} (transcribe.cpp {version}).";
     }
+
+    /// <summary>Native-reported total size in bytes for the selected public struct (<c>transcribe_abi_struct_size</c>).</summary>
+    public static nuint StructSize(AbiStruct which) => NativeMethods.AbiStructSize(which);
+
+    /// <summary>Native-reported alignment in bytes for the selected public struct (<c>transcribe_abi_struct_align</c>).</summary>
+    public static nuint StructAlign(AbiStruct which) => NativeMethods.AbiStructAlign(which);
 }

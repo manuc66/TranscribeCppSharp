@@ -1,11 +1,11 @@
 {
   "repository": "https://github.com/handy-computer/transcribe.cpp",
-  "tag": "v0.4.2",
+  "tag": "v0.5.2",
   "contents": "catalog/*.json, verbatim, one entry per model",
-  "files": 77,
-  "sha256_of_zip": "8581d49fe716b1be7853e39e5cff73a2d062c842813f59a93cf2e2efa67cb74a",
+  "files": 79,
+  "sha256_of_zip": "e28679197dc5fc08ebe2dabbd7e8f960127e64eb7346ccad26fd893ee0f610f3",
   "upstream_licence": "MIT (see their LICENSE)",
   "note": "Per-file checksums are in SHA256SUMS and are verified by tests. The .db their releases publish is not shipped: querying it needs SQLite, a native binary this project does not add.",
-  "tag_object": "22337ad2eebe38f4506823613a5da362ef380d02",
-  "commit": "275cd50d2c4104c204009a197ac091b9687668e5"
+  "tag_object": "2b6b5d23723603dcb37fae1f702c6f2b986b0953",
+  "commit": "af4ea6d44ebf23ab6b70b6d698b8bb50d2ec3982"
 }

@@ -219,6 +219,9 @@ public static class Backends
             DeviceType: d.deviceType)
         {
             Handle = handle,
+            DeviceUuid = d.deviceUuid != IntPtr.Zero
+                ? Marshal.PtrToStringUTF8(d.deviceUuid)
+                : null,
         };
     }
 

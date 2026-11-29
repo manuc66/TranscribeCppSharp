@@ -25,6 +25,9 @@ public sealed class Session : IDisposable
     /// <summary>The status of the last native run, for the result it left behind.</summary>
     private Status lastRunStatus = Status.Ok;
 
+    /// <summary>The model this session was created from (<c>transcribe_get_model</c>).</summary>
+    public Model Model => model;
+
     private Session(SessionHandle handle, Model model)
     {
         this.handle = handle;
@@ -437,6 +440,33 @@ public sealed class Session : IDisposable
     {
         ThrowIfDisposed();
         return NativeMethods.RunBatch(handle, pcmPtrArray, sampleCountArray, n, runParams);
+    }
+
+    /// <summary>
+    /// Per-item timestamp kind actually returned in batch result <paramref name="index"/>
+    /// (<c>transcribe_batch_returned_timestamp_kind</c>); call after a batch run.
+    /// </summary>
+    public TimestampKind GetBatchReturnedTimestampKind(int index)
+        => NativeMethods.BatchReturnedTimestampKind(handle, index);
+
+    /// <summary>Number of Whisper chunk-trace entries for the last run (<c>transcribe_get_whisper_chunk_count</c>); 0 for non-Whisper models.</summary>
+    public int GetWhisperChunkCount() => NativeMethods.GetWhisperChunkCount(handle);
+
+    /// <summary>Whisper chunk trace for chunk <paramref name="index"/> (<c>transcribe_get_whisper_chunk_trace</c>).</summary>
+    public WhisperChunkTrace GetWhisperChunkTrace(int index)
+    {
+        var size = Marshal.SizeOf<WhisperChunkTrace>();
+        return StackAllocHelper.RunWithBuffer(size, ptr =>
+        {
+            NativeMethods.WhisperChunkTraceInit(ptr);
+            var status = NativeMethods.GetWhisperChunkTrace(handle, index, ptr);
+            if (status != Status.Ok)
+            {
+                throw new TranscribeException(status, nameof(NativeMethods.GetWhisperChunkTrace));
+            }
+
+            return Marshal.PtrToStructure<WhisperChunkTrace>(ptr);
+        });
     }
 
     /// <summary>
