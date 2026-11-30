@@ -74,6 +74,10 @@ public class AutomationIdTests
         "transcription-mark-pauses",
         "transcription-pause-threshold",
         "transcription-speaker-names",
+        "transcription-voice-actions",
+        "transcription-identify-voices",
+        "transcription-open-voices",
+        "transcription-apply-voice-names",
         "transcription-progress",
         "transcription-progress-stage",
         "transcription-progress-percent",
@@ -152,6 +156,33 @@ public class AutomationIdTests
         "history-status",
     ];
 
+    private static readonly string[] VoicesIds =
+    [
+        "voices-privacy",
+        "voices-model",
+        "voices-model-backend",
+        "voices-model-path",
+        "voices-browse-model",
+        "voices-model-id",
+        "voices-model-sha",
+        "voices-enrollment",
+        "voices-enrollment-name",
+        "voices-enrollment-audio",
+        "voices-browse-enrollment",
+        "voices-enroll",
+        "voices-current",
+        "voices-current-file",
+        "voices-identify",
+        "voices-settings-problem",
+        "voices-status",
+        "voices-resolution-summary",
+        "voices-resolution",
+        "voices-apply-names",
+        "voices-profiles",
+        "voices-refresh",
+        "voices-delete-all",
+    ];
+
     private static readonly string[] SettingsIds =
     [        "settings-backend",
         "settings-device",
@@ -212,6 +243,10 @@ public class AutomationIdTests
     [AvaloniaFact]
     public void HistoryViewExposesItsIds()
         => AssertIds(new HistoryView(), HistoryIds);
+
+    [AvaloniaFact]
+    public void VoicesViewExposesItsIds()
+        => AssertIds(new VoicesView(), VoicesIds);
 
     [AvaloniaFact]
     public void SettingsViewExposesItsIds()
