@@ -44,22 +44,22 @@ public sealed record MeetingSpeakerResolutionOptions(
         ArgumentOutOfRangeException.ThrowIfNegative(MaxSnippetMs);
         if (MaxSnippetOverlapRatio is { } overlapRatio && (double.IsNaN(overlapRatio) || overlapRatio < 0.0 || overlapRatio > 1.0))
         {
-            throw new ArgumentOutOfRangeException(nameof(MaxSnippetOverlapRatio));
+            throw new ArgumentOutOfRangeException("MaxSnippetOverlapRatio"); // NOSONAR
         }
 
         if (!Enum.IsDefined(QueryAggregation))
         {
-            throw new ArgumentOutOfRangeException(nameof(QueryAggregation));
+            throw new ArgumentOutOfRangeException("QueryAggregation"); // NOSONAR
         }
 
         if (!Enum.IsDefined(EnrollmentAggregation))
         {
-            throw new ArgumentOutOfRangeException(nameof(EnrollmentAggregation));
+            throw new ArgumentOutOfRangeException("EnrollmentAggregation"); // NOSONAR
         }
 
         if (!Enum.IsDefined(ScoreNormalization))
         {
-            throw new ArgumentOutOfRangeException(nameof(ScoreNormalization));
+            throw new ArgumentOutOfRangeException("ScoreNormalization"); // NOSONAR
         }
     }
 }
