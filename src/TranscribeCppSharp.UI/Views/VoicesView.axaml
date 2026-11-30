@@ -1,0 +1,190 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:TranscribeCppSharp.UI.ViewModels"
+             xmlns:materialIcons="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
+             x:Class="TranscribeCppSharp.UI.Views.VoicesView"
+             x:DataType="vm:VoicesViewModel">
+  <StackPanel Margin="{DynamicResource PagePadding}" Spacing="12" MaxWidth="1000" HorizontalAlignment="Left">
+    <Grid ColumnDefinitions="Auto,*">
+      <Border Classes="pageIcon">
+        <materialIcons:MaterialIcon Kind="AccountVoice" />
+      </Border>
+      <StackPanel Grid.Column="1" Spacing="2">
+        <TextBlock Text="Voices" Classes="pageTitle" />
+        <TextBlock Classes="pageDescription"
+                   Text="Optional local speaker recognition. Enroll a voice once, then use it as a suggestion when naming transcript speakers." />
+      </StackPanel>
+    </Grid>
+
+    <Border Classes="card" AutomationProperties.AutomationId="voices-privacy" AutomationProperties.Name="Voice privacy">
+      <StackPanel Spacing="4">
+        <TextBlock Text="Local and optional" Classes="section" />
+        <TextBlock Classes="hint"
+                   Text="Voice samples are converted to embeddings on this device. Raw sample audio is not copied, and nothing is sent online. Recognition suggests a name; it does not prove identity." />
+      </StackPanel>
+    </Border>
+
+    <Border Classes="card" AutomationProperties.AutomationId="voices-model" AutomationProperties.Name="Local voice model">
+      <StackPanel Spacing="10">
+        <TextBlock Text="1 · Choose the local voice model" Classes="section" />
+        <StackPanel Spacing="4">
+          <TextBlock Text="Model" Classes="label" />
+          <ComboBox ItemsSource="{Binding BackendOptions}"
+                    SelectedItem="{Binding SelectedBackendOption}"
+                    AutomationProperties.AutomationId="voices-model-backend"
+                    AutomationProperties.Name="Voice model backend"
+                    HorizontalAlignment="Stretch" />
+          <TextBlock Text="{Binding SelectedBackendOption.Description}" Classes="hint" />
+        </StackPanel>
+        <StackPanel Spacing="4">
+          <TextBlock Text="Model file" Classes="label" />
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBox Grid.Column="0" Text="{Binding ModelPath}" PlaceholderText="Local .onnx speaker model"
+                     AutomationProperties.AutomationId="voices-model-path" AutomationProperties.Name="Voice model file" />
+            <Button Grid.Column="1" Content="Browse…" Margin="8,0,0,0"
+                    AutomationProperties.AutomationId="voices-browse-model" AutomationProperties.Name="Browse voice model"
+                    Click="OnBrowseModel" />
+          </Grid>
+        </StackPanel>
+        <StackPanel Spacing="4">
+          <TextBlock Text="Stable model id" Classes="label" />
+          <TextBox Text="{Binding ModelId}" AutomationProperties.AutomationId="voices-model-id"
+                   AutomationProperties.Name="Voice model id" />
+          <TextBlock Classes="hint"
+                   Text="Embeddings from different model ids are never mixed. Change this only when the model file changes." />
+        </StackPanel>
+        <Expander Header="Advanced model provenance" HorizontalAlignment="Stretch">
+          <StackPanel Spacing="4" Margin="0,8,0,0">
+            <TextBlock Text="Expected SHA-256 (optional)" Classes="label" />
+            <TextBox Text="{Binding ModelSha256}" PlaceholderText="64 hexadecimal characters"
+                     AutomationProperties.AutomationId="voices-model-sha" AutomationProperties.Name="Voice model SHA-256" />
+            <TextBlock Classes="hint" Text="When set, the file is verified before the model is loaded." />
+          </StackPanel>
+        </Expander>
+      </StackPanel>
+    </Border>
+
+    <Border Classes="card" AutomationProperties.AutomationId="voices-enrollment" AutomationProperties.Name="Add a voice">
+      <StackPanel Spacing="10">
+        <TextBlock Text="2 · Add a voice" Classes="section" />
+        <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+          <StackPanel Grid.Column="0" Spacing="4">
+            <TextBlock Text="Name" Classes="label" />
+            <TextBox Text="{Binding EnrollmentName}" PlaceholderText="Alice"
+                     AutomationProperties.AutomationId="voices-enrollment-name" AutomationProperties.Name="Voice name" />
+          </StackPanel>
+          <StackPanel Grid.Column="1" Spacing="4">
+            <TextBlock Text="Voice sample" Classes="label" />
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBox Grid.Column="0" Text="{Binding EnrollmentAudioPath}" PlaceholderText="Audio or video file"
+                       AutomationProperties.AutomationId="voices-enrollment-audio" AutomationProperties.Name="Voice sample file" />
+              <Button Grid.Column="1" Content="Browse…" Margin="8,0,0,0"
+                      AutomationProperties.AutomationId="voices-browse-enrollment" AutomationProperties.Name="Browse voice sample"
+                      Click="OnBrowseEnrollment" />
+            </Grid>
+          </StackPanel>
+        </Grid>
+        <TextBlock Classes="hint"
+                   Text="Use a clear sample with mostly one person speaking. Up to 30 seconds are used; shorter than one second is rejected." />
+        <Button Content="Save voice" Classes="accent" Command="{Binding EnrollCommand}" IsEnabled="{Binding CanEnroll}"
+                HorizontalAlignment="Left" AutomationProperties.AutomationId="voices-enroll" AutomationProperties.Name="Save voice" />
+      </StackPanel>
+    </Border>
+
+    <Border Classes="card" AutomationProperties.AutomationId="voices-current" AutomationProperties.Name="Current transcript speakers">
+      <StackPanel Spacing="10">
+        <Grid ColumnDefinitions="*,Auto">
+          <StackPanel Grid.Column="0" Spacing="2">
+            <TextBlock Text="3 · Identify the current transcript" Classes="section" />
+            <TextBlock Text="{Binding CurrentAudioName}" Classes="hint"
+                       AutomationProperties.AutomationId="voices-current-file" AutomationProperties.Name="Current transcript" />
+          </StackPanel>
+          <Button Grid.Column="1" Content="Identify speakers" Classes="accent"
+                  Command="{Binding IdentifyCurrentCommand}" IsEnabled="{Binding CanIdentify}"
+                  AutomationProperties.AutomationId="voices-identify" AutomationProperties.Name="Identify current speakers" />
+        </Grid>
+        <TextBlock Text="{Binding SettingsProblem}" Classes="hint" IsVisible="{Binding !CanIdentify}"
+                   AutomationProperties.AutomationId="voices-settings-problem" AutomationProperties.Name="Voice identification requirement" />
+        <TextBlock Text="No saved voices yet? Identify anyway to create speaker rows you can name and save."
+                   Classes="hint" IsVisible="{Binding !HasProfiles}" />
+        <TextBlock Text="{Binding ResolutionSummary}" Classes="hint" IsVisible="{Binding HasResolution}"
+                   AutomationProperties.AutomationId="voices-resolution-summary" AutomationProperties.Name="Voice resolution summary" />
+        <TextBlock Text="{Binding StatusMessage}" Classes="hint" IsVisible="{Binding ShowStatus}"
+                   AutomationProperties.AutomationId="voices-status" AutomationProperties.Name="Voice status" />
+
+        <StackPanel Spacing="8" IsVisible="{Binding HasResolution}"
+                    AutomationProperties.AutomationId="voices-resolution" AutomationProperties.Name="Speaker suggestions">
+          <ItemsControl ItemsSource="{Binding CurrentSpeakers}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:ResolvedSpeakerViewModel">
+                <Border Classes="card" Margin="0,0,0,8">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Spacing="3">
+                      <WrapPanel>
+                        <TextBlock Text="{Binding SpeakerLabel}" FontWeight="SemiBold" Margin="0,0,8,0" />
+                        <TextBlock Text="{Binding StatusLabel}" FontWeight="SemiBold" Margin="0,0,8,0" />
+                        <TextBlock Text="{Binding TalkTimeText, StringFormat='Talk time {0}'}" Classes="hint" />
+                      </WrapPanel>
+                      <TextBlock Text="{Binding StatusHint}" Classes="hint" ToolTip.Tip="{Binding ScoreHint}" />
+                      <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding CanName}">
+                        <TextBox Text="{Binding NewName}" PlaceholderText="Name this speaker" Width="220"
+                                 AutomationProperties.AutomationId="{Binding SpeakerId, StringFormat='voices-speaker-name-{0}'}"
+                                 AutomationProperties.Name="Name this speaker" />
+                        <Button Content="Save and recheck"
+                                Command="{Binding $parent[ItemsControl].((vm:VoicesViewModel)DataContext).SaveSpeakerCommand}"
+                                CommandParameter="{Binding}"
+                                IsEnabled="{Binding CanSaveName}"
+                                AutomationProperties.AutomationId="{Binding SpeakerId, StringFormat='voices-speaker-save-{0}'}"
+                                AutomationProperties.Name="Save speaker voice" />
+                      </StackPanel>
+                    </StackPanel>
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <Button Content="Use recognized names in exports" Command="{Binding ApplyKnownNamesCommand}"
+                  HorizontalAlignment="Left" AutomationProperties.AutomationId="voices-apply-names"
+                  AutomationProperties.Name="Apply recognized speaker names" />
+          <TextBlock Classes="hint"
+                     Text="Only recognized names are applied. Possible and unknown speakers keep their Speaker N label. The raw transcript is never rewritten." />
+        </StackPanel>
+      </StackPanel>
+    </Border>
+
+    <Border Classes="card" AutomationProperties.AutomationId="voices-profiles" AutomationProperties.Name="Saved voices">
+      <StackPanel Spacing="8">
+        <Grid ColumnDefinitions="*,Auto,Auto">
+          <TextBlock Grid.Column="0" Text="Saved voices" Classes="section" />
+          <Button Grid.Column="1" Content="Refresh" Margin="0,0,8,0" Command="{Binding RefreshCommand}"
+                  AutomationProperties.AutomationId="voices-refresh" AutomationProperties.Name="Refresh saved voices" />
+          <Button Grid.Column="2" Content="{Binding RemoveAllLabel}" Classes="danger"
+                  Command="{Binding ClearAllCommand}" IsEnabled="{Binding CanClearAll}"
+                  AutomationProperties.AutomationId="voices-delete-all" AutomationProperties.Name="Delete all saved voices" />
+        </Grid>
+        <TextBlock Text="No voices saved yet. Add one above to enable named suggestions." Classes="hint"
+                   IsVisible="{Binding !HasProfiles}" />
+        <ItemsControl ItemsSource="{Binding Profiles}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:VoiceprintProfileViewModel">
+              <Border Classes="card" Margin="0,0,0,6">
+                <Grid ColumnDefinitions="*,Auto,Auto">
+                  <StackPanel Grid.Column="0" Spacing="2">
+                    <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" />
+                    <TextBlock Text="{Binding SampleText}" Classes="hint" />
+                  </StackPanel>
+                  <TextBlock Grid.Column="1" Text="{Binding CreatedText}" Classes="hint" VerticalAlignment="Center" Margin="12,0" />
+                  <Button Grid.Column="2" Content="{Binding RemoveLabel}" Classes="danger"
+                          Command="{Binding $parent[ItemsControl].((vm:VoicesViewModel)DataContext).RemoveProfileCommand}"
+                          CommandParameter="{Binding}"
+                          AutomationProperties.AutomationId="{Binding PersonId, StringFormat='voices-remove-{0}'}"
+                          AutomationProperties.Name="Remove saved voice" />
+                </Grid>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </Border>
+  </StackPanel>
+</UserControl>

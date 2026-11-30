@@ -10,6 +10,39 @@ packages track the upstream
 
 ## Unreleased
 
+### Meeting analytics evaluation correctness
+
+- Corrected open-set FAR/FRR accounting: unknown false acceptance and target identification failure
+  now have distinct, stable denominators; undefined rates are `NaN`.
+- Kept completely missed reference speakers in identity metrics and calibration, isolated identity
+  mapping from the DER collar, and merged same-speaker reference annotations before collars/oracle turns.
+- Made calibration replay threshold-dependent best-snippet ranking and duplicate-identity vetoes
+  across all resolved speakers, use production raw-margin tie-breaks, accept single-enrollment infinite
+  margins, and preserve exact observed breakpoints.
+- Scored perfect mapped active-speaker overlap as correct DER, prevented zero-reference meetings from
+  poisoning aggregate JER, and measured snippet overlap on the PCM interval actually embedded.
+- Hardened later unknown-speaker identification against repeated identification and voiceprint overwrite,
+  with rollback to `Pending` when voiceprint persistence fails.
+- Added separate oracle/system diarization mappings and shared corpus/model/run provenance to every
+  evaluation artifact. No native `transcribe.cpp` changes.
+- Added opt-in `ReDimNet2SpeakerEmbedder` with a managed FP32 Mel/FFT frontend and CPU ONNX Runtime;
+  ResNet34/TidyVoiceX remains the default. `VoiceprintEval` and `MeetingAnalyticsEval` expose
+  `redimnet` as an explicit backend.
+
+### Desktop Voices workflow
+
+- Added a guided **Voices** tab for local ResNet34/ReDimNet model selection, voice enrollment,
+  saved-voice management and confirmed deletion.
+- Added optional speaker identification from the Transcription Speakers view, with
+  `Recognized/Possible/Not recognized` states and explicit application to export names only.
+- Unknown and ambiguous speakers can be named and saved from their transcript segments, then
+  rechecked automatically. Raw transcripts and diarization ids are never rewritten.
+- Voiceprints and anonymous clusters are stored beside the UI settings with owner-only file
+  permissions from the first temporary write on Unix; sample audio is not copied. Model identity
+  includes backend and file SHA-256, preventing same-id replacement models from mixing embeddings.
+- Removing a voice also deletes its identified anonymous cluster, and late recognition results cannot
+  populate a newer transcript. Real-model UI-service tests cover both backends.
+
 ### Development
 
 #### A local Debug build no longer mirrors every platform and framework

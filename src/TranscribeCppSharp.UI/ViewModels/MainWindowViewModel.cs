@@ -22,6 +22,9 @@ public partial class MainWindowViewModel : ObservableObject
     /// </remarks>
     public const int ModelTabIndex = 4;
 
+    /// <summary>Index of the Voices tab, before Settings.</summary>
+    public const int VoicesTabIndex = 5;
+
     [ObservableProperty]
     private string _title = "TranscribeCppSharp";
 
@@ -34,6 +37,7 @@ public partial class MainWindowViewModel : ObservableObject
     public ModelManagerViewModel ModelManager { get; }
     public SettingsViewModel Settings { get; }
     public HistoryViewModel History { get; }
+    public VoicesViewModel Voices { get; }
 
     public MainWindowViewModel(
         TranscriptionViewModel transcription,
@@ -41,7 +45,8 @@ public partial class MainWindowViewModel : ObservableObject
         BatchViewModel batch,
         ModelManagerViewModel modelManager,
         SettingsViewModel settings,
-        HistoryViewModel history)
+        HistoryViewModel history,
+        VoicesViewModel? voices = null)
     {
         Transcription = transcription;
         Streaming = streaming;
@@ -49,12 +54,14 @@ public partial class MainWindowViewModel : ObservableObject
         ModelManager = modelManager;
         Settings = settings;
         History = history;
+        Voices = voices ?? transcription.Voices;
 
         // The three pickers each offer a way out to the catalogue, and none of them
         // can reach the window — they are constructed before it and hold no reference
         // to it. The event is what carries "take me to the models" upward, so the
         // decision about which tab that is stays in one place.
         Transcription.OpenModelManagerRequested += ShowModelManager;
+        Transcription.OpenVoicesRequested += ShowVoices;
         Transcription.OpenModelsForRoleRequested += ShowModelsForRole;
         Streaming.OpenModelManagerRequested += ShowModelManager;
         Batch.OpenModelManagerRequested += ShowModelManager;
@@ -85,6 +92,8 @@ public partial class MainWindowViewModel : ObservableObject
     }
 
     private void ShowModelManager() => SelectedTabIndex = ModelTabIndex;
+
+    private void ShowVoices() => SelectedTabIndex = VoicesTabIndex;
 
     /// <summary>
     /// Opens the catalogue already filtered to a role, which is the question the
