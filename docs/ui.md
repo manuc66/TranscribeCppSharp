@@ -48,7 +48,7 @@ does not scroll horizontally — a horizontally scrollable panel would offer the
 infinite width, and a `DataGrid` given infinite width gives its star-sized columns no width
 at all.
 
-## The six tabs
+## The seven tabs
 
 The pictures below are generated from the app itself by
 [`samples/UIScreenshot`](../samples/UIScreenshot), which drives the real window with the
@@ -606,6 +606,40 @@ not a measurement of your audio. `Measure` answers speed on your audio, and
 [Streaming benchmarks](streaming-bench.md) is this project's only benchmark (Moonshine
 streaming).
 
+### Voices
+
+The **Voices** tab is an optional, local identity layer. It does not change anonymous meeting
+analytics and it is not required to transcribe or diarize.
+
+The page is ordered as a guided workflow:
+
+1. choose a local speaker model — ResNet34/TidyVoiceX by default, ReDimNet2-B6 as an explicit
+   experimental option — plus its stable model id and optional SHA-256;
+2. add a voice by name and audio/video sample; up to 30 seconds are embedded, and the sample
+   audio itself is not copied;
+3. identify the speakers of the transcript currently open in Transcription.
+
+Recognition returns **Recognized**, **Possible match** or **Not recognized**, never a percentage
+presented as identity probability. The raw cosine and margin remain available in a tooltip.
+**Use recognized names in exports** is a separate explicit action: possible and unknown speakers
+stay `Speaker N`, and the raw transcript, segments and diarization ids are not modified.
+
+An unknown or ambiguous speaker can be named and saved directly from its row. The voice is stored,
+recognition is rerun, and the suggestion updates. Saved voices can be removed with a two-step
+confirmation; removing one also deletes its identified anonymous cluster, and **Delete all voices**
+clears every saved cluster. The stores live beside `ui-settings.json`, and their temporary/final files
+are owner-only from creation on Unix. Nothing is uploaded.
+
+A profile's effective model identity includes the selected backend and the model file's SHA-256, not
+only the editable base id. Replacing a model file therefore cannot make new embeddings compare against
+profiles produced by the previous same-dimension model. Starting another transcription or restoring
+history cancels or invalidates the previous recognition, so late results cannot name the new transcript.
+
+The Speakers view in Transcription carries the same entry points — **Identify with saved voices**
+and **Manage voices** — so a reader does not have to discover this tab to name a result. Model
+selection is local file selection rather than the main Models catalogue: the voice model is not a
+transcription/diarization model and its embeddings must not be mixed across model ids.
+
 ### Settings
 
 ![The Settings tab.]({{ '/assets/images/ui-settings.png' | relative_url }})
@@ -743,6 +777,9 @@ or class changes what the app does, and none carries a claim about it.
   it has exactly the wrapper's behaviour and the wrapper's limits. Where the app and the
   documentation disagree, the documentation is describing the code and the app is the thing
   that is wrong.
+- **Voice recognition is not verified identity.** The Voices tab suggests local matches and applies
+  names only after an explicit action. It does not upload audio, rewrite raw transcripts, or identify
+  speakers in Batch/Streaming.
 - **It cannot attribute speakers while streaming.** `transcribe_stream_params` has no
   `diarize` field in transcribe.cpp v0.4.2, so the streaming API cannot request it
   ([Diarization](diarization.md#diarization-models-and-the-diarize-role)). The Speakers tab belongs to the
@@ -762,7 +799,7 @@ Headless Avalonia tests in `tests/TranscribeCppSharp.UI.Tests`, run by the same
 build the real `App` on Avalonia's headless backend, so the views load with the styles they
 get on screen.
 
-What they cover is worth stating, because it is narrow: the automation ids on all six views,
+What they cover is worth stating, because it is narrow: the automation ids on all seven views,
 which view models hide options a model does not support, the defaults, and the catalogue
 item's display states. The bindings inside a `DataTemplate` are verified by realizing the
 rows and reading the values back — a property with no binding fails silently, which is how
@@ -770,6 +807,12 @@ the default-model mark stayed missing from the grid while its property existed. 
 also arranges the Transcription tab with a result and a model that declares a vocabulary, and
 checks that the vocabulary field and the export options are visible and do not overlap the rows
 around them — an id existing is not the same as a control being on screen.
+
+The Voices workflow has its own view-model, persistence, automation and layout tests: honest
+recognized/possible/unknown states, export-only name application, unknown-speaker saving, duplicate
+name rejection, confirmed deletion and the ordered visible sections. A gated real-model test enrolls
+and recognizes an actual WAV through the UI service; it runs only when the model and audio paths are
+provided, so a normal test run does not depend on local model binaries.
 
 Two things they do **not** cover. The accessible names set in the XAML are not asserted by
 any test — only the ids are, and a name is not an id. And no test drives the window

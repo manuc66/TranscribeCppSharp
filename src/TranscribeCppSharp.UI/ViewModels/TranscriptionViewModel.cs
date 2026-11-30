@@ -300,6 +300,9 @@ public partial class TranscriptionViewModel : ObservableObject
     /// </summary>
     public ObservableCollection<SpeakerNameEntry> SpeakerNames { get; } = new();
 
+    /// <summary>Optional local voice enrollment and recognition for the current result.</summary>
+    public VoicesViewModel Voices { get; }
+
     /// <summary>Whether the speaker-name editor has anything to show.</summary>
     public bool HasSpeakerNames => SpeakerNames.Count > 0;
 
@@ -1305,6 +1308,9 @@ public partial class TranscriptionViewModel : ObservableObject
     /// <summary>Raised when the reader asks to go and fetch more models.</summary>
     public event Action? OpenModelManagerRequested;
 
+    /// <summary>Opens the Voices tab from the speaker result.</summary>
+    public event Action? OpenVoicesRequested;
+
     /// <summary>
     /// Raised when the reader needs a model for a specific role. The window opens
     /// the Models tab with the role filter already set, so the answer is one click
@@ -1315,6 +1321,9 @@ public partial class TranscriptionViewModel : ObservableObject
     /// <summary>The button under the picker. The window decides which tab that means.</summary>
     [RelayCommand]
     private void OpenModelManager() => OpenModelManagerRequested?.Invoke();
+
+    [RelayCommand]
+    private void OpenVoices() => OpenVoicesRequested?.Invoke();
 
     /// <summary>Open the catalogue filtered to the role this goal needs.</summary>
     [RelayCommand]
@@ -1362,12 +1371,15 @@ public partial class TranscriptionViewModel : ObservableObject
         ITranscriptionService transcriptionService,
         SettingsViewModel settings,
         ModelCapabilityCache capabilityCache,
-        ISegmentPlayer? segmentPlayer = null)
+        ISegmentPlayer? segmentPlayer = null,
+        VoicesViewModel? voices = null)
     {
         _transcriptionService = transcriptionService;
         _segmentPlayer = segmentPlayer ?? new FfplaySegmentPlayer();
         _settings = settings;
         _capabilityCache = capabilityCache;
+        Voices = voices ?? new VoicesViewModel(new VoiceprintService(), rememberSelection: false);
+        Voices.NamesApplied += ApplyVoiceNames;
 
         // Elapsed time is the one number the bar cannot get from the service: the
         // run can be 20 minutes long with one update per window. One tick a second
@@ -1646,6 +1658,9 @@ public partial class TranscriptionViewModel : ObservableObject
         LastError = null;
         StatusMessage = "Starting…";
         HasResult = false;
+        SpeakerNames.Clear();
+        OnPropertyChanged(nameof(HasSpeakerNames));
+        Voices.SetCurrentResult(null, AudioPath);
         UiSettings.SetLastModel(UiSettings.TranscriptionTab, ModelAlias);
         UiSettings.SetGoalModel(Goal, ModelAlias);
         _elapsedTimer.Start();
@@ -2149,6 +2164,24 @@ public partial class TranscriptionViewModel : ObservableObject
         return run.ToString();
     }
 
+    /// <summary>Applies recognized names to export labels only; raw segments stay untouched.</summary>
+    private void ApplyVoiceNames(IReadOnlyDictionary<int, string> names)
+    {
+        int applied = 0;
+        foreach (SpeakerNameEntry entry in SpeakerNames)
+        {
+            if (names.TryGetValue(entry.SpeakerId, out string? name) && !string.IsNullOrWhiteSpace(name))
+            {
+                entry.Name = name.Trim();
+                applied++;
+            }
+        }
+
+        StatusMessage = applied == 0
+            ? "No recognized names were available for this result."
+            : $"{applied} recognized name(s) applied to exports. The raw transcript is unchanged.";
+    }
+
     /// <summary>Puts a result into the views and grids the tab shows.</summary>
     private void ShowResult(TranscriptionResult result, ResultProvenance provenance)
     {
@@ -2175,6 +2208,8 @@ public partial class TranscriptionViewModel : ObservableObject
         ArgumentNullException.ThrowIfNull(entry);
 
         AudioPath = entry.AudioPath;
+        SpeakerNames.Clear();
+        OnPropertyChanged(nameof(HasSpeakerNames));
         ShowResult(
             result,
             new ResultProvenance(

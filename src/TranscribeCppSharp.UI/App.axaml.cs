@@ -36,6 +36,7 @@ public partial class App : Application
 
         services.AddSingleton<ITranscriptionService, TranscriptionService>();
         services.AddSingleton<ISegmentPlayer, FfplaySegmentPlayer>();
+        services.AddSingleton<IVoiceprintService, VoiceprintService>();
 
         // One cache for the whole window: the transcription tab and the streaming
         // tab both read the default model's capabilities at startup, and this is
@@ -43,6 +44,7 @@ public partial class App : Application
         services.AddSingleton<ModelCapabilityCache>();
 
         services.AddSingleton<MainWindowViewModel>();
+        services.AddSingleton<VoicesViewModel>();
         services.AddSingleton<TranscriptionViewModel>();
         services.AddSingleton<StreamingViewModel>();
         services.AddSingleton<BatchViewModel>();

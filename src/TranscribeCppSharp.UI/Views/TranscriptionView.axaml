@@ -685,8 +685,36 @@
                 <TextBlock Text="Speakers" VerticalAlignment="Center" />
               </StackPanel>
             </TabItem.Header>
-            <Grid RowDefinitions="Auto,*">
-              <StackPanel Grid.Row="0" Margin="0,0,0,8" IsVisible="{Binding HasSpeakerNames}"
+            <Grid RowDefinitions="Auto,Auto,*">
+              <Border Grid.Row="0" Classes="card" Margin="0,0,0,8" IsVisible="{Binding HasResult}"
+                      AutomationProperties.AutomationId="transcription-voice-actions"
+                      AutomationProperties.Name="Optional voice identification">
+                <StackPanel Spacing="6">
+                  <TextBlock Text="Want names instead of Speaker N?" Classes="section" />
+                  <TextBlock Classes="hint"
+                             Text="Compare these speakers with voices saved on this device. Recognition is optional and only suggests names." />
+                  <WrapPanel>
+                    <Button Content="Identify with saved voices" Classes="accent"
+                            Command="{Binding Voices.IdentifyCurrentCommand}" IsEnabled="{Binding Voices.CanIdentify}"
+                            AutomationProperties.AutomationId="transcription-identify-voices"
+                            AutomationProperties.Name="Identify transcript speakers" />
+                    <Button Content="Manage voices" Margin="8,0,0,0" Command="{Binding OpenVoicesCommand}"
+                            AutomationProperties.AutomationId="transcription-open-voices"
+                            AutomationProperties.Name="Manage saved voices" />
+                  </WrapPanel>
+                  <TextBlock Text="{Binding Voices.SettingsProblem}" Classes="hint"
+                             IsVisible="{Binding !Voices.CanIdentify}" />
+                  <TextBlock Text="{Binding Voices.StatusMessage}" Classes="hint"
+                             IsVisible="{Binding Voices.ShowStatus}" />
+                  <WrapPanel IsVisible="{Binding Voices.HasResolution}">
+                    <TextBlock Text="{Binding Voices.ResolutionSummary}" Classes="hint" VerticalAlignment="Center" Margin="0,0,8,0" />
+                    <Button Content="Use recognized names" Command="{Binding Voices.ApplyKnownNamesCommand}"
+                            AutomationProperties.AutomationId="transcription-apply-voice-names"
+                            AutomationProperties.Name="Use recognized names in exports" />
+                  </WrapPanel>
+                </StackPanel>
+              </Border>
+              <StackPanel Grid.Row="1" Margin="0,0,0,8" IsVisible="{Binding HasSpeakerNames}"
                           AutomationProperties.AutomationId="transcription-speaker-names"
                           AutomationProperties.Name="Speaker names">
                 <TextBlock Text="Names" Classes="label"
@@ -708,7 +736,7 @@
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
               </StackPanel>
-              <DataGrid Grid.Row="1" ItemsSource="{Binding SpeakerSegments}" AutoGenerateColumns="False" IsReadOnly="True">
+              <DataGrid Grid.Row="2" ItemsSource="{Binding SpeakerSegments}" AutoGenerateColumns="False" IsReadOnly="True">
                 <DataGrid.Columns>
                   <DataGridTextColumn Header="Start" Binding="{Binding Start, StringFormat={}{0:F2}s}" />
                   <DataGridTextColumn Header="End" Binding="{Binding End, StringFormat={}{0:F2}s}" />

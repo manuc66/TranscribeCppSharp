@@ -5,6 +5,7 @@ using Avalonia.Headless;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using TranscribeCppSharp.UI;
+using TranscribeCppSharp.UI.Services;
 using TranscribeCppSharp.UI.ViewModels;
 
 namespace TranscribeCppSharp.UIScreenshot;
@@ -33,7 +34,7 @@ internal static class Program
     /// Tab order as MainWindow.axaml declares it; the name is the file suffix.
     /// </summary>
     private static readonly string[] Tabs =
-        ["transcription", "streaming", "batch", "history", "models", "settings"];
+        ["transcription", "streaming", "batch", "history", "models", "voices", "settings"];
 
     [STAThread]
     public static void Main(string[] args)
@@ -42,6 +43,8 @@ internal static class Program
             ? args[0]
             : Path.Combine("docs", "assets", "images");
         Directory.CreateDirectory(outputDirectory);
+        string isolatedSettingsRoot = Path.Combine(Path.GetTempPath(), "tcsharp-ui-screenshot-" + Guid.NewGuid().ToString("N"));
+        UiSettings.FilePathOverride = Path.Combine(isolatedSettingsRoot, "ui-settings.json");
 
         // A lifetime handed to SetupWithLifetime instead of
         // StartWithClassicDesktopLifetime, which would block forever here: the
@@ -101,6 +104,10 @@ internal static class Program
         }
 
         lifetime.Shutdown();
+        if (Directory.Exists(isolatedSettingsRoot))
+        {
+            Directory.Delete(isolatedSettingsRoot, recursive: true);
+        }
     }
 
     /// <summary>How long to wait for the model probes before giving up.</summary>

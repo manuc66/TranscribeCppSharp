@@ -104,6 +104,17 @@
            grid rather than by pushing it below the fold. -->
       <views:ModelManagerView DataContext="{Binding ModelManager}" />
     </TabItem>
+    <TabItem AutomationProperties.Name="Voices">
+      <TabItem.Header>
+        <StackPanel Orientation="Horizontal">
+          <materialIcons:MaterialIcon Classes="tabIcon" Kind="AccountVoice" />
+          <TextBlock Text="Voices" VerticalAlignment="Center" />
+        </StackPanel>
+      </TabItem.Header>
+      <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+        <views:VoicesView DataContext="{Binding Voices}" />
+      </ScrollViewer>
+    </TabItem>
     <TabItem AutomationProperties.Name="Settings">
       <TabItem.Header>
         <StackPanel Orientation="Horizontal">

@@ -66,6 +66,7 @@ public partial class TranscriptionViewModel
         OnPropertyChanged(nameof(HasSpeakerNames));
         OnPropertyChanged(nameof(ResultSpeakersNote));
         OnPropertyChanged(nameof(HasResultSpeakersNote));
+        Voices.SetCurrentResult(value, AudioPath);
     }
 
     /// <summary>The names that were actually typed, by speaker id.</summary>

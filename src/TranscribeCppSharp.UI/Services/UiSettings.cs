@@ -376,6 +376,50 @@ public static class UiSettings
         }
     }
 
+    /// <summary>Local voice model settings, or the ResNet34 defaults when absent.</summary>
+    public static VoiceprintSettings LoadVoiceprintSettings()
+    {
+        lock (Gate)
+        {
+            VoiceprintSection? section = Read().Voiceprint;
+            if (section is null)
+            {
+                return VoiceprintSettings.Default;
+            }
+
+            VoiceprintBackend backend = Enum.TryParse(section.Backend, ignoreCase: true, out VoiceprintBackend parsed)
+                && Enum.IsDefined(parsed)
+                    ? parsed
+                    : VoiceprintBackend.ResNet34;
+            string modelId = string.IsNullOrWhiteSpace(section.ModelId)
+                ? VoiceprintSettings.DefaultModelId(backend)
+                : section.ModelId.Trim();
+            string modelPath = section.ModelPath?.Trim() ?? string.Empty;
+            string? modelSha256 = string.IsNullOrWhiteSpace(section.ModelSha256)
+                ? null
+                : section.ModelSha256.Trim();
+            return new VoiceprintSettings(backend, modelPath, modelId, modelSha256);
+        }
+    }
+
+    /// <summary>Records the local voice model and its optional provenance.</summary>
+    public static void SaveVoiceprintSettings(VoiceprintSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        lock (Gate)
+        {
+            Document document = Read();
+            document.Voiceprint = new VoiceprintSection
+            {
+                Backend = settings.Backend.ToString(),
+                ModelPath = settings.ModelPath,
+                ModelId = settings.ModelId,
+                ModelSha256 = settings.ModelSha256,
+            };
+            Write(document);
+        }
+    }
+
     /// <summary>
     /// The folder the last file picker used, or null when none has or the folder
     /// is no longer on disk.
@@ -509,6 +553,9 @@ public static class UiSettings
         [JsonPropertyName("compute")]
         public ComputeSection? Compute { get; set; }
 
+        [JsonPropertyName("voiceprint")]
+        public VoiceprintSection? Voiceprint { get; set; }
+
         [JsonPropertyName("export")]
         public ExportSection? Export { get; set; }
 
@@ -548,6 +595,22 @@ public static class UiSettings
 
         [JsonPropertyName("deviceId")]
         public string? DeviceId { get; init; }
+    }
+
+    /// <summary>The Voices tab's local model choice as it sits on disk.</summary>
+    private sealed class VoiceprintSection
+    {
+        [JsonPropertyName("backend")]
+        public string? Backend { get; init; }
+
+        [JsonPropertyName("modelPath")]
+        public string? ModelPath { get; init; }
+
+        [JsonPropertyName("modelId")]
+        public string? ModelId { get; init; }
+
+        [JsonPropertyName("modelSha256")]
+        public string? ModelSha256 { get; init; }
     }
 
     /// <summary>One measured run, as it sits on disk.</summary>
