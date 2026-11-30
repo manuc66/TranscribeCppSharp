@@ -24,7 +24,7 @@
   <ItemGroup>
     <!-- sherpa-onnx provides the default ONNX speaker embeddings; model weights are NOT bundled.
          Runtime native package for the target RID is selected by the consumer. -->
-    <PackageReference Include="org.k2fsa.sherpa.onnx" Version="1.13.8" />
+    <PackageReference Include="org.k2fsa.sherpa.onnx" Version="2.0.3" />
     <!-- Managed ONNX Runtime API; native CPU runtime is supplied by sherpa-onnx (ORT 1.28.2).
          Do not add the full Microsoft.ML.OnnxRuntime package here: its native asset would collide. -->
     <PackageReference Include="Microsoft.ML.OnnxRuntime.Managed" Version="1.32.0" />
