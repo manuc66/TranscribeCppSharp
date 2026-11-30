@@ -55,8 +55,8 @@
       },
       "Microsoft.ML.OnnxRuntime.Managed": {
         "type": "Transitive",
-        "resolved": "1.28.0",
-        "contentHash": "4ecKjwASHhAZXczK/xm5KU6MdvoIGfMd23UAwDbM9vfcfgqZgNqvFWPZPT0Elc1wu5vXWs2Kij1ZBmHCcv1UlA==",
+        "resolved": "1.32.0",
+        "contentHash": "ApCfJdeUnrO4v+9KWtxnm/Uk3UlzdbNqGb64uBXh85RToxYbW1COJM/avDj3INNTwfEE6LUIWaJIxov0YWNa1g==",
         "dependencies": {
           "System.Numerics.Tensors": "9.0.0"
         }
@@ -202,7 +202,7 @@
       "transcribecppsharp.voiceprint": {
         "type": "Project",
         "dependencies": {
-          "Microsoft.ML.OnnxRuntime.Managed": "[1.28.0, )",
+          "Microsoft.ML.OnnxRuntime.Managed": "[1.32.0, )",
           "TranscribeCppSharp": "[0.4.4, )",
           "org.k2fsa.sherpa.onnx": "[1.13.8, )"
         }
@@ -210,7 +210,7 @@
       "voiceprinteval": {
         "type": "Project",
         "dependencies": {
-          "TranscribeCppSharp.Voiceprint": "[0.4.2, )",
+          "TranscribeCppSharp.Voiceprint": "[0.5.2, )",
           "org.k2fsa.sherpa.onnx.runtime.linux-x64": "[1.13.8, )"
         }
       }
