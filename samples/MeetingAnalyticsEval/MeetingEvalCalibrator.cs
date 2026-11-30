@@ -256,7 +256,7 @@ public static class MeetingEvalCalibrator
             return true;
         }
 
-        if (score != current.EffectiveScore)
+        if (Math.Abs(score - current.EffectiveScore) > double.Epsilon)
         {
             return score > current.EffectiveScore;
         }
@@ -288,12 +288,12 @@ public static class MeetingEvalCalibrator
             return double.PositiveInfinity;
         }
 
-        if (value == double.PositiveInfinity)
+        if (double.IsPositiveInfinity(value))
         {
             return double.NegativeInfinity;
         }
 
-        if (value == double.NegativeInfinity)
+        if (double.IsNegativeInfinity(value))
         {
             return double.PositiveInfinity;
         }

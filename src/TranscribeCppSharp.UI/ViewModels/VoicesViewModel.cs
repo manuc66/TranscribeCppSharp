@@ -229,8 +229,8 @@ public partial class VoicesViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            IReadOnlyList<VoiceprintProfile> profiles = await _service.LoadProfilesAsync().ConfigureAwait(true);
-            HasAdditionalVoiceData = await _service.HasStoredDataAsync().ConfigureAwait(true);
+            IReadOnlyList<VoiceprintProfile> profiles = await _service.LoadProfilesAsync(CancellationToken.None).ConfigureAwait(true);
+            HasAdditionalVoiceData = await _service.HasStoredDataAsync(CancellationToken.None).ConfigureAwait(true);
             Profiles.Clear();
             foreach (VoiceprintProfile profile in profiles)
             {
@@ -351,7 +351,12 @@ public partial class VoicesViewModel : ObservableObject
     [RelayCommand]
     private async Task SaveSpeakerAsync(ResolvedSpeakerViewModel? speaker)
     {
-        if (IsBusy || speaker is null || !speaker.CanSaveName || _currentResult is null)
+        if (speaker is null)
+        {
+            return;
+        }
+
+        if (IsBusy || !speaker.CanSaveName || _currentResult is null)
         {
             return;
         }
@@ -372,13 +377,14 @@ public partial class VoicesViewModel : ObservableObject
             try
             {
                 profile = !string.IsNullOrWhiteSpace(speaker.UnknownId)
-                    ? await _service.IdentifyUnknownAsync(speaker.UnknownId, displayName).ConfigureAwait(true)
+                    ? await _service.IdentifyUnknownAsync(speaker.UnknownId, displayName, CancellationToken.None).ConfigureAwait(true)
                     : await _service.EnrollSpeakerAsync(
                         _currentResult,
                         _currentAudioPath,
                         speaker.SpeakerId,
                         displayName,
-                        CurrentSettings).ConfigureAwait(true);
+                        CurrentSettings,
+                        CancellationToken.None).ConfigureAwait(true);
             }
             catch (Exception ex)
             {
@@ -439,7 +445,7 @@ public partial class VoicesViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            await _service.RemoveProfileAsync(profile.PersonId).ConfigureAwait(true);
+            await _service.RemoveProfileAsync(profile.PersonId, CancellationToken.None).ConfigureAwait(true);
             Profiles.Remove(profile);
             CurrentSpeakers.Clear();
             OnResolutionChanged();
@@ -474,7 +480,7 @@ public partial class VoicesViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            await _service.ClearAllAsync().ConfigureAwait(true);
+            await _service.ClearAllAsync(CancellationToken.None).ConfigureAwait(true);
             Profiles.Clear();
             CurrentSpeakers.Clear();
             HasAdditionalVoiceData = false;

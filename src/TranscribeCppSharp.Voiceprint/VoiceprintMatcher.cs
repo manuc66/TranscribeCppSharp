@@ -241,7 +241,7 @@ public static class VoiceprintMatcher
             return true;
         }
 
-        if (current.EffectiveScore != best.EffectiveScore)
+        if (Math.Abs(current.EffectiveScore - best.EffectiveScore) > double.Epsilon)
         {
             return current.EffectiveScore > best.EffectiveScore;
         }
