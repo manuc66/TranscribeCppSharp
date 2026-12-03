@@ -328,6 +328,13 @@ Each row of the Segments grid has a **play** button: it plays that segment's aud
 status line says so. This is not an editor: playback does not follow the cursor, and the text
 cannot be changed.
 
+The **Speakers** tab adds a play button beside each name field, and the Voices tab does the same
+for each speaker suggestion. It plays the longest turn the transcript attributes to that
+speaker, so a name can be chosen by ear before it is typed. Nothing is stored by playback, and a
+missing `ffplay` is reported in the status line. Speaker ids are per run: they can be renumbered
+across windows or runs, so a voiceprint is still enrolled from the finished result, not from a
+provisional id seen during decoding.
+
 An audio or video file can also be dropped onto the tab; the drop and the **Browse…** dialog
 accept the same extensions, and a drop of anything else leaves the current path alone.
 

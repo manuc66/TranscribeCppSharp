@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using TranscribeCppSharp;
 using TranscribeCppSharp.Audio;
 using TranscribeCppSharp.Models;
 using TranscribeCppSharp.UI.Models;
@@ -88,6 +89,32 @@ public class ReviewFeaturesTests
 
             Assert.Contains("Cannot play", viewModel.StatusMessage);
             Assert.Contains("ffplay", viewModel.StatusMessage);
+            return Task.CompletedTask;
+        });
+    }
+
+    [Fact]
+    public async Task PlayingASpeakerUsesItsLongestTurn()
+    {
+        var player = new RecordingPlayer(true, null);
+        await WithViewModel(player, (viewModel, _) =>
+        {
+            viewModel.Result = new TranscriptionResult
+            {
+                SpeakerSegments =
+                [
+                    new SpeakerSegmentResult(TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(3), 1, 1f),
+                    new SpeakerSegmentResult(TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(12), 1, 1f),
+                    new SpeakerSegmentResult(TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(4), 2, 1f),
+                ],
+            };
+
+            viewModel.PlaySpeakerCommand.Execute(1);
+
+            Assert.NotNull(player.Last);
+            Assert.Equal(TimeSpan.FromSeconds(5), player.Last.Value.Start);
+            Assert.Equal(TimeSpan.FromSeconds(12), player.Last.Value.End);
+            Assert.Contains("Speaker 1", viewModel.StatusMessage);
             return Task.CompletedTask;
         });
     }

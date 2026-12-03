@@ -130,7 +130,14 @@
                       <WrapPanel>
                         <TextBlock Text="{Binding SpeakerLabel}" FontWeight="SemiBold" Margin="0,0,8,0" />
                         <TextBlock Text="{Binding StatusLabel}" FontWeight="SemiBold" Margin="0,0,8,0" />
-                        <TextBlock Text="{Binding TalkTimeText, StringFormat='Talk time {0}'}" Classes="hint" />
+                        <TextBlock Text="{Binding TalkTimeText, StringFormat='Talk time {0}'}" Classes="hint" Margin="0,0,8,0" />
+                        <Button Padding="4" VerticalAlignment="Center"
+                                Command="{Binding $parent[ItemsControl].((vm:VoicesViewModel)DataContext).PlaySpeakerCommand}"
+                                CommandParameter="{Binding}"
+                                AutomationProperties.Name="{Binding SpeakerLabel, StringFormat='Play a {0} sample'}"
+                                ToolTip.Tip="Play the longest turn of this speaker before naming it. Requires ffplay, which ships with ffmpeg.">
+                          <materialIcons:MaterialIcon Classes="small" Kind="Play" />
+                        </Button>
                       </WrapPanel>
                       <TextBlock Text="{Binding StatusHint}" Classes="hint" ToolTip.Tip="{Binding ScoreHint}" />
                       <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding CanName}">

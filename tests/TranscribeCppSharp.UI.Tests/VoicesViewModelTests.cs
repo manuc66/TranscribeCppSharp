@@ -212,6 +212,31 @@ public sealed class VoicesViewModelTests
         Assert.Contains(nameof(VoicesViewModel.SelectedBackendOption), changed);
     }
 
+    [Fact]
+    public void PlayingASpeakerUsesItsLongestTurn()
+    {
+        using var scope = new UiSettingsScope();
+        var player = new RecordingSpeakerPlayer();
+        var viewModel = new VoicesViewModel(new FakeVoiceprintService(), segmentPlayer: player);
+        viewModel.SetCurrentResult(Result(), "/audio/meeting.wav");
+        var speaker = new ResolvedSpeakerViewModel(new ResolvedSpeaker(
+            1,
+            SpeakerIdentityDecision.Unknown,
+            null,
+            null,
+            "unknown-1",
+            double.NaN,
+            double.NaN,
+            TimeSpan.FromSeconds(5)));
+
+        viewModel.PlaySpeakerCommand.Execute(speaker);
+
+        Assert.Equal("/audio/meeting.wav", player.AudioPath);
+        Assert.Equal(TimeSpan.Zero, player.Start);
+        Assert.Equal(TimeSpan.FromSeconds(5), player.End);
+        Assert.Contains("Speaker 1", viewModel.StatusMessage);
+    }
+
     private static TranscriptionResult Result() => new()
     {
         FullText = "hello",
@@ -222,6 +247,22 @@ public sealed class VoicesViewModelTests
             new SpeakerSegmentResult(TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(15), 3, 1f),
         ],
     };
+
+    private sealed class RecordingSpeakerPlayer : ISegmentPlayer
+    {
+        public string? AudioPath { get; private set; }
+        public TimeSpan Start { get; private set; }
+        public TimeSpan End { get; private set; }
+
+        public bool TryPlay(string audioPath, TimeSpan start, TimeSpan endTime, out string? failure)
+        {
+            AudioPath = audioPath;
+            Start = start;
+            End = endTime;
+            failure = null;
+            return true;
+        }
+    }
 
     private sealed class FakeVoiceprintService : IVoiceprintService
     {

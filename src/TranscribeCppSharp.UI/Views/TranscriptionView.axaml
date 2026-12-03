@@ -721,7 +721,7 @@
                           AutomationProperties.AutomationId="transcription-speaker-names"
                           AutomationProperties.Name="Speaker names">
                 <TextBlock Text="Names" Classes="label"
-                           ToolTip.Tip="A name for each speaker id, used by the HTML and WebVTT exports. Leave a field empty to keep 'Speaker N'." />
+                           ToolTip.Tip="A name for each speaker id, used by the HTML and WebVTT exports. Play a sample to hear the voice before naming it. Leave a field empty to keep 'Speaker N'." />
                 <ItemsControl ItemsSource="{Binding SpeakerNames}">
                   <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
@@ -734,6 +734,13 @@
                         <TextBlock Text="{Binding Label}" VerticalAlignment="Center" Margin="0,0,6,0" />
                         <TextBox Text="{Binding Name}" Width="160" PlaceholderText="Name"
                                  AutomationProperties.Name="{Binding Label}" />
+                        <Button Margin="4,0,0,0" Padding="5"
+                                Command="{Binding $parent[ItemsControl].((vm:TranscriptionViewModel)DataContext).PlaySpeakerCommand}"
+                                CommandParameter="{Binding SpeakerId}"
+                                AutomationProperties.Name="{Binding Label, StringFormat='Play a {0} sample'}"
+                                ToolTip.Tip="Play the longest turn of this speaker. Requires ffplay, which ships with ffmpeg; a missing player is reported in the status line.">
+                          <materialIcons:MaterialIcon Classes="small" Kind="Play" />
+                        </Button>
                       </StackPanel>
                     </DataTemplate>
                   </ItemsControl.ItemTemplate>

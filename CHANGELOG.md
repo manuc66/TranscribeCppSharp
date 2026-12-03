@@ -34,6 +34,10 @@ packages track the upstream
 - Fixed the voice-model picker showing the backend record's `ToString()` instead
   of the option label; it now has an item template and follows the selected
   backend when read or changed.
+- Added a play button beside each speaker row in the Speakers and Voices tabs.
+  It plays the longest turn attributed to that speaker with `ffplay`, so a name
+  can be chosen by ear; playback stores nothing, and voiceprints are still built
+  from the finished result rather than provisional ids seen during decoding.
 - Added a guided **Voices** tab for local ResNet34/ReDimNet model selection, voice enrollment,
   saved-voice management and confirmed deletion.
 - Added optional speaker identification from the Transcription Speakers view, with

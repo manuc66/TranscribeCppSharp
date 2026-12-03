@@ -1378,7 +1378,10 @@ public partial class TranscriptionViewModel : ObservableObject
         _segmentPlayer = segmentPlayer ?? new FfplaySegmentPlayer();
         _settings = settings;
         _capabilityCache = capabilityCache;
-        Voices = voices ?? new VoicesViewModel(new VoiceprintService(), rememberSelection: false);
+        Voices = voices ?? new VoicesViewModel(
+            new VoiceprintService(),
+            rememberSelection: false,
+            segmentPlayer: _segmentPlayer);
         Voices.NamesApplied += ApplyVoiceNames;
 
         // Elapsed time is the one number the bar cannot get from the service: the
@@ -1921,16 +1924,50 @@ public partial class TranscriptionViewModel : ObservableObject
     public void PlaySegment(MergedSegment segment)
     {
         ArgumentNullException.ThrowIfNull(segment);
+        PlaySpan(
+            segment.Start,
+            segment.End,
+            $"the segment {FormatClock(segment.Start)}–{FormatClock(segment.End)}");
+    }
 
-        if (string.IsNullOrEmpty(AudioPath) || !File.Exists(AudioPath))
+    /// <summary>
+    /// Plays the longest turn of one speaker in the current result, so the reader
+    /// can hear the voice before typing a name. It is the same external player and
+    /// the same audio file as <see cref="PlaySegment"/>; nothing is stored.
+    /// </summary>
+    [RelayCommand]
+    private void PlaySpeaker(int speakerId)
+    {
+        if (Result is null)
         {
-            StatusMessage = "Cannot play the segment: the audio file is no longer there.";
+            StatusMessage = "Cannot play a speaker sample: there is no transcript yet.";
             return;
         }
 
-        StatusMessage = _segmentPlayer.TryPlay(AudioPath, segment.Start, segment.End, out string? error)
-            ? $"Playing {FormatClock(segment.Start)}–{FormatClock(segment.End)}."
-            : $"Cannot play the segment: {error}";
+        var turn = Result.SpeakerSegments
+            .Where(item => item.SpeakerId == speakerId)
+            .OrderByDescending(item => item.End - item.Start)
+            .FirstOrDefault();
+        if (turn is null)
+        {
+            StatusMessage = $"Cannot play Speaker {speakerId}: the transcript has no speaker turn for it.";
+            return;
+        }
+
+        PlaySpan(turn.Start, turn.End, $"a sample of Speaker {speakerId}");
+    }
+
+    private void PlaySpan(TimeSpan start, TimeSpan end, string description)
+    {
+        if (string.IsNullOrEmpty(AudioPath) || !File.Exists(AudioPath))
+        {
+            StatusMessage = $"Cannot play {description}: the audio file is no longer there.";
+            return;
+        }
+
+        StatusMessage = _segmentPlayer.TryPlay(AudioPath, start, end, out string? error)
+            ? $"Playing {description}."
+            : $"Cannot play {description}: {error}";
     }
 
     /// <summary>

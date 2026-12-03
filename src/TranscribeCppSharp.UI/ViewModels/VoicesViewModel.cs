@@ -12,6 +12,7 @@ using TranscribeCppSharp.Voiceprint;
 public partial class VoicesViewModel : ObservableObject
 {
     private readonly IVoiceprintService _service;
+    private readonly ISegmentPlayer _segmentPlayer;
     private readonly bool _rememberSelection;
     private TranscriptionResult? _currentResult;
     private string _currentAudioPath = string.Empty;
@@ -20,9 +21,13 @@ public partial class VoicesViewModel : ObservableObject
     private int _resolutionEpoch;
     private CancellationTokenSource? _resolutionCancellation;
 
-    public VoicesViewModel(IVoiceprintService service, bool rememberSelection = true)
+    public VoicesViewModel(
+        IVoiceprintService service,
+        bool rememberSelection = true,
+        ISegmentPlayer? segmentPlayer = null)
     {
         _service = service ?? throw new ArgumentNullException(nameof(service));
+        _segmentPlayer = segmentPlayer ?? new FfplaySegmentPlayer();
         _rememberSelection = rememberSelection;
         VoiceprintSettings settings = UiSettings.LoadVoiceprintSettings();
         _backend = settings.Backend;
@@ -347,6 +352,40 @@ public partial class VoicesViewModel : ObservableObject
 
         NamesApplied?.Invoke(names);
         StatusMessage = $"{names.Count} recognized name(s) will be used by exports. The raw transcript is unchanged.";
+    }
+
+    /// <summary>
+    /// Plays the longest speaker turn for one row, so the reader can hear the
+    /// voice before naming it. It reads the transcript's own speaker rows and
+    /// the original audio; nothing is stored.
+    /// </summary>
+    [RelayCommand]
+    private void PlaySpeaker(ResolvedSpeakerViewModel? speaker)
+    {
+        if (speaker is null)
+        {
+            return;
+        }
+
+        if (_currentResult is null || string.IsNullOrEmpty(_currentAudioPath))
+        {
+            StatusMessage = "Cannot play a speaker sample: no transcript is open.";
+            return;
+        }
+
+        var turn = _currentResult.SpeakerSegments
+            .Where(item => item.SpeakerId == speaker.SpeakerId)
+            .OrderByDescending(item => item.End - item.Start)
+            .FirstOrDefault();
+        if (turn is null)
+        {
+            StatusMessage = $"Cannot play {speaker.SpeakerLabel}: the transcript has no speaker turn for it.";
+            return;
+        }
+
+        StatusMessage = _segmentPlayer.TryPlay(_currentAudioPath, turn.Start, turn.End, out string? error)
+            ? $"Playing a sample of {speaker.SpeakerLabel}."
+            : $"Cannot play {speaker.SpeakerLabel}: {error}";
     }
 
     [RelayCommand]
