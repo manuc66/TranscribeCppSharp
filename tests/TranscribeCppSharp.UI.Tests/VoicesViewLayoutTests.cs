@@ -7,6 +7,7 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.LogicalTree;
+using Avalonia.VisualTree;
 using TranscribeCppSharp.UI.Models;
 using TranscribeCppSharp.UI.Services;
 using TranscribeCppSharp.UI.ViewModels;
@@ -51,6 +52,31 @@ public sealed class VoicesViewLayoutTests
         Assert.True(view.Bounds.Width <= window.Bounds.Width);
         Assert.Contains(view.GetLogicalDescendants().OfType<Control>(), control =>
             AutomationProperties.GetAutomationId(control) == "voices-remove-person-1");
+    }
+
+    [AvaloniaFact]
+    public async Task BackendPickerShowsTheOptionLabelInsteadOfTheRecordToString()
+    {
+        using var scope = new UiSettingsScope();
+        var viewModel = new VoicesViewModel(new LayoutVoiceprintService());
+        var view = new VoicesView { DataContext = viewModel };
+        var window = new Window { Content = view, Width = 1100, Height = 1200 };
+        window.Show();
+        window.UpdateLayout();
+
+        viewModel.SelectedBackendOption = viewModel.BackendOptions
+            .Single(option => option.Value == VoiceprintBackend.ReDimNet);
+        window.UpdateLayout();
+
+        ComboBox picker = view.GetLogicalDescendants()
+            .OfType<ComboBox>()
+            .First(control => AutomationProperties.GetAutomationId(control) == "voices-model-backend");
+        string shown = string.Join(
+            " | ",
+            picker.GetVisualDescendants().OfType<TextBlock>().Select(text => text.Text));
+
+        Assert.Contains("ReDimNet2-B6", shown);
+        Assert.DoesNotContain("VoiceprintBackendOption", shown);
     }
 
     private sealed class LayoutVoiceprintService : IVoiceprintService

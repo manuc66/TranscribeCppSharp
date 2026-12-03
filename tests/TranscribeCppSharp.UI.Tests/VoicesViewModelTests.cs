@@ -195,6 +195,23 @@ public sealed class VoicesViewModelTests
         Assert.Contains("transcript", viewModel.SettingsProblem, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Fact]
+    public void ChoosingABackendThroughThePickerUpdatesTheSelectedOption()
+    {
+        using var scope = new UiSettingsScope();
+        var viewModel = new VoicesViewModel(new FakeVoiceprintService());
+        var changed = new List<string?>();
+        viewModel.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        VoiceprintBackendOption reDim = viewModel.BackendOptions
+            .Single(option => option.Value == VoiceprintBackend.ReDimNet);
+
+        viewModel.SelectedBackendOption = reDim;
+
+        Assert.Equal(VoiceprintBackend.ReDimNet, viewModel.Backend);
+        Assert.Same(reDim, viewModel.SelectedBackendOption);
+        Assert.Contains(nameof(VoicesViewModel.SelectedBackendOption), changed);
+    }
+
     private static TranscriptionResult Result() => new()
     {
         FullText = "hello",

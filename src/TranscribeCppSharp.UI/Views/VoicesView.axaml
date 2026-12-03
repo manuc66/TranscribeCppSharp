@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:TranscribeCppSharp.UI.ViewModels"
+             xmlns:models="using:TranscribeCppSharp.UI.Models"
              xmlns:materialIcons="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
              x:Class="TranscribeCppSharp.UI.Views.VoicesView"
              x:DataType="vm:VoicesViewModel">
@@ -33,7 +34,13 @@
                     SelectedItem="{Binding SelectedBackendOption}"
                     AutomationProperties.AutomationId="voices-model-backend"
                     AutomationProperties.Name="Voice model backend"
-                    HorizontalAlignment="Stretch" />
+                    HorizontalAlignment="Stretch">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="models:VoiceprintBackendOption">
+                <TextBlock Text="{Binding Label}" />
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
           <TextBlock Text="{Binding SelectedBackendOption.Description}" Classes="hint" />
         </StackPanel>
         <StackPanel Spacing="4">

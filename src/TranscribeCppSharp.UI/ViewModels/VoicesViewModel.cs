@@ -165,6 +165,7 @@ public partial class VoicesViewModel : ObservableObject
 
         _lastBackend = value;
         PersistSettings();
+        OnPropertyChanged(nameof(SelectedBackendOption));
         OnPropertyChanged(nameof(SettingsProblem));
         OnPropertyChanged(nameof(CanEnroll));
         OnPropertyChanged(nameof(CanIdentify));

@@ -31,6 +31,9 @@ packages track the upstream
 
 ### Desktop Voices workflow
 
+- Fixed the voice-model picker showing the backend record's `ToString()` instead
+  of the option label; it now has an item template and follows the selected
+  backend when read or changed.
 - Added a guided **Voices** tab for local ResNet34/ReDimNet model selection, voice enrollment,
   saved-voice management and confirmed deletion.
 - Added optional speaker identification from the Transcription Speakers view, with
