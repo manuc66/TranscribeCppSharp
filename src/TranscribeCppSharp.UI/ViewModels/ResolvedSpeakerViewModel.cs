@@ -33,6 +33,11 @@ public partial class ResolvedSpeakerViewModel : ObservableObject
     public bool IsKnown => Decision == SpeakerIdentityDecision.Known;
     public bool IsAmbiguous => Decision == SpeakerIdentityDecision.Ambiguous;
     public bool CanName => !IsKnown;
+    public bool HasUsableSample => TalkTime >= TimeSpan.FromSeconds(1);
+    public string SampleProblem => HasUsableSample
+        ? string.Empty
+        : "This speaker has less than one second of attributed speech; there is nothing usable to enroll.";
+    public bool ShowSampleProblem => CanName && !HasUsableSample;
     public string TalkTimeText => TalkTime.ToString(@"m\:ss", System.Globalization.CultureInfo.InvariantCulture);
     public string StatusLabel => Decision switch
     {
@@ -55,7 +60,7 @@ public partial class ResolvedSpeakerViewModel : ObservableObject
     [ObservableProperty]
     private string _newName = string.Empty;
 
-    public bool CanSaveName => CanName && !string.IsNullOrWhiteSpace(NewName);
+    public bool CanSaveName => CanName && HasUsableSample && !string.IsNullOrWhiteSpace(NewName);
 
     partial void OnNewNameChanged(string value) => OnPropertyChanged(nameof(CanSaveName));
 }

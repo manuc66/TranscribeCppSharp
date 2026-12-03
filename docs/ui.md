@@ -654,7 +654,14 @@ history cancels or invalidates the previous recognition, so late results cannot 
 The Speakers view in Transcription carries the same entry points — **Identify with saved voices**
 and **Manage voices** — so a reader does not have to discover this tab to name a result. Model
 selection is local file selection rather than the main Models catalogue: the voice model is not a
-transcription/diarization model and its embeddings must not be mixed across model ids.
+transcription/diarization model and its embeddings must not be mixed across model ids. When no
+model is set, a **Choose voice model** button in the same card opens the same picker without a
+detour through the Voices tab.
+
+A speaker with less than one second of attributed speech is still listed, but its name field
+says there is nothing usable to enroll and **Save and recheck** stays disabled. This is the same
+one-second minimum the enrollment service enforces; the UI now says it before the click instead
+of reporting it as a failure after it.
 
 ### Settings
 

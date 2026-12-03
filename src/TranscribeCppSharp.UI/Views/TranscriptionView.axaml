@@ -697,6 +697,12 @@
                   <TextBlock Classes="hint"
                              Text="Compare these speakers with voices saved on this device. Recognition is optional and only suggests names." />
                   <WrapPanel>
+                    <Button Content="Choose voice model" Click="OnChooseVoiceModel"
+                            IsVisible="{Binding Voices.NeedsVoiceModel}"
+                            Margin="0,0,8,0"
+                            AutomationProperties.AutomationId="transcription-choose-voice-model"
+                            AutomationProperties.Name="Choose local voice model"
+                            ToolTip.Tip="Choose a local ONNX speaker model for voiceprint enrollment and recognition. It is the same choice as the Voices tab's model file." />
                     <Button Content="Identify with saved voices" Classes="accent"
                             Command="{Binding Voices.IdentifyCurrentCommand}" IsEnabled="{Binding Voices.CanIdentify}"
                             AutomationProperties.AutomationId="transcription-identify-voices"

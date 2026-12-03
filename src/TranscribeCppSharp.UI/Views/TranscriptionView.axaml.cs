@@ -7,6 +7,7 @@ using Avalonia.Markup.Xaml;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using TranscribeCppSharp.Audio;
+using TranscribeCppSharp.UI.Services;
 using TranscribeCppSharp.UI.ViewModels;
 
 namespace TranscribeCppSharp.UI.Views;
@@ -126,6 +127,21 @@ public partial class TranscriptionView : UserControl
 
         OnFindNext(sender, e);
         e.Handled = true;
+    }
+
+    /// <summary>
+    /// The Speakers card's shortcut to the local ONNX model, without making the
+    /// reader discover the Voices tab first.
+    /// </summary>
+    private async void OnChooseVoiceModel(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not TranscriptionViewModel viewModel
+            || TopLevel.GetTopLevel(this) is not { } topLevel)
+        {
+            return;
+        }
+
+        await VoiceModelPicker.PickAsync(topLevel, viewModel.Voices);
     }
 
     /// <summary>Copies the timestamped lines, the shape a notes tool can take.</summary>

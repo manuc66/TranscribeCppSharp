@@ -254,6 +254,40 @@ public sealed class VoicesViewModelTests
         Assert.True(viewModel.CanIdentify);
     }
 
+    [Fact]
+    public void ChoosingAModelHidesTheSpeakersCardShortcut()
+    {
+        using var scope = new UiSettingsScope();
+        var viewModel = new VoicesViewModel(new FakeVoiceprintService());
+
+        Assert.True(viewModel.NeedsVoiceModel);
+        viewModel.ModelPath = "/models/speaker.onnx";
+        Assert.False(viewModel.NeedsVoiceModel);
+        Assert.True(viewModel.HasVoiceModel);
+    }
+
+    [Fact]
+    public void ASpeakerWithLessThanOneSecondCannotBeSaved()
+    {
+        var row = new ResolvedSpeakerViewModel(new ResolvedSpeaker(
+            1,
+            SpeakerIdentityDecision.Unknown,
+            null,
+            null,
+            "unknown-1",
+            double.NaN,
+            double.NaN,
+            TimeSpan.FromMilliseconds(500)))
+        {
+            NewName = "Test",
+        };
+
+        Assert.False(row.HasUsableSample);
+        Assert.True(row.ShowSampleProblem);
+        Assert.False(row.CanSaveName);
+        Assert.Contains("less than one second", row.SampleProblem, StringComparison.OrdinalIgnoreCase);
+    }
+
     private static TranscriptionResult Result() => new()
     {
         FullText = "hello",

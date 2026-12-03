@@ -49,6 +49,12 @@ packages track the upstream
 - Speaker name fields in the Voices tab now have distinct automation names
   (`Name Speaker 1`, `Save Speaker 1 voice`), so a UI automation can address a
   row without relying on its position.
+- The Transcription Speakers card now offers **Choose voice model** when no model
+  is set, using the same local ONNX picker as the Voices tab instead of sending
+  the reader there first.
+- A speaker row whose attributed speech is shorter than the one-second enrollment
+  minimum now says so and keeps **Save and recheck** disabled, rather than letting
+  the save fail after the fact.
 - Added a guided **Voices** tab for local ResNet34/ReDimNet model selection, voice enrollment,
   saved-voice management and confirmed deletion.
 - Added optional speaker identification from the Transcription Speakers view, with

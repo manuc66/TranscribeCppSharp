@@ -151,6 +151,8 @@
                                 AutomationProperties.AutomationId="{Binding SpeakerId, StringFormat='voices-speaker-save-{0}'}"
                                 AutomationProperties.Name="{Binding SpeakerLabel, StringFormat='Save {0} voice'}" />
                       </StackPanel>
+                      <TextBlock Text="{Binding SampleProblem}" Classes="hint"
+                                 IsVisible="{Binding ShowSampleProblem}" />
                     </StackPanel>
                   </Grid>
                 </Border>

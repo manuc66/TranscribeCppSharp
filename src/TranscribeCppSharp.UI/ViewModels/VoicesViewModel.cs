@@ -104,6 +104,8 @@ public partial class VoicesViewModel : ObservableObject
 
     public bool ShowStatus => StatusMessage.Length > 0;
     public bool HasProfiles => Profiles.Count > 0;
+    public bool HasVoiceModel => !string.IsNullOrWhiteSpace(ModelPath);
+    public bool NeedsVoiceModel => !HasVoiceModel;
     public bool HasCurrentResult => _currentResult is { } result
         && (result.SpeakerSegments.Any(turn => turn.SpeakerId != 0)
             || result.Segments.Any(segment => segment.SpeakerId != 0));
@@ -181,6 +183,8 @@ public partial class VoicesViewModel : ObservableObject
     partial void OnModelPathChanged(string value)
     {
         PersistSettings();
+        OnPropertyChanged(nameof(HasVoiceModel));
+        OnPropertyChanged(nameof(NeedsVoiceModel));
         OnPropertyChanged(nameof(SettingsProblem));
         OnPropertyChanged(nameof(CanEnroll));
         OnPropertyChanged(nameof(CanIdentify));

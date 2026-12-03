@@ -75,6 +75,7 @@ public class AutomationIdTests
         "transcription-pause-threshold",
         "transcription-speaker-names",
         "transcription-voice-actions",
+        "transcription-choose-voice-model",
         "transcription-identify-voices",
         "transcription-open-voices",
         "transcription-apply-voice-names",

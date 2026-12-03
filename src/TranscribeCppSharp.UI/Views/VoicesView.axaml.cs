@@ -28,36 +28,12 @@ public partial class VoicesView : UserControl
 
     private async void OnBrowseModel(object? sender, RoutedEventArgs e)
     {
-        if (DataContext is not VoicesViewModel viewModel || TopLevel.GetTopLevel(this)?.StorageProvider is not { } provider)
+        if (DataContext is not VoicesViewModel viewModel || TopLevel.GetTopLevel(this) is not { } topLevel)
         {
             return;
         }
 
-        try
-        {
-            IReadOnlyList<FilePickerFileType> types =
-            [
-                new FilePickerFileType("ONNX speaker model") { Patterns = ["*.onnx"] },
-            ];
-            IStorageFolder? start = await PickerFolder.StartAsync(provider);
-            IReadOnlyList<IStorageFile> files = await provider.OpenFilePickerAsync(new FilePickerOpenOptions
-            {
-                Title = "Choose a local speaker model",
-                SuggestedStartLocation = start,
-                FileTypeFilter = types,
-                AllowMultiple = false,
-            });
-            string? path = files.Count > 0 ? files[0].TryGetLocalPath() : null;
-            if (!string.IsNullOrWhiteSpace(path))
-            {
-                viewModel.ModelPath = path;
-                PickerFolder.Remember(path);
-            }
-        }
-        catch (Exception ex)
-        {
-            viewModel.StatusMessage = $"The model picker could not be opened: {ex.Message}";
-        }
+        await VoiceModelPicker.PickAsync(topLevel, viewModel);
     }
 
     private async void OnBrowseEnrollment(object? sender, RoutedEventArgs e)
