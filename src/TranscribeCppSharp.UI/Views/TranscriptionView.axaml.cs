@@ -1,9 +1,11 @@
+using System.ComponentModel;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
 using Avalonia.Platform.Storage;
+using Avalonia.Threading;
 using TranscribeCppSharp.Audio;
 using TranscribeCppSharp.UI.ViewModels;
 
@@ -11,9 +13,58 @@ namespace TranscribeCppSharp.UI.Views;
 
 public partial class TranscriptionView : UserControl
 {
+    /// <summary>The view model this view listens to for live-preview updates.</summary>
+    private TranscriptionViewModel? _liveTextViewModel;
+
     public TranscriptionView()
     {
         InitializeComponent();
+        DataContextChanged += OnDataContextChanged;
+        AttachedToVisualTree += (_, _) => AttachViewModel();
+        DetachedFromVisualTree += (_, _) => DetachViewModel();
+    }
+
+    private void OnDataContextChanged(object? sender, EventArgs e) => AttachViewModel();
+
+    /// <summary>
+    /// Follows <see cref="TranscriptionViewModel.LiveText"/> so the newest line
+    /// stays in view. The update is posted after layout: the text has to be
+    /// measured before the scroll extent includes it.
+    /// </summary>
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(TranscriptionViewModel.LiveText))
+        {
+            return;
+        }
+
+        Dispatcher.UIThread.Post(
+            () => this.FindControl<ScrollViewer>("LiveTextScroller")?.ScrollToEnd(),
+            DispatcherPriority.Background);
+    }
+
+    private void AttachViewModel()
+    {
+        if (ReferenceEquals(_liveTextViewModel, DataContext))
+        {
+            return;
+        }
+
+        DetachViewModel();
+        _liveTextViewModel = DataContext as TranscriptionViewModel;
+        if (_liveTextViewModel is not null)
+        {
+            _liveTextViewModel.PropertyChanged += OnViewModelPropertyChanged;
+        }
+    }
+
+    private void DetachViewModel()
+    {
+        if (_liveTextViewModel is not null)
+        {
+            _liveTextViewModel.PropertyChanged -= OnViewModelPropertyChanged;
+            _liveTextViewModel = null;
+        }
     }
 
     private void InitializeComponent()

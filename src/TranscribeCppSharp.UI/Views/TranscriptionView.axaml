@@ -533,11 +533,14 @@
       </Expander>
       <!-- Live text, one update per finished window. Not word by word: the
            offline run has no finer callback, and the Window setting is what
-           decides how often this changes. -->
+           decides how often this changes. One line per segment, and the view
+           scrolls to the newest line so the progress that just happened stays
+           visible. -->
       <Border Classes="card" IsVisible="{Binding ShowLiveText}" MaxHeight="180">
-        <ScrollViewer>
+        <ScrollViewer x:Name="LiveTextScroller">
           <StackPanel>
-            <TextBlock Text="Live text — after each finished window" Classes="label" />
+            <TextBlock Text="Live text — one line per segment, after each finished window"
+                       Classes="label" />
             <SelectableTextBlock Text="{Binding LiveText}" TextWrapping="Wrap"
                                  AutomationProperties.AutomationId="transcription-live-text"
                                  AutomationProperties.Name="Live transcription text" />

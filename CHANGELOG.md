@@ -43,6 +43,14 @@ packages track the upstream
 - Removing a voice also deletes its identified anonymous cluster, and late recognition results cannot
   populate a newer transcript. Real-model UI-service tests cover both backends.
 
+### Desktop transcription preview
+
+- The Transcription tab's live preview now puts each finished segment on its own
+  line with its position in the file, instead of joining the windows into one
+  growing paragraph. It scrolls to the newest line, and shows speaker ids only
+  once the run reports more than one speaker. Updates are still per window: the
+  offline run offers no finer callback. The saved transcript text is unchanged.
+
 ### Development
 
 #### A local Debug build no longer mirrors every platform and framework

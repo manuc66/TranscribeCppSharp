@@ -339,8 +339,9 @@ public partial class TranscriptionService : ITranscriptionService
 
                         // One update per finished window: the offline run has no finer
                         // callback, so this is not word-by-word, and the window setting is
-                        // what decides how often it changes.
-                        liveText?.Report(merger.BuildText());
+                        // what decides how often it changes. One line per segment keeps the
+                        // growing preview readable; the result keeps the plain text.
+                        liveText?.Report(TranscriptPreview.Build(merger.Segments));
 
                         // Best effort, between windows: the peak inside a window is not
                         // observable without polling from another thread, so this is a

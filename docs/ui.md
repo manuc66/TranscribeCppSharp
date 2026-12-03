@@ -226,9 +226,12 @@ says exactly that. A cancelled run is not a failure and is not written to the lo
 
 While a run is in flight, a **live text** panel shows the text of the windows finished so far.
 It updates once per window — the Window setting decides how often — not word by word: the
-offline run offers no finer callback. A file shorter than one window shows no preview; the
-result appears when the run ends. The panel is a preview, not a saved result: it is cleared when
-the run finishes and the Text tab takes over.
+offline run offers no finer callback. Each finished segment is one line with its position in
+the file, and the panel follows the newest line; speaker ids are added once the run reports
+more than one speaker. The result itself is still the plain transcript text, and the Segments
+tab is where the same rows are timed and replayable. A file shorter than one window shows no
+preview; the result appears when the run ends. The panel is a preview, not a saved result: it
+is cleared when the run finishes and the Text tab takes over.
 
 If a run fails, the status names the failure and the tab offers **Copy error** for the full
 report; see [When something fails](#when-something-fails).
