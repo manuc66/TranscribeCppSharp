@@ -131,6 +131,16 @@
     <Setter Property="Foreground" Value="{DynamicResource AppDangerBrush}" />
   </Style>
 
+  <!-- A disabled picker still has to be readable. Fluent paints the disabled
+       ComboBox content with ComboBoxForegroundDisabled, a faint brush, and the
+       settings are locked while a run is in flight — so the chosen model became
+       effectively unreadable at the exact moment the reader wants to know which
+       model is running. The background, border and glyph still show the control
+       is locked; only the text keeps the normal foreground. -->
+  <Style Selector="ComboBox:disabled /template/ ContentControl#ContentPresenter">
+    <Setter Property="Foreground" Value="{DynamicResource ComboBoxForeground}" />
+  </Style>
+
   <!-- A link reads as text that can be clicked rather than as another button:
        no padding or border, the accent colour and a hand cursor. The navigation
        itself is HyperlinkButton's own (it asks the top level's launcher), so
