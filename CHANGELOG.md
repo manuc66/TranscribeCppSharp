@@ -38,6 +38,17 @@ packages track the upstream
   It plays the longest turn attributed to that speaker with `ffplay`, so a name
   can be chosen by ear; playback stores nothing, and voiceprints are still built
   from the finished result rather than provisional ids seen during decoding.
+- Voiceprint identification now accepts a transcript whose model attributes
+  speakers per text segment but emits no separate turn rows: consecutive
+  segments with the same id are grouped into turns for the embedding. A native
+  turn row still wins when the model reports one, and segment-derived turns keep
+  an unknown (`NaN`) probability rather than inventing one.
+- Fixed history and JSON exports failing after a diarized run when a speaker
+  probability was `NaN` or infinite. Those values are written with
+  `AllowNamedFloatingPointLiterals` and read back unchanged.
+- Speaker name fields in the Voices tab now have distinct automation names
+  (`Name Speaker 1`, `Save Speaker 1 voice`), so a UI automation can address a
+  row without relying on its position.
 - Added a guided **Voices** tab for local ResNet34/ReDimNet model selection, voice enrollment,
   saved-voice management and confirmed deletion.
 - Added optional speaker identification from the Transcription Speakers view, with

@@ -237,6 +237,23 @@ public sealed class VoicesViewModelTests
         Assert.Contains("Speaker 1", viewModel.StatusMessage);
     }
 
+    [Fact]
+    public void SegmentLevelSpeakersCountAsACurrentResult()
+    {
+        using var scope = new UiSettingsScope();
+        var viewModel = new VoicesViewModel(new FakeVoiceprintService());
+        viewModel.ModelPath = "/models/speaker.onnx";
+        viewModel.SetCurrentResult(
+            new TranscriptionResult
+            {
+                Segments = [new MergedSegment(TimeSpan.Zero, TimeSpan.FromSeconds(5), "text", 1)],
+            },
+            "/audio/meeting.wav");
+
+        Assert.True(viewModel.HasCurrentResult);
+        Assert.True(viewModel.CanIdentify);
+    }
+
     private static TranscriptionResult Result() => new()
     {
         FullText = "hello",

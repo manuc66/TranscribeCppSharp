@@ -104,7 +104,9 @@ public partial class VoicesViewModel : ObservableObject
 
     public bool ShowStatus => StatusMessage.Length > 0;
     public bool HasProfiles => Profiles.Count > 0;
-    public bool HasCurrentResult => _currentResult is { SpeakerSegments.Count: > 0 };
+    public bool HasCurrentResult => _currentResult is { } result
+        && (result.SpeakerSegments.Any(turn => turn.SpeakerId != 0)
+            || result.Segments.Any(segment => segment.SpeakerId != 0));
     public bool HasCurrentSpeakers => CurrentSpeakers.Count > 0;
     public bool HasResolution => CurrentSpeakers.Count > 0;
     public int RecognizedCount => CurrentSpeakers.Count(row => row.IsKnown);
@@ -135,7 +137,7 @@ public partial class VoicesViewModel : ObservableObject
 
             if (!HasCurrentResult)
             {
-                return "Open or finish a transcript with speaker turns to identify its speakers.";
+                return "Open or finish a transcript with speaker labels or turns to identify its speakers.";
             }
 
             return string.Empty;

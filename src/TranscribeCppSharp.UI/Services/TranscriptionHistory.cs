@@ -29,6 +29,10 @@ public static class TranscriptionHistory
         WriteIndented = true,
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         PropertyNameCaseInsensitive = true,
+        // SpeakerSegmentResult.Probability is NaN when the diarizer reports no
+        // confidence, and an Infinity can appear in a score. The default writer
+        // refuses both, which made every diarized run fail to save.
+        NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals,
     };
 
     /// <summary>

@@ -1,3 +1,4 @@
+using TranscribeCppSharp;
 using TranscribeCppSharp.Audio;
 using TranscribeCppSharp.UI.Models;
 using TranscribeCppSharp.UI.Services;
@@ -71,6 +72,27 @@ public class HistoryStoreTests
 
         Assert.Equal("silero-vad-v6.2", saved.VadModel);
         Assert.Equal("silero-vad-v6.2", entry.VadModel);
+    }
+
+    [Fact]
+    public void NonFiniteSpeakerProbabilitiesDoNotBlockSaving()
+    {
+        using var directory = new HistoryDirectoryScope();
+        var result = Result();
+        result.SpeakerSegments =
+        [
+            new SpeakerSegmentResult(TimeSpan.Zero, TimeSpan.FromSeconds(2), 1, float.NaN),
+        ];
+
+        TranscriptionHistory.Save(
+            "/audio/interview.wav", "sortformer", "en", "on", 300, result,
+            new DateTimeOffset(2026, 10, 20, 12, 0, 0, TimeSpan.Zero));
+
+        HistoryEntry entry = Assert.Single(TranscriptionHistory.List());
+        TranscriptionResult? loaded = TranscriptionHistory.Load(entry);
+        Assert.NotNull(loaded);
+        SpeakerSegmentResult speaker = Assert.Single(loaded.SpeakerSegments);
+        Assert.True(float.IsNaN(speaker.Probability));
     }
 
     [Fact]

@@ -640,6 +640,12 @@ confirmation; removing one also deletes its identified anonymous cluster, and **
 clears every saved cluster. The stores live beside `ui-settings.json`, and their temporary/final files
 are owner-only from creation on Unix. Nothing is uploaded.
 
+Some models put the speaker id on each text segment and emit no separate turn rows. Identification
+groups consecutive segments with the same id into turns for the embedding, so those transcripts can
+still be used; a native turn row is preferred when the model reports one. Segment-derived turns
+carry an unknown probability (`NaN`) rather than an invented confidence. A turn shorter than one
+second still cannot be enrolled, and the row says so.
+
 A profile's effective model identity includes the selected backend and the model file's SHA-256, not
 only the editable base id. Replacing a model file therefore cannot make new embeddings compare against
 profiles produced by the previous same-dimension model. Starting another transcription or restoring

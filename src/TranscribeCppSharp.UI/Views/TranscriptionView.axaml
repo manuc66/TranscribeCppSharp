@@ -733,7 +733,7 @@
                       <StackPanel Orientation="Horizontal" Margin="0,0,16,4">
                         <TextBlock Text="{Binding Label}" VerticalAlignment="Center" Margin="0,0,6,0" />
                         <TextBox Text="{Binding Name}" Width="160" PlaceholderText="Name"
-                                 AutomationProperties.Name="{Binding Label}" />
+                                 AutomationProperties.Name="{Binding Label, StringFormat='Name {0}'}" />
                         <Button Margin="4,0,0,0" Padding="5"
                                 Command="{Binding $parent[ItemsControl].((vm:TranscriptionViewModel)DataContext).PlaySpeakerCommand}"
                                 CommandParameter="{Binding SpeakerId}"

@@ -1339,7 +1339,8 @@ public partial class TranscriptionViewModel : ObservableObject
 
     private static readonly System.Text.Json.JsonSerializerOptions JsonOptions = new()
     {
-        WriteIndented = true
+        WriteIndented = true,
+        NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.AllowNamedFloatingPointLiterals,
     };
 
     /// <summary>

@@ -143,13 +143,13 @@
                       <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding CanName}">
                         <TextBox Text="{Binding NewName}" PlaceholderText="Name this speaker" Width="220"
                                  AutomationProperties.AutomationId="{Binding SpeakerId, StringFormat='voices-speaker-name-{0}'}"
-                                 AutomationProperties.Name="Name this speaker" />
+                                 AutomationProperties.Name="{Binding SpeakerLabel, StringFormat='Name {0}'}" />
                         <Button Content="Save and recheck"
                                 Command="{Binding $parent[ItemsControl].((vm:VoicesViewModel)DataContext).SaveSpeakerCommand}"
                                 CommandParameter="{Binding}"
                                 IsEnabled="{Binding CanSaveName}"
                                 AutomationProperties.AutomationId="{Binding SpeakerId, StringFormat='voices-speaker-save-{0}'}"
-                                AutomationProperties.Name="Save speaker voice" />
+                                AutomationProperties.Name="{Binding SpeakerLabel, StringFormat='Save {0} voice'}" />
                       </StackPanel>
                     </StackPanel>
                   </Grid>

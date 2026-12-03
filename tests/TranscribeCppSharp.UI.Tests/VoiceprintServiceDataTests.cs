@@ -1,6 +1,8 @@
 using System;
 using System.IO;
 using System.Threading.Tasks;
+using TranscribeCppSharp;
+using TranscribeCppSharp.Audio;
 using TranscribeCppSharp.UI.Models;
 using TranscribeCppSharp.UI.Services;
 using TranscribeCppSharp.Voiceprint;
@@ -81,6 +83,47 @@ public sealed class VoiceprintServiceDataTests
 
         UnixFileMode mode = File.GetUnixFileMode(path);
         Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, mode);
+    }
+
+    [Fact]
+    public void SegmentLevelSpeakerIdsBecomeTurnsWhenTheModelEmitsNone()
+    {
+        var result = new TranscriptionResult
+        {
+            Segments =
+            [
+                new MergedSegment(TimeSpan.Zero, TimeSpan.FromSeconds(2), "a", 1),
+                new MergedSegment(TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(5), "b", 1),
+                new MergedSegment(TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(7), "c", 2),
+            ],
+        };
+
+        IReadOnlyList<SpeakerSegmentResult> turns = VoiceprintService.SpeakerTurns(result);
+
+        Assert.Equal(2, turns.Count);
+        Assert.Equal(1, turns[0].SpeakerId);
+        Assert.Equal(TimeSpan.Zero, turns[0].Start);
+        Assert.Equal(TimeSpan.FromSeconds(5), turns[0].End);
+        Assert.True(float.IsNaN(turns[0].Probability));
+        Assert.Equal(2, turns[1].SpeakerId);
+    }
+
+    [Fact]
+    public void NativeTurnsWinOverSegmentLevelLabels()
+    {
+        var result = new TranscriptionResult
+        {
+            Segments = [new MergedSegment(TimeSpan.Zero, TimeSpan.FromSeconds(5), "text", 1)],
+            SpeakerSegments =
+            [
+                new SpeakerSegmentResult(TimeSpan.Zero, TimeSpan.FromSeconds(5), 3, 0.5f),
+            ],
+        };
+
+        SpeakerSegmentResult turn = Assert.Single(VoiceprintService.SpeakerTurns(result));
+
+        Assert.Equal(3, turn.SpeakerId);
+        Assert.Equal(0.5f, turn.Probability);
     }
 
     private static string TempRoot()

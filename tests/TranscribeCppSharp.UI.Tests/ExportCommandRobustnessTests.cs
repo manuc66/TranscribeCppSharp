@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using TranscribeCppSharp;
 using TranscribeCppSharp.Audio;
 using TranscribeCppSharp.Models;
 using TranscribeCppSharp.UI.Models;
@@ -64,6 +65,30 @@ public class ExportCommandRobustnessTests
                 viewModel.ExportToAsync(path).GetAwaiter().GetResult();
 
                 Assert.Equal("hello from the export", File.ReadAllText(path));
+                Assert.Contains(path, viewModel.StatusMessage, StringComparison.Ordinal);
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        });
+    }
+
+    [Fact]
+    public void TheJsonExportWritesNonFiniteSpeakerProbabilities()
+    {
+        WithViewModel(viewModel =>
+        {
+            viewModel.Result!.SpeakerSegments =
+            [
+                new SpeakerSegmentResult(TimeSpan.Zero, TimeSpan.FromSeconds(1), 1, float.NaN),
+            ];
+            string path = TempPath(".json");
+            try
+            {
+                viewModel.ExportToAsync(path).GetAwaiter().GetResult();
+
+                Assert.Contains("NaN", File.ReadAllText(path), StringComparison.Ordinal);
                 Assert.Contains(path, viewModel.StatusMessage, StringComparison.Ordinal);
             }
             finally

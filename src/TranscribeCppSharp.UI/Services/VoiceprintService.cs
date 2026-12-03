@@ -2,6 +2,7 @@ namespace TranscribeCppSharp.UI.Services;
 
 using System.Security.Cryptography;
 using System.Text;
+using TranscribeCppSharp;
 using TranscribeCppSharp.Audio;
 using TranscribeCppSharp.MeetingAnalytics;
 using TranscribeCppSharp.MeetingAnalytics.Voiceprint;
@@ -89,7 +90,7 @@ public sealed class VoiceprintService : IVoiceprintService
             float[] pcm = AudioLoader.Load(audioPath);
             IReadOnlyList<SpeakerSnippet> snippets = SpeakerSnippetExtractor.Extract(
                 pcm,
-                result.SpeakerSegments,
+                SpeakerTurns(result),
                 sampleRate: 16_000,
                 minTurnMs: 1000,
                 maxSnippetMs: 30_000);
@@ -143,9 +144,11 @@ public sealed class VoiceprintService : IVoiceprintService
     {
         ArgumentNullException.ThrowIfNull(result);
         ValidateSettings(settings);
-        if (result.SpeakerSegments.Count == 0)
+        IReadOnlyList<SpeakerSegmentResult> turns = SpeakerTurns(result);
+        if (turns.Count == 0)
         {
-            throw new InvalidOperationException("This transcript has no speaker turns to identify.");
+            throw new InvalidOperationException(
+                "This transcript has no speaker turns or segment-level speaker labels to identify.");
         }
 
         if (!File.Exists(audioPath))
@@ -179,7 +182,7 @@ public sealed class VoiceprintService : IVoiceprintService
             progress?.Report("Comparing speaker segments with saved voices…");
             MeetingSpeakerResolution resolution = await resolver.ResolveAsync(
                 pcm,
-                result.SpeakerSegments,
+                turns,
                 result.Words,
                 transcriptId: TranscriptId(audioPath),
                 cancellationToken: cancellationToken).ConfigureAwait(false);
@@ -282,6 +285,62 @@ public sealed class VoiceprintService : IVoiceprintService
                 EffectiveModelId(settings),
                 numThreads: 1,
                 modelSha256: settings.ModelSha256);
+
+    /// <summary>
+    /// Speaker turns used for voiceprints. A model that attributes speakers itself
+    /// may put the id on each text segment and emit no separate turn rows; in that
+    /// case consecutive segments with the same id are grouped into turns.
+    /// </summary>
+    /// <param name="result">The finished transcript.</param>
+    /// <returns>The turn rows to embed, empty when the run made no attribution.</returns>
+    internal static IReadOnlyList<SpeakerSegmentResult> SpeakerTurns(TranscriptionResult result)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        List<SpeakerSegmentResult> turns = result.SpeakerSegments
+            .Where(turn => turn.SpeakerId != 0)
+            .ToList();
+        return turns.Count > 0 ? turns : SpeakerTurnsFromSegments(result.Segments);
+    }
+
+    /// <summary>
+    /// Groups consecutive segment-level speaker ids into turn rows. Used only when
+    /// the model did not report turns of its own.
+    /// </summary>
+    /// <remarks>
+    /// The probability is <see cref="float.NaN"/>: the segment carries an id but no
+    /// confidence, and inventing one would overstate what the native layer said.
+    /// </remarks>
+    internal static IReadOnlyList<SpeakerSegmentResult> SpeakerTurnsFromSegments(
+        IReadOnlyList<MergedSegment> segments)
+    {
+        ArgumentNullException.ThrowIfNull(segments);
+        var turns = new List<SpeakerSegmentResult>();
+        foreach (MergedSegment segment in segments)
+        {
+            if (segment.SpeakerId == 0 || segment.End <= segment.Start)
+            {
+                continue;
+            }
+
+            bool continues = turns.Count > 0
+                && turns[^1].SpeakerId == segment.SpeakerId
+                && segment.Start <= turns[^1].End + TimeSpan.FromMilliseconds(500);
+            if (continues)
+            {
+                if (segment.End > turns[^1].End)
+                {
+                    turns[^1] = turns[^1] with { End = segment.End };
+                }
+
+                continue;
+            }
+
+            turns.Add(new SpeakerSegmentResult(
+                segment.Start, segment.End, segment.SpeakerId, float.NaN));
+        }
+
+        return turns;
+    }
 
     private static Voiceprint CreateVoiceprint(string displayName, VoiceprintSettings settings, float[] embedding, int sampleCount)
         => new(
