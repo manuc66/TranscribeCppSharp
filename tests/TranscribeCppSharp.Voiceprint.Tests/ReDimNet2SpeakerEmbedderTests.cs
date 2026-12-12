@@ -1,6 +1,7 @@
 namespace TranscribeCppSharp.Voiceprint.Tests;
 
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Threading.Tasks;
 using TranscribeCppSharp.Voiceprint;
@@ -107,6 +108,70 @@ public sealed class ReDimNet2SpeakerEmbedderTests
 
         Assert.Equal(256, sherpaEmbedding.Length);
         Assert.Equal(192, redimNetEmbedding.Length);
+    }
+
+    [Fact]
+    public void FrontendIsInvariantToGainSignAndConstantOffset()
+    {
+        float[] pcm = Tone();
+        float[] baseline = ReDimNet2MelFrontend.ComputeMel(pcm);
+        float[] scaled = ReDimNet2MelFrontend.ComputeMel(pcm.Select(value => value * 0.25f).ToArray());
+        float[] negated = ReDimNet2MelFrontend.ComputeMel(pcm.Select(value => -value).ToArray());
+        float[] offset = ReDimNet2MelFrontend.ComputeMel(pcm.Select(value => value + 0.1f).ToArray());
+
+        // The frontend normalizes the waveform and subtracts the temporal mean
+        // per Mel bin, so a positive gain, a sign flip and a DC offset must not
+        // change the features beyond float rounding.
+        AssertClose(baseline, scaled, 1e-3);
+        AssertClose(baseline, negated, 1e-3);
+        AssertClose(baseline, offset, 1e-3);
+    }
+
+    [ReDimNet2Fact]
+    [Trait("Category", "Stress")]
+    public async Task RepeatedLoadInferDisposeDoesNotGrowHandles()
+    {
+        string modelPath = RequiredEnvironment("TRANSCRIBE_REDIMNET_MODEL");
+        int before = HandleCount();
+
+        for (int i = 0; i < 20; i++)
+        {
+            using var embedder = new ReDimNet2SpeakerEmbedder(modelPath, "redimnet2-b6-test", numThreads: 1);
+            _ = await embedder.EmbedAsync(Tone());
+        }
+
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+
+        int after = HandleCount();
+        if (before >= 0 && after >= 0)
+        {
+            Assert.True(after <= before + 32, $"handle count grew from {before} to {after}");
+        }
+    }
+
+    private static int HandleCount()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return Process.GetCurrentProcess().HandleCount;
+        }
+
+        return OperatingSystem.IsLinux() && Directory.Exists("/proc/self/fd")
+            ? Directory.GetFiles("/proc/self/fd").Length
+            : -1;
+    }
+
+    private static void AssertClose(float[] expected, float[] actual, double tolerance)
+    {
+        Assert.Equal(expected.Length, actual.Length);
+        for (int i = 0; i < expected.Length; i++)
+        {
+            Assert.True(
+                Math.Abs(expected[i] - actual[i]) <= tolerance,
+                $"feature {i} differs: {expected[i]} vs {actual[i]}");
+        }
     }
 
     private static float[] Tone()

@@ -96,6 +96,24 @@ wraps truncation into `InvalidDataException` and keeps the original exception as
 the inner one. The structured WAV fuzz property found it; the example tests did
 not.
 
+#### Switching the transcript cancels an in-flight voice save
+
+The Voices view model passed `CancellationToken.None` when enrolling a speaker
+or identifying an unknown cluster. Switching transcripts while a save was in
+flight therefore let the old operation finish and add a profile after the user
+had moved on. The save now uses a token tied to the transcript epoch; switching
+transcripts cancels it, the profile is not written, and the status says the save
+stopped.
+
+#### Concurrent voiceprint writes no longer lose updates
+
+`JsonVoiceprintStore` documented that it was not safe for concurrent writers,
+but the UI can issue enroll, delete and recheck operations close together. The
+store now serializes writers in this process across store instances around the
+load-modify-save cycle, so two concurrent adds cannot overwrite each other.
+Separate processes still need external coordination; the file move remains
+atomic.
+
 ### Changed
 
 #### An empty data chunk is a zero-sample WAV, not a missing one
@@ -164,6 +182,15 @@ cue per segment, escaped WebVTT text, JSON that always parses and round-trips).
 **76.92 %** (156 tested: 120 killed, 36 survived), the survivors being CSS/style
 and meta boilerplate deliberately not pinned. The CLI scope is **88.18 %**
 combined (406 tested: 357 killed, 48 survived, 1 timeout).
+
+The voiceprint and UI layers now have their own invariants. The ReDimNet Mel
+frontend keeps its golden values and adds gain/sign/DC invariance; the matcher
+checks policy consistency, permutation order, aggregation and bounded rechecks;
+the JSON store serializes writers and is stress-tested for lost updates and
+temporary files; and the Voices view model cancels an in-flight save when the
+transcript changes instead of writing into the new context. A UI stress test
+switches transcripts 100 times, and an opt-in ONNX stress test loads, infers and
+disposes the embedder 20 times while watching the process handle count.
 
 `WavFuzzProperties` adds structured hostile WAV shapes on top of the random-byte
 test: lying and negative data sizes, short/long `fmt`, chunks before `fmt` and

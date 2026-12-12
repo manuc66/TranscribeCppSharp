@@ -416,6 +416,7 @@ public partial class VoicesViewModel : ObservableObject
 
         int epoch = Volatile.Read(ref _resolutionEpoch);
         using var recheckCancellation = new CancellationTokenSource();
+        _resolutionCancellation = recheckCancellation;
         IsBusy = true;
         try
         {
@@ -423,14 +424,19 @@ public partial class VoicesViewModel : ObservableObject
             try
             {
                 profile = !string.IsNullOrWhiteSpace(speaker.UnknownId)
-                    ? await _service.IdentifyUnknownAsync(speaker.UnknownId, displayName, CancellationToken.None).ConfigureAwait(true)
+                    ? await _service.IdentifyUnknownAsync(speaker.UnknownId, displayName, recheckCancellation.Token).ConfigureAwait(true)
                     : await _service.EnrollSpeakerAsync(
                         _currentResult,
                         _currentAudioPath,
                         speaker.SpeakerId,
                         displayName,
                         CurrentSettings,
-                        CancellationToken.None).ConfigureAwait(true);
+                        recheckCancellation.Token).ConfigureAwait(true);
+            }
+            catch (OperationCanceledException) when (epoch != Volatile.Read(ref _resolutionEpoch))
+            {
+                StatusMessage = "The open transcript changed, so saving stopped.";
+                return;
             }
             catch (Exception ex)
             {
@@ -446,7 +452,6 @@ public partial class VoicesViewModel : ObservableObject
                 return;
             }
 
-            _resolutionCancellation = recheckCancellation;
             try
             {
                 await ResolveCurrentCoreAsync(epoch, recheckCancellation.Token).ConfigureAwait(true);
