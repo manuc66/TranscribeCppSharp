@@ -1,0 +1,73 @@
+name: Mutation testing
+
+# Diagnostic signal, not a pull-request gate. Stryker mutates four pure C#
+# files and replays the focused test selection for each mutant; that is a
+# 3-4 minute run, so it belongs on a schedule rather than on every PR. The
+# report is uploaded as an artifact, and the score is only a prompt to look.
+#
+# The coverage mode is `off` on purpose: see docs/testing.md for the two
+# per-test modes that produced wrong results on this suite.
+
+on:
+  schedule:
+    # Mondays at 06:47 UTC, after the upstream watch.
+    - cron: '47 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mutation-testing
+  cancel-in-progress: false
+
+jobs:
+  stryker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: '10.x'
+          cache: true
+          cache-dependency-path: '**/packages.lock.json'
+
+      - run: dotnet restore
+
+      - name: Cache native libraries
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: native-packages/*/runtimes
+          key: native-libs-${{ runner.os }}-${{ hashFiles('tools/FetchNative/Program.cs', 'build/TRANSCRIBE_VERSION', 'build/native-sha256.json') }}
+
+      # The test project copies the native libraries into its output even
+      # though the mutated files and their tests do not call the native API;
+      # the build target expects them to be present.
+      - name: Fetch native libraries
+        run: dotnet run --project tools/FetchNative
+
+      - name: Verify the installed native libraries
+        run: dotnet run --project tools/FetchNative -- --verify
+
+      - name: Restore the pinned tools
+        run: dotnet tool restore
+
+      - name: Run Stryker (wrapper)
+        working-directory: tests/TranscribeCppSharp.Interop.Tests
+        run: dotnet stryker
+
+      # SubtitleWriter is shared source compiled into the CLI, not part of the
+      # wrapper project, so it gets its own project scope and configuration.
+      - name: Run Stryker (subtitles)
+        working-directory: tests/TranscribeCppSharp.Interop.Tests
+        run: dotnet stryker --config-file stryker-cli-config.json
+
+      - name: Upload the mutation report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: mutation-report
+          path: tests/TranscribeCppSharp.Interop.Tests/StrykerOutput/**/reports/*
+          if-no-files-found: warn

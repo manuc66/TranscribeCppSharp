@@ -90,6 +90,28 @@ public class TranscriptMergerTests
         Assert.Equal(["long segment"], merger.Segments.Select(s => s.Text));
     }
 
+    [Theory]
+    [InlineData(4500, true)]  // exactly lastEnd - SeamToleranceMs: kept
+    [InlineData(4499, false)] // one millisecond earlier: dropped
+    public void TheSeamToleranceBoundaryIsInclusive(long absoluteStartMs, bool kept)
+    {
+        // The first window ends at 5000 ms. A second window starting at 4000 ms
+        // reports its segment at absoluteStartMs; the comparison is against
+        // 5000 - 500, so 4500 is the last position that still counts as a
+        // misalignment rather than a repeat.
+        const long WindowStartMs = 4000;
+        var merger = new TranscriptMerger();
+        merger.Add(First, Of(At(0, 5000, "first")));
+        var window = new AudioWindow(4 * WindowPlanner.SampleRate, WindowPlanner.SampleRate * 10);
+
+        IReadOnlyList<MergedSegment> added = merger.Add(
+            window,
+            Of(At(absoluteStartMs - WindowStartMs, absoluteStartMs - WindowStartMs + 100, "second")));
+
+        Assert.Equal(kept ? 1 : 0, added.Count);
+        Assert.Equal(kept ? 2 : 1, merger.Segments.Count);
+    }
+
     [Fact]
     public void BuildTextJoinsTheKeptSegments()
     {
@@ -150,6 +172,7 @@ public class TranscriptMergerTests
         Assert.Equal(TimeSpan.FromMilliseconds(9400), shiftedWord.End);
         Assert.Equal("second", shiftedWord.Text);
         Assert.Equal(TimeSpan.FromMilliseconds(9100), shiftedSpeaker.Start);
+        Assert.Equal(TimeSpan.FromMilliseconds(9400), shiftedSpeaker.End);
         Assert.Equal(1, shiftedSpeaker.SpeakerId);
         Assert.Equal(0.9f, shiftedSpeaker.Probability);
     }

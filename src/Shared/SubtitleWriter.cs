@@ -223,7 +223,7 @@ public static class SubtitleWriter
 
     private static string Name(int speaker, IReadOnlyDictionary<int, string>? names)
         => names is not null && names.TryGetValue(speaker, out string? name) && !string.IsNullOrWhiteSpace(name)
-            ? name.Trim()
+            ? Normalize(name)
             : $"Speaker {speaker.ToString(CultureInfo.InvariantCulture)}";
 
     private static string SingleLine(string text)

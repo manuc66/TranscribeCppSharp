@@ -78,8 +78,10 @@ compute devices on the Settings tab and the cache counts on the Models tab all
 come from the machine that drew them, so those pixels change when the machine
 does.
 
-## Tests that keep the documentation honest
+Property-based tests, mutation testing and the "write the spec before freezing
+it" rule are described in [Testing](testing.md).
 
+## Tests that keep the documentation honest
 Documentation here is not maintained by hand alone. Two checks run in CI and fail the
 build when prose and reality diverge:
 

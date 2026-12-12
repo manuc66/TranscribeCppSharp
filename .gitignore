@@ -39,6 +39,8 @@ test-models/
 native-packages/*/runtimes/
 test-results/
 coverage.json
+# Stryker writes its HTML/JSON report next to the test project it runs from.
+**/StrykerOutput/
 
 # local transcriptions (never commit/read these)
 /sortie.txt
