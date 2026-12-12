@@ -1,0 +1,28 @@
+{
+  "stryker-config": {
+    "project": "TranscribeCppSharp.csproj",
+    "mutate": [
+      "Audio/WindowPlanner.cs",
+      "Audio/TranscriptMerger.cs",
+      "PcmExtensions.cs",
+      "Models/ModelSizeFormat.cs"
+    ],
+    "test-case-filter": "FullyQualifiedName~WindowPlanner|FullyQualifiedName~PcmExtensions|FullyQualifiedName~TranscriptMerger|FullyQualifiedName~ModelSizeFormat|FullyQualifiedName~WavFuzz",
+    "thresholds": {
+      "high": 80,
+      "low": 60,
+      "break": 0
+    },
+    "reporters": [
+      "progress",
+      "cleartext",
+      "json",
+      "html"
+    ],
+    "concurrency": 4,
+    "coverage-analysis": "off",
+    "disable-mix-mutants": true,
+    "break-on-initial-test-failure": true,
+    "verbosity": "info"
+  }
+}

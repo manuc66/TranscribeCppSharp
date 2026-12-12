@@ -281,7 +281,8 @@ dotnet run --project src/TranscribeCppSharp.UI
 ```
 
 Prerequisites, the opt-in diarization run, the checks that keep this documentation
-honest, and building from source: [Development](docs/development.md).
+honest, and building from source: [Development](docs/development.md). The
+property, mutation and fuzzing layers are described in [Testing](docs/testing.md).
 
 ## Governance
 

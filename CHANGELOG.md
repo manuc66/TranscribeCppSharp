@@ -75,7 +75,107 @@ packages track the upstream
   once the run reports more than one speaker. Updates are still per window: the
   offline run offers no finer callback. The saved transcript text is unchanged.
 
+### Fixed
+
+#### A speaker name in a subtitle export stays on one line
+
+`SubtitleWriter` trimmed a typed speaker name but did not collapse its
+whitespace. A name containing a line break therefore escaped the cue: in SRT it
+could pose as a new numbered cue with its own timing, in WebVTT it broke the
+`<v ...>` tag, and in ASS it split the Dialogue line. The name now goes through
+the same normalization as the cue text before it is escaped for the format. The
+transcript text was already safe; this closes the same hole for the label.
+
+#### A truncated WAV header is refused as invalid data
+
+`PcmExtensions.ReadWavToPcm` let an `EndOfStreamException` escape when a file
+ended inside the RIFF header, a chunk header or the `fmt` payload. Callers of the
+public API handle `InvalidDataException` for a WAV they cannot read, so this was
+an unrelated exception for the same class of malformed input. The method now
+wraps truncation into `InvalidDataException` and keeps the original exception as
+the inner one. The structured WAV fuzz property found it; the example tests did
+not.
+
+### Changed
+
+#### An empty data chunk is a zero-sample WAV, not a missing one
+
+`PcmExtensions.ReadWavToPcm` treated a `data` chunk of size 0 as absent and
+threw, while `WavPcmSource.TryOpen` returned a valid zero-length source for the
+same file. The whole-file reader now matches the streaming one: a present,
+empty data chunk yields an empty array; only a missing data chunk is an error.
+The differential fuzz property compares the two readers on every hostile shape,
+which is what exposed the disagreement.
+
 ### Development
+
+#### The suite now has properties and a mutation baseline
+
+The managed code between the native boundary and the front ends is now checked
+by properties, not only by examples. FsCheck 3.6.0 (test project only) covers
+the window planner, the WAV reader and the size formatter: every accepted plan
+covers the audio without stalling, one or more channels downmix by the
+documented average (the properties exercise one to eight) across the 64 KiB
+conversion boundary, a truncated data chunk is clamped, and the formatter's
+unit and value thresholds hold for every `long`, including the exact 1 MiB and
+1 GiB boundaries.
+
+Mutation testing (Stryker.NET 5.2.0, pinned in `.config/dotnet-tools.json`)
+runs weekly and on demand from `.github/workflows/mutation.yml`, scoped to the
+four pure files. It is a diagnostic, not a PR gate. The configuration uses
+`coverage-analysis: off` because the per-test modes produced wrong results on
+this suite: `perTest` attributes mutants to the wrong test when xUnit runs
+collections in parallel, and `perTestInIsolation` reported a survivor that a
+manual mutation proved the test kills.
+
+The first trustworthy baseline was 75.88 %. The focused tests added here
+(malformed WAV shapes, odd-size `fmt` and zero-size chunks, the seam tolerance
+boundary, the merger's seam reference model, the speaker end timestamp,
+one-byte formatting) brought it to 85.93 % (199 mutants: 168 killed, 28
+survivors, 3 timeouts) before the truncation fix. That fix normalizes a
+truncated header to `InvalidDataException`, so malformed-input mutants that
+used to fail with `EndOfStreamException` now produce the exception the tests
+expect and survive by contract. The stable score after the fix is
+**84.34 %** (198 mutants: 164 killed, 31 survivors, 3 timeouts), with
+`PcmExtensions` at 78.52 %. The two figures are not comparable: the contract
+changed, not the tests. The survivors left are error messages, which are not
+contract, equivalent mutants, and one behavior now decided in favour of the
+streaming reader (an empty data chunk is a zero-sample file, see Changed). The
+full strategy and the rule for freezing a spec are in
+[docs/testing.md](docs/testing.md).
+
+A second Stryker scope mutates the shared CLI sources through the CLI project:
+`Shared/SubtitleWriter.cs`, `Shared/SpeechWindows.cs`,
+`Shared/HtmlTranscriptWriter.cs` and `TranscriptWriter.cs`. The subtitle
+properties pin one-line cues for text and speaker names, the escaping each
+format needs, blank-cue skipping, contiguous SRT numbering, timestamp precision
+and the ASS script header; that file went from 78.86 % to **95.12 %** (123
+mutants: 117 killed, 6 survived), with exception messages, ASS style boilerplate
+deliberately not pinned, and one equivalent left. The speech-window properties
+cover the `--vad` path: every padded speech interval is covered, windows stay
+inside the file and in order, the 250 ms minimum applies before padding, the
+1 s merge gap is inclusive, and a window that cannot hold the overlap is
+refused. `SpeechWindows` reaches **89.47 %** (57 mutants: 50 killed, 6
+survived, 1 timeout). The export properties cover the HTML document (one
+numbered row per segment, encoded hostile text, pause markers, language
+attribute, timestamp rules) and the streamed plain/VTT/JSON shapes (one line or
+cue per segment, escaped WebVTT text, JSON that always parses and round-trips).
+`TranscriptWriter` reaches **100 %** (70 tested); `HtmlTranscriptWriter`
+**76.92 %** (156 tested: 120 killed, 36 survived), the survivors being CSS/style
+and meta boilerplate deliberately not pinned. The CLI scope is **88.18 %**
+combined (406 tested: 357 killed, 48 survived, 1 timeout).
+
+`WavFuzzProperties` adds structured hostile WAV shapes on top of the random-byte
+test: lying and negative data sizes, short/long `fmt`, chunks before `fmt` and
+between `fmt` and `data`, zero and odd sizes, `data` before `fmt`, duplicate and
+missing `data`, wrong rate/bits/format, zero and absurd channel counts, and
+truncation. Both readers must either refuse the file with `InvalidDataException`
+or decode at most what the file holds. This is what found the truncated-header
+exception above.
+
+No shipped behaviour changes; the WAV reader's summary now states what it has
+always done: 16 kHz input, one or more channels downmixed by averaging, no
+resampling.
 
 #### A local Debug build no longer mirrors every platform and framework
 
