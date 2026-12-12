@@ -19,28 +19,46 @@ public static class PcmExtensions
     private const int ConvertChunkBytes = 64 * 1024;
 
     /// <summary>
-    /// Read a 16-bit PCM WAV file and convert to 16 kHz mono float PCM.
-    /// Supports mono and stereo; multi-channel audio is downmixed to mono.
+    /// Read a 16 kHz, 16-bit PCM WAV file and return mono float PCM.
+    /// One or more channels are accepted and downmixed by averaging; the
+    /// input sample rate must already be 16 kHz (this method does not
+    /// resample).
     /// </summary>
     public static float[] ReadWavToPcm(string wavPath)
     {
-        using var fs = File.OpenRead(wavPath);
-        using var br = new BinaryReader(fs);
-
-        var fmt = ReadFmt(fs, br);
-        if (fmt is null)
+        try
         {
-            throw new InvalidDataException("WAV file has no fmt chunk");
-        }
+            using var fs = File.OpenRead(wavPath);
+            using var br = new BinaryReader(fs);
 
-        ValidateFormat(fmt.Value);
-        var data = FindDataChunk(fs, br);
-        if (data.DataStart == 0 || data.DataSize == 0)
+            var fmt = ReadFmt(fs, br);
+            if (fmt is null)
+            {
+                throw new InvalidDataException("WAV file has no fmt chunk");
+            }
+
+            ValidateFormat(fmt.Value);
+
+            // DataStart is 0 only when FindDataChunk did not find a data
+            // chunk; a present but empty one has a real position and is a
+            // valid zero-sample file (WavPcmSource already accepts it).
+            var data = FindDataChunk(fs, br);
+            if (data.DataStart == 0)
+            {
+                throw new InvalidDataException("WAV file has no data chunk");
+            }
+
+            return ReadAndConvertSamples(fs, data.DataStart, data.DataSize, fmt.Value.NumChannels);
+        }
+        catch (EndOfStreamException ex)
         {
-            throw new InvalidDataException("WAV file has no data chunk");
+            // A file that ends inside the RIFF header, a chunk header or the fmt
+            // payload is malformed input like a wrong marker. Callers of this
+            // method handle InvalidDataException for a WAV they cannot read; the
+            // raw EndOfStreamException escaped that contract (found by the
+            // structured fuzz test).
+            throw new InvalidDataException("WAV file is truncated", ex);
         }
-
-        return ReadAndConvertSamples(fs, data.DataStart, data.DataSize, fmt.Value.NumChannels);
     }
 
     private static void ReadRiffHeader(BinaryReader br)
