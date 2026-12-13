@@ -77,6 +77,32 @@ public sealed class VoicesViewModelTests
     }
 
     [Fact]
+    public async Task ChangingTheTranscriptCancelsAnInFlightSave()
+    {
+        using var scope = new UiSettingsScope();
+        var service = new FakeVoiceprintService();
+        var viewModel = new VoicesViewModel(service);
+        viewModel.ModelPath = "/models/speaker.onnx";
+        viewModel.SetCurrentResult(Result(), "/audio/old.wav");
+        await viewModel.IdentifyCurrentCommand.ExecuteAsync(null);
+        ResolvedSpeakerViewModel unknown = viewModel.CurrentSpeakers.Single(row => row.SpeakerId == 3);
+        unknown.NewName = "Charlie";
+        service.EnrollmentStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        service.PendingEnrollment = new TaskCompletionSource<VoiceprintProfile>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        Task save = viewModel.SaveSpeakerCommand.ExecuteAsync(unknown);
+        await service.EnrollmentStarted.Task;
+        viewModel.SetCurrentResult(Result(), "/audio/new.wav");
+        await save;
+
+        Assert.True(service.EnrollmentCanceled);
+        Assert.True(service.EnrollmentToken.CanBeCanceled);
+        Assert.DoesNotContain(viewModel.Profiles, profile => profile.DisplayName == "Charlie");
+        Assert.Contains("saving stopped", viewModel.StatusMessage, StringComparison.OrdinalIgnoreCase);
+        Assert.False(viewModel.IsBusy);
+    }
+
+    [Fact]
     public async Task LateRecognitionCannotPopulateANewerTranscript()
     {
         using var scope = new UiSettingsScope();
@@ -315,6 +341,27 @@ public sealed class VoicesViewModelTests
         }
     }
 
+    [Fact]
+    [Trait("Category", "Stress")]
+    public async Task RepeatedTranscriptSwitchesDoNotAccumulateSpeakers()
+    {
+        using var scope = new UiSettingsScope();
+        var service = new FakeVoiceprintService();
+        var viewModel = new VoicesViewModel(service);
+        viewModel.ModelPath = "/models/speaker.onnx";
+
+        for (int i = 0; i < 100; i++)
+        {
+            viewModel.SetCurrentResult(Result(), $"/audio/{i}.wav");
+            await viewModel.IdentifyCurrentCommand.ExecuteAsync(null);
+            Assert.Equal(3, viewModel.CurrentSpeakers.Count);
+        }
+
+        viewModel.SetCurrentResult(null, string.Empty);
+        Assert.Empty(viewModel.CurrentSpeakers);
+        Assert.False(viewModel.HasResolution);
+    }
+
     private sealed class FakeVoiceprintService : IVoiceprintService
     {
         public List<string> RemovedPersonIds { get; } = [];
@@ -324,6 +371,10 @@ public sealed class VoicesViewModelTests
         public TaskCompletionSource<VoiceResolutionResult>? PendingResolution { get; set; }
         public TaskCompletionSource<bool>? ResolutionStarted { get; set; }
         public Exception? ResolutionFailure { get; set; }
+        public TaskCompletionSource<bool>? EnrollmentStarted { get; set; }
+        public TaskCompletionSource<VoiceprintProfile>? PendingEnrollment { get; set; }
+        public CancellationToken EnrollmentToken { get; private set; }
+        public bool EnrollmentCanceled { get; private set; }
 
         public Task<IReadOnlyList<VoiceprintProfile>> LoadProfilesAsync(CancellationToken cancellationToken = default)
             => Task.FromResult<IReadOnlyList<VoiceprintProfile>>(
@@ -335,17 +386,42 @@ public sealed class VoicesViewModelTests
             string displayName, string audioPath, VoiceprintSettings settings, CancellationToken cancellationToken = default)
             => Task.FromResult(new VoiceprintProfile("person-new", displayName, 1, DateTimeOffset.UtcNow));
 
-        public Task<VoiceprintProfile> EnrollSpeakerAsync(
+        public async Task<VoiceprintProfile> EnrollSpeakerAsync(
             TranscriptionResult result, string audioPath, int speakerId, string displayName,
             VoiceprintSettings settings, CancellationToken cancellationToken = default)
-            => Task.FromResult(new VoiceprintProfile("person-new", displayName, 1, DateTimeOffset.UtcNow));
+            => await AwaitEnrollmentAsync(
+                new VoiceprintProfile("person-new", displayName, 1, DateTimeOffset.UtcNow),
+                cancellationToken);
 
-        public Task<VoiceprintProfile> IdentifyUnknownAsync(
+        public async Task<VoiceprintProfile> IdentifyUnknownAsync(
             string unknownId, string displayName, CancellationToken cancellationToken = default)
         {
             LastUnknownId = unknownId;
             LastDisplayName = displayName;
-            return Task.FromResult(new VoiceprintProfile("person-new", displayName, 1, DateTimeOffset.UtcNow));
+            return await AwaitEnrollmentAsync(
+                new VoiceprintProfile("person-new", displayName, 1, DateTimeOffset.UtcNow),
+                cancellationToken);
+        }
+
+        private async Task<VoiceprintProfile> AwaitEnrollmentAsync(
+            VoiceprintProfile immediate,
+            CancellationToken cancellationToken)
+        {
+            EnrollmentToken = cancellationToken;
+            EnrollmentStarted?.TrySetResult(true);
+            TaskCompletionSource<VoiceprintProfile>? pending = PendingEnrollment;
+            if (pending is null)
+            {
+                return immediate;
+            }
+
+            using var registration = cancellationToken.Register(() =>
+            {
+                EnrollmentCanceled = true;
+                pending.TrySetCanceled(cancellationToken);
+            });
+
+            return await pending.Task.ConfigureAwait(false);
         }
 
         public Task<VoiceResolutionResult> ResolveAsync(

@@ -62,6 +62,39 @@ dotnet test tests/TranscribeCppSharp.Interop.Tests -f net10.0 \
   --filter "FullyQualifiedName~WindowPlanner|FullyQualifiedName~PcmExtensions|FullyQualifiedName~TranscriptMerger|FullyQualifiedName~ModelSizeFormat|FullyQualifiedName~SubtitleWriter|FullyQualifiedName~SpeechWindows|FullyQualifiedName~HtmlTranscriptWriter|FullyQualifiedName~TranscriptWriter|FullyQualifiedName~WavFuzz"
 ```
 
+### Voiceprint and UI
+
+The voiceprint tests are split between `TranscribeCppSharp.Voiceprint.Tests`
+(matcher, stores, snippets, frontend) and `TranscribeCppSharp.UI.Tests`
+(headless Avalonia view models and the local voice service).
+
+- The ReDimNet frontend has golden values from the official implementation and
+  metamorphic checks: a positive gain, a sign flip and a constant DC offset must
+  not change its log-Mel features beyond float rounding.
+- `VoiceprintMatcherProperties.cs` checks policy consistency, permutation
+  invariance, weak-candidate behaviour, Max ≥ Mean/Median aggregation, bounded
+  rechecks and model/schema isolation for arbitrary finite unit embeddings.
+- `JsonVoiceprintStore` serializes writers in this process across store
+  instances; a concurrent-add test asserts no update is lost and a `[Trait("Category","Stress")]` test runs
+  200 write/load/remove cycles and checks that no temporary file is left.
+- On the UI side, switching the transcript cancels an in-flight voice save and
+  the resulting profile is not written; the late-recognition test asserts an old
+  epoch cannot populate a newer transcript. A stress test switches transcripts
+  100 times and checks that the speaker list does not accumulate.
+- The opt-in ONNX stress test loads, infers and disposes the ReDimNet embedder
+  20 times and checks that the process handle count does not grow beyond a
+  small tolerance (Windows and Linux).
+
+```bash
+dotnet test tests/TranscribeCppSharp.Voiceprint.Tests -f net10.0
+dotnet test tests/TranscribeCppSharp.UI.Tests -f net10.0
+```
+
+The real ONNX tests are opt-in (`TRANSCRIBE_REDIMNET_MODEL`,
+`TRANSCRIBE_SHERPA_MODEL`, `TRANSCRIBE_UI_VOICE_MODEL`/`_WAV`) and skip without
+them. Resource stress for ONNX sessions belongs in that opt-in set; the store
+stress runs everywhere.
+
 ### Before freezing a property
 
 A property test is an executable spec. Before adding one:

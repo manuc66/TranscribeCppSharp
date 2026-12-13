@@ -9,13 +9,21 @@ using System.Threading;
 using System.Threading.Tasks;
 
 /// <summary>Local JSON store for voiceprints. No cloud, no audio storage.</summary>
-/// <remarks>Not safe for concurrent writers. Personal/sensitive data: protect storage.</remarks>
+/// <remarks>
+/// Writers in this process are serialized across store instances, so concurrent
+/// enroll/delete calls cannot lose an update. Separate processes still need
+/// external coordination; the file move itself is atomic.
+/// </remarks>
 public sealed class JsonVoiceprintStore : IVoiceprintStore
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
         WriteIndented = true,
     };
+
+    // Static on purpose: the UI creates a short-lived store per operation, so
+    // an instance gate would not serialize an enroll racing a delete.
+    private static readonly SemaphoreSlim WriteGate = new(1, 1);
 
     private readonly string path;
 
@@ -56,14 +64,22 @@ public sealed class JsonVoiceprintStore : IVoiceprintStore
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(voiceprint.Dimension);
         ArgumentNullException.ThrowIfNull(voiceprint.Embeddings);
 
-        IReadOnlyList<Voiceprint> current = await LoadAsync(cancellationToken).ConfigureAwait(false);
-        Voiceprint[] updated = current
-            .Where(v => !string.Equals(v.PersonId, voiceprint.PersonId, StringComparison.Ordinal))
-            .Append(voiceprint)
-            .ToArray();
+        await WriteGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            IReadOnlyList<Voiceprint> current = await LoadAsync(cancellationToken).ConfigureAwait(false);
+            Voiceprint[] updated = current
+                .Where(v => !string.Equals(v.PersonId, voiceprint.PersonId, StringComparison.Ordinal))
+                .Append(voiceprint)
+                .ToArray();
 
-        await SaveAllAsync(updated, cancellationToken).ConfigureAwait(false);
-        return voiceprint;
+            await SaveAllAsync(updated, cancellationToken).ConfigureAwait(false);
+            return voiceprint;
+        }
+        finally
+        {
+            WriteGate.Release();
+        }
     }
 
     /// <summary>Removes a voiceprint by person id; returns whether anything was removed.</summary>
@@ -71,18 +87,26 @@ public sealed class JsonVoiceprintStore : IVoiceprintStore
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(personId);
 
-        IReadOnlyList<Voiceprint> current = await LoadAsync(cancellationToken).ConfigureAwait(false);
-        Voiceprint[] kept = current
-            .Where(v => !string.Equals(v.PersonId, personId, StringComparison.Ordinal))
-            .ToArray();
-
-        if (kept.Length == current.Count)
+        await WriteGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
-            return false;
-        }
+            IReadOnlyList<Voiceprint> current = await LoadAsync(cancellationToken).ConfigureAwait(false);
+            Voiceprint[] kept = current
+                .Where(v => !string.Equals(v.PersonId, personId, StringComparison.Ordinal))
+                .ToArray();
 
-        await SaveAllAsync(kept, cancellationToken).ConfigureAwait(false);
-        return true;
+            if (kept.Length == current.Count)
+            {
+                return false;
+            }
+
+            await SaveAllAsync(kept, cancellationToken).ConfigureAwait(false);
+            return true;
+        }
+        finally
+        {
+            WriteGate.Release();
+        }
     }
 
     private async ValueTask SaveAllAsync(IReadOnlyList<Voiceprint> voiceprints, CancellationToken cancellationToken)
