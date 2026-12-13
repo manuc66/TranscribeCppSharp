@@ -1,0 +1,34 @@
+{
+  "stryker-config": {
+    "project": "TranscribeCppSharp.Voiceprint.csproj",
+    "mutate": [
+      "AmbiguityPolicy.cs",
+      "JsonVoiceprintStore.cs",
+      "OwnerOnlyJsonFile.cs",
+      "SpeakerEnrollmentAggregation.cs",
+      "SpeakerNameMapper.cs",
+      "SpeakerSnippetExtractor.cs",
+      "UnknownSpeakerMatcher.cs",
+      "UnknownSpeakerTracker.cs",
+      "VoiceprintMatcher.cs",
+      "VoiceprintQualityAnalyzer.cs",
+      "VoiceprintScoreNormalization.cs"
+    ],
+    "thresholds": {
+      "high": 80,
+      "low": 60,
+      "break": 0
+    },
+    "reporters": [
+      "progress",
+      "cleartext",
+      "json",
+      "html"
+    ],
+    "concurrency": 4,
+    "coverage-analysis": "off",
+    "disable-mix-mutants": true,
+    "break-on-initial-test-failure": true,
+    "verbosity": "info"
+  }
+}

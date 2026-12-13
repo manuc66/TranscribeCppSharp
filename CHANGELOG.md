@@ -192,6 +192,13 @@ transcript changes instead of writing into the new context. A UI stress test
 switches transcripts 100 times, and an opt-in ONNX stress test loads, infers and
 disposes the embedder 20 times while watching the process handle count.
 
+A third Stryker scope covers the voiceprint core (matcher, tracker,
+snippet/quality, JSON stores). Its first baseline is **57.53 %** (671 tested:
+383 killed, 285 survived, 3 timeouts). The number is low because it includes
+public null guards, exception messages and equivalent mutants, but the policy
+and lifecycle branches in `VoiceprintQualityAnalyzer`, `UnknownSpeakerTracker`
+and the stores still need a triage pass; it is not a gate.
+
 `WavFuzzProperties` adds structured hostile WAV shapes on top of the random-byte
 test: lying and negative data sizes, short/long `fmt`, chunks before `fmt` and
 between `fmt` and `data`, zero and odd sizes, `data` before `fmt`, duplicate and
