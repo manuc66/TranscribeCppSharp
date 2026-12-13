@@ -98,6 +98,39 @@ public sealed class JsonVoiceprintStoreTests
         }
     }
 
+    [Fact]
+    public async Task InvalidVoiceprintsAreRejectedBeforeWriting()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "tcs-voiceprint-tests-" + Guid.NewGuid().ToString("N"));
+        string path = Path.Combine(dir, "voiceprints.json");
+
+        try
+        {
+            var store = new JsonVoiceprintStore(path);
+            Voiceprint valid = Print("p1");
+
+            await Assert.ThrowsAsync<ArgumentException>(() =>
+                store.AddOrUpdateAsync(valid with { PersonId = " " }).AsTask());
+            await Assert.ThrowsAsync<ArgumentException>(() =>
+                store.AddOrUpdateAsync(valid with { DisplayName = string.Empty }).AsTask());
+            await Assert.ThrowsAsync<ArgumentException>(() =>
+                store.AddOrUpdateAsync(valid with { EmbeddingModelId = string.Empty }).AsTask());
+            await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
+                store.AddOrUpdateAsync(valid with { Dimension = 0 }).AsTask());
+            await Assert.ThrowsAsync<ArgumentNullException>(() =>
+                store.AddOrUpdateAsync(valid with { Embeddings = null! }).AsTask());
+
+            Assert.False(File.Exists(path));
+        }
+        finally
+        {
+            if (Directory.Exists(dir))
+            {
+                Directory.Delete(dir, recursive: true);
+            }
+        }
+    }
+
     private static Voiceprint Print(string id) => new(
         id,
         id,

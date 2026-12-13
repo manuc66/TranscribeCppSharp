@@ -74,6 +74,16 @@ The voiceprint tests are split between `TranscribeCppSharp.Voiceprint.Tests`
 - `VoiceprintMatcherProperties.cs` checks policy consistency, permutation
   invariance, weak-candidate behaviour, Max ≥ Mean/Median aggregation, bounded
   rechecks and model/schema isolation for arbitrary finite unit embeddings.
+- The matcher tests also cover an empty detailed embedding (no snippets, no
+  winner) and null rechecks (skipped without consuming the bound).
+- `VoiceprintQualityAnalyzerPolicyTests` covers single-sample pairwise/self-match
+  reporting, relaxed model requirements, required dimension, norm/source/count
+  boundaries and pairwise/self/outlier boundaries. One current behaviour is
+  explicit: `RequireSameDimension = false` does not suppress a per-sample
+  dimension mismatch; the loop still records it.
+- `UnknownSpeakerTrackerLifecycleTests` covers the embedding/source caps
+  (`MaxEmbeddingsPerUnknown`, `MaxSources`, `MaxSourcesPerTranscript`) and the
+  rollback to `Pending` when the voiceprint store rejects the write.
 - `JsonVoiceprintStore` serializes writers in this process across store
   instances; a concurrent-add test asserts no update is lost and a `[Trait("Category","Stress")]` test runs
   200 write/load/remove cycles and checks that no temporary file is left.
@@ -201,11 +211,12 @@ Snapshot on 2026-12-12, 245 focused tests:
     the survivors are almost all CSS/style and meta boilerplate, deliberately
     not pinned;
   - combined **88.18 %** (406 tested: 357 killed, 48 survived, 1 timeout).
-- voiceprint scope: **57.53 %** (671 tested: 383 killed, 285 survived,
-  3 timeouts). This is the first baseline, not a target: much of it is null
-  guards, exception messages and equivalent mutants, but the policy and
-  lifecycle branches in `VoiceprintQualityAnalyzer`, `UnknownSpeakerTracker`
-  and the JSON stores need triage.
+- voiceprint scope: **64.98 %** (671 tested: 434 killed, 235 survived,
+  2 timeouts). The first baseline was 57.53 %; the policy-boundary,
+  tracker-cap/rollback, empty-detailed and store-validation tests moved
+  `VoiceprintQualityAnalyzer` to 73.25 % and `JsonVoiceprintStore` to 56.10 %.
+  Much of the remainder is null guards, exception messages and equivalents; the
+  tracker lifecycle and snippet-extractor branches still need triage.
 
 Treat the snapshot as a starting point, not a target to game.
 
