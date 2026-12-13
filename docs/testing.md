@@ -105,6 +105,20 @@ The real ONNX tests are opt-in (`TRANSCRIBE_REDIMNET_MODEL`,
 them. Resource stress for ONNX sessions belongs in that opt-in set; the store
 stress runs everywhere.
 
+### Fault injection
+
+- `AudioLoaderFaultTests` sets `PATH` to an empty directory (missing ffmpeg), to a
+  fake `ffmpeg` that exits non-zero, and to one that writes a truncated f32
+  stream. Each failure must be an `AudioLoadException` that names the way out,
+  and no `transcribe-<pid>-*.f32` staging file may survive.
+- `FfplaySegmentPlayerFaultTests` covers a missing audio file and an empty
+  `PATH`: `TryPlay` returns false with a sentence instead of starting anything.
+- `ModelStoreDownloadTests` already injects a 404, a checksum mismatch and a
+  cancellation through the HTTP handler seam; those paths leave no partial file.
+- The ONNX tests already cover a missing model and a wrong model hash before
+  inference. A stub native library for deeper I/O failure injection is still to
+  be built.
+
 ### Before freezing a property
 
 A property test is an executable spec. Before adding one:

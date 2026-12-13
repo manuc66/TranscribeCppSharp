@@ -203,6 +203,12 @@ matcher tests and store validation tests, moving the scope to **64.98 %**
 made one current behaviour explicit: `RequireSameDimension = false` does not
 suppress a per-sample dimension mismatch.
 
+Fault injection now covers the failures a first run hits: `AudioLoader` with no
+ffmpeg, a fake ffmpeg that exits non-zero, and one that writes a truncated f32
+stream (no staging file survives); `FfplaySegmentPlayer` with a missing audio
+file or ffplay; and the existing `ModelStore` 404/checksum/cancellation paths.
+The deeper native-library stub is still to be built.
+
 `WavFuzzProperties` adds structured hostile WAV shapes on top of the random-byte
 test: lying and negative data sizes, short/long `fmt`, chunks before `fmt` and
 between `fmt` and `data`, zero and odd sizes, `data` before `fmt`, duplicate and
