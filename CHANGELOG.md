@@ -221,7 +221,9 @@ scope to **89.49 %** (441 killed, 52 survived, 2 timeouts): `AudioLoader`
 
 The server lifecycle now also asserts that a client disconnect cancels the
 token the backend receives, rather than leaving the native run going after the
-caller is gone.
+caller is gone. Server shutdown cancels an in-flight request the same way, and
+two concurrent requests are given distinct answers so response cross-talk is
+visible.
 
 The native role paths are tested without a stub: an ASR model refuses
 diarize/lang-id/VAD/turn sessions and their info calls with
