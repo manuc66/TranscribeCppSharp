@@ -404,6 +404,25 @@ public sealed class ServerEndpointTests
     }
 
     [Fact]
+    public async Task AClientDisconnectCancelsTheBackendRequest()
+    {
+        var backend = new CancellationObservingBackend();
+        await using TestServer server = await TestServer.StartAsync(Options(), backend);
+        using var cancellation = new System.Threading.CancellationTokenSource();
+
+        Task<HttpResponseMessage> request = server.Client.PostAsync(
+            "/v1/audio/transcriptions",
+            TestServer.Form(),
+            cancellation.Token);
+        await backend.Entered.WaitAsync(TimeSpan.FromSeconds(5));
+
+        cancellation.Cancel();
+
+        await backend.Canceled.WaitAsync(TimeSpan.FromSeconds(5));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await request);
+    }
+
+    [Fact]
     public async Task AFailureInsideTheBackendIsReportedWithoutItsDetail()
     {
         var backend = new ThrowingBackend(

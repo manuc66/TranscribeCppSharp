@@ -121,6 +121,9 @@ stress runs everywhere.
 - The ONNX tests already cover a missing model and a wrong model hash before
   inference. A stub native library for deeper I/O failure injection is still to
   be built.
+- `ServerEndpointTests.AClientDisconnectCancelsTheBackendRequest` checks that a
+  client disconnect reaches `TranscriptionRequest.CancellationToken` at the
+  backend, instead of leaving the native run going after the caller is gone.
 
 ### Before freezing a property
 
