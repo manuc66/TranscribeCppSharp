@@ -209,6 +209,12 @@ stream (no staging file survives); `FfplaySegmentPlayer` with a missing audio
 file or ffplay; and the existing `ModelStore` 404/checksum/cancellation paths.
 The deeper native-library stub is still to be built.
 
+A fourth Stryker scope covers I/O and lifecycle files (`AudioLoader`,
+`StagingFile`, `WavPcmSource`, `ModelStore`, `PrivateTempFile`). Its first
+baseline is **83.03 %** (495 tested: 409 killed, 84 survived, 2 timeouts):
+`AudioLoader` 87.69 %, `WavPcmSource` 90.52 %, `StagingFile` 80.77 %,
+`ModelStore` 78.76 %, `PrivateTempFile` 100 %.
+
 `WavFuzzProperties` adds structured hostile WAV shapes on top of the random-byte
 test: lying and negative data sizes, short/long `fmt`, chunks before `fmt` and
 between `fmt` and `data`, zero and odd sizes, `data` before `fmt`, duplicate and
