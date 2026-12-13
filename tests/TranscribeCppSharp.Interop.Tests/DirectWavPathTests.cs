@@ -150,6 +150,25 @@ public class DirectWavPathTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void TryOpen_DownmixesStereoWithTheRightFrameStride()
+    {
+        // Mono and stereo are different read loops in WavPcmSource. Equal
+        // channel values would hide a wrong stride, so WriteWavWithFormat gives
+        // the second channel a different constant.
+        using var temp = new TempWorkspace();
+        string path = temp.Combine("stereo.wav");
+        WriteWavWithFormat(path, bitsPerSample: 16, sampleRate: 16_000, channels: 2);
+
+        using WavPcmSource? source = WavPcmSource.TryOpen(path);
+
+        Assert.NotNull(source);
+        Assert.Equal(100, source.LengthSamples);
+        float[] pcm = source.ReadWindow(0, 100);
+        Assert.Equal(100, pcm.Length);
+        Assert.All(pcm, sample => Assert.Equal(1250f / 32768f, sample, 6));
+    }
+
+    [Fact]
     public void Load_WorksWithFfmpegAbsentFromPath()
     {
         // End to end, and with the tool genuinely unreachable: PATH is replaced so
@@ -195,7 +214,9 @@ public class DirectWavPathTests(ITestOutputHelper output)
         {
             if (bitsPerSample == 16)
             {
-                w.Write((short)1000);
+                // Channel 0 is 1000, channel 1 is 1500: the stereo downmix test
+                // needs distinct values to catch a wrong per-frame stride.
+                w.Write((short)(1000 + ((i % channels) * 500)));
             }
             else
             {
