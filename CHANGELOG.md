@@ -219,6 +219,10 @@ sleeps before writing, so removing `WaitForExit` cannot pass. That moves the
 scope to **89.49 %** (441 killed, 52 survived, 2 timeouts): `AudioLoader`
 90.77 %, `StagingFile` 94.23 %, `ModelStore` 87.64 %.
 
+The server lifecycle now also asserts that a client disconnect cancels the
+token the backend receives, rather than leaving the native run going after the
+caller is gone.
+
 `WavFuzzProperties` adds structured hostile WAV shapes on top of the random-byte
 test: lying and negative data sizes, short/long `fmt`, chunks before `fmt` and
 between `fmt` and `data`, zero and odd sizes, `data` before `fmt`, duplicate and

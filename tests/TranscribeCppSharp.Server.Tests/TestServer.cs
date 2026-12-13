@@ -69,6 +69,33 @@ internal sealed class BlockingBackend : ITranscriptionBackend
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 }
 
+/// <summary>A backend that never answers, and records whether the request token was cancelled.</summary>
+internal sealed class CancellationObservingBackend : ITranscriptionBackend
+{
+    private readonly TaskCompletionSource<bool> entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource<bool> canceled = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    public string ModelId => "fake-model";
+
+    public bool IsModelLoaded => true;
+
+    /// <summary>Completes when a request has reached the backend.</summary>
+    internal Task Entered => entered.Task;
+
+    /// <summary>Completes when the server passed a cancelled token to the backend.</summary>
+    internal Task Canceled => canceled.Task;
+
+    public async Task<TranscriptionOutput> TranscribeAsync(TranscriptionRequest request)
+    {
+        entered.TrySetResult(true);
+        using var registration = request.CancellationToken.Register(() => canceled.TrySetResult(true));
+        await Task.Delay(Timeout.InfiniteTimeSpan, request.CancellationToken).ConfigureAwait(false);
+        throw new InvalidOperationException("unreachable");
+    }
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+}
+
 /// <summary>A backend whose call fails, to test how the endpoint reports it.</summary>
 internal sealed class ThrowingBackend(Func<Exception> failure) : ITranscriptionBackend
 {
