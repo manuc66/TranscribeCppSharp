@@ -158,6 +158,35 @@ public sealed class VoiceprintMatcherTests
     }
 
     [Fact]
+    public void EmptyDetailedEmbeddingHasNoSnippetsAndNoWinner()
+    {
+        var voiceprints = new[] { Print("p1", "Alice", [1f, 0f]) };
+
+        VoiceprintMatchDetail detail = VoiceprintMatcher.MatchWithRechecksDetailed(
+            [], "model-v1", voiceprints, Policy, []);
+
+        Assert.Empty(detail.SnippetMatches);
+        Assert.Equal(-1, detail.WinningSnippetIndex);
+        Assert.Equal(SpeakerIdentityDecision.Unknown, detail.Best.Decision);
+    }
+
+    [Fact]
+    public void NullRecheckEmbeddingsAreSkippedAndDoNotConsumeTheBound()
+    {
+        var voiceprints = new[] { Print("p1", "Alice", [1f, 0f]), Print("p2", "Bob", [0f, 1f]) };
+
+        VoiceprintMatchDetail detail = VoiceprintMatcher.MatchWithRechecksDetailed(
+            [0.1f, 0.1f],
+            "model-v1",
+            voiceprints,
+            Policy with { MaxRechecks = 2 },
+            [null!, [1f, 0f]]);
+
+        Assert.Equal(2, detail.SnippetMatches.Count);
+        Assert.Equal(1, detail.WinningSnippetIndex);
+    }
+
+    [Fact]
     public void NaNEmbeddingIsRejected()
     {
         var voiceprints = new[] { Print("p1", "Alice", [1f, 0f]) };

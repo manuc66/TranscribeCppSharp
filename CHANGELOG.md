@@ -193,11 +193,15 @@ switches transcripts 100 times, and an opt-in ONNX stress test loads, infers and
 disposes the embedder 20 times while watching the process handle count.
 
 A third Stryker scope covers the voiceprint core (matcher, tracker,
-snippet/quality, JSON stores). Its first baseline is **57.53 %** (671 tested:
-383 killed, 285 survived, 3 timeouts). The number is low because it includes
-public null guards, exception messages and equivalent mutants, but the policy
-and lifecycle branches in `VoiceprintQualityAnalyzer`, `UnknownSpeakerTracker`
-and the stores still need a triage pass; it is not a gate.
+snippet/quality, JSON stores). Its first baseline was **57.53 %** (671 tested:
+383 killed, 285 survived, 3 timeouts), low because it includes public null
+guards, exception messages and equivalent mutants. The first triage added
+policy-boundary tests, tracker cap/rollback tests, empty-detailed/null-recheck
+matcher tests and store validation tests, moving the scope to **64.98 %**
+(434 killed, 235 survived, 2 timeouts); `VoiceprintQualityAnalyzer` went from
+53.51 % to 73.25 % and `JsonVoiceprintStore` from 43.90 % to 56.10 %. It also
+made one current behaviour explicit: `RequireSameDimension = false` does not
+suppress a per-sample dimension mismatch.
 
 `WavFuzzProperties` adds structured hostile WAV shapes on top of the random-byte
 test: lying and negative data sizes, short/long `fmt`, chunks before `fmt` and
