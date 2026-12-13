@@ -69,6 +69,29 @@ public sealed class AudioLoaderFaultTests
         Assert.Equal(before, StagingFiles());
     }
 
+    [Fact]
+    public void Load_WaitsForFfmpegBeforeReadingItsOutput()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return; // The fake executable below is a POSIX shell script.
+        }
+
+        using var temp = new TempWorkspace();
+        string notAudio = temp.WriteText("notaudio.wav", "this is not audio");
+        // Sleeps before producing a valid 4-byte f32 sample. Removing the
+        // WaitForExit would read the empty reserved file and fail.
+        string bin = FakeFfmpeg(
+            temp,
+            "#!/bin/sh\n/bin/sleep 0.2\nfor last; do :; done\nprintf '\\000\\000\\000\\000' > \"$last\"\n");
+
+        using var path = new PathScope(bin);
+        float[] pcm = AudioLoader.Load(notAudio);
+
+        Assert.Single(pcm);
+        Assert.Equal(0f, pcm[0]);
+    }
+
     private static string FakeFfmpeg(TempWorkspace temp, string script)
     {
         string bin = temp.Combine("bin-" + Guid.NewGuid().ToString("N"));

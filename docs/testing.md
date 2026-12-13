@@ -110,7 +110,10 @@ stress runs everywhere.
 - `AudioLoaderFaultTests` sets `PATH` to an empty directory (missing ffmpeg), to a
   fake `ffmpeg` that exits non-zero, and to one that writes a truncated f32
   stream. Each failure must be an `AudioLoadException` that names the way out,
-  and no `transcribe-<pid>-*.f32` staging file may survive.
+  and no `transcribe-<pid>-*.f32` staging file may survive. A fourth fake sleeps
+  before writing a valid sample, so the test fails if `WaitForExit` is removed.
+- `DirectWavPathTests` reads a stereo WAV with distinct channel values through
+  `WavPcmSource`, pinning the per-frame stride and the arithmetic downmix.
 - `FfplaySegmentPlayerFaultTests` covers a missing audio file and an empty
   `PATH`: `TryPlay` returns false with a sentence instead of starting anything.
 - `ModelStoreDownloadTests` already injects a 404, a checksum mismatch and a
@@ -235,10 +238,11 @@ Snapshot on 2026-12-12, 245 focused tests:
   `VoiceprintQualityAnalyzer` to 73.25 % and `JsonVoiceprintStore` to 56.10 %.
   Much of the remainder is null guards, exception messages and equivalents; the
   tracker lifecycle and snippet-extractor branches still need triage.
-- I/O and lifecycle scope: **83.03 %** (495 tested: 409 killed, 84 survived,
-  2 timeouts). `AudioLoader` 87.69 %, `WavPcmSource` 90.52 %, `StagingFile`
-  80.77 %, `ModelStore` 78.76 %, `PrivateTempFile` 100 %. These are the
-  first-run and process/file paths; the remaining survivors still need triage.
+- I/O and lifecycle scope: **89.49 %** (495 tested: 441 killed, 52 survived,
+  2 timeouts). `AudioLoader` 90.77 %, `WavPcmSource` 90.52 %, `StagingFile`
+  94.23 %, `ModelStore` 87.64 %, `PrivateTempFile` 100 %. The first baseline was
+  83.03 %; the stereo streaming-WAV test and the slow-ffmpeg test moved the
+  staging and loader paths. The remaining survivors still need triage.
 
 Treat the snapshot as a starting point, not a target to game.
 

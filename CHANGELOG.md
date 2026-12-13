@@ -213,7 +213,11 @@ A fourth Stryker scope covers I/O and lifecycle files (`AudioLoader`,
 `StagingFile`, `WavPcmSource`, `ModelStore`, `PrivateTempFile`). Its first
 baseline is **83.03 %** (495 tested: 409 killed, 84 survived, 2 timeouts):
 `AudioLoader` 87.69 %, `WavPcmSource` 90.52 %, `StagingFile` 80.77 %,
-`ModelStore` 78.76 %, `PrivateTempFile` 100 %.
+`ModelStore` 78.76 %, `PrivateTempFile` 100 %. The first triage adds a stereo
+`WavPcmSource` downmix test with distinct channel values and a fake ffmpeg that
+sleeps before writing, so removing `WaitForExit` cannot pass. That moves the
+scope to **89.49 %** (441 killed, 52 survived, 2 timeouts): `AudioLoader`
+90.77 %, `StagingFile` 94.23 %, `ModelStore` 87.64 %.
 
 `WavFuzzProperties` adds structured hostile WAV shapes on top of the random-byte
 test: lying and negative data sizes, short/long `fmt`, chunks before `fmt` and
