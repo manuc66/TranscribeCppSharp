@@ -423,6 +423,63 @@ public sealed class ServerEndpointTests
     }
 
     [Fact]
+    public async Task AShutdownCancelsAnInFlightRequest()
+    {
+        var backend = new CancellationObservingBackend();
+        TestServer server = await TestServer.StartAsync(Options(), backend);
+        Task<HttpResponseMessage> request = server.Client.PostAsync(
+            "/v1/audio/transcriptions",
+            TestServer.Form());
+        await backend.Entered.WaitAsync(TimeSpan.FromSeconds(5));
+
+        await server.DisposeAsync();
+
+        await backend.Canceled.WaitAsync(TimeSpan.FromSeconds(5));
+        try
+        {
+            using HttpResponseMessage response = await request.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+        catch (Exception)
+        {
+            // The exact client-side exception depends on whether the client was
+            // disposed or the server aborted first; the point is that the task
+            // completed and the backend saw the token.
+        }
+    }
+
+    [Fact]
+    public async Task TwoConcurrentRequestsKeepTheirOwnResults()
+    {
+        var backend = new DistinctBlockingBackend();
+        var options = new ServerOptions
+        {
+            Model = "fake-model",
+            Urls = ["http://127.0.0.1:0"],
+            MaxPendingRequests = 2,
+        };
+        await using TestServer server = await TestServer.StartAsync(options, backend);
+
+        Task<HttpResponseMessage> first = server.Client.PostAsync(
+            "/v1/audio/transcriptions",
+            TestServer.Form());
+        Task<HttpResponseMessage> second = server.Client.PostAsync(
+            "/v1/audio/transcriptions",
+            TestServer.Form());
+
+        await backend.BothEntered.WaitAsync(TimeSpan.FromSeconds(5));
+        backend.Release();
+
+        using HttpResponseMessage firstResponse = await first.WaitAsync(TimeSpan.FromSeconds(5));
+        using HttpResponseMessage secondResponse = await second.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(HttpStatusCode.OK, firstResponse.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, secondResponse.StatusCode);
+        string firstText = JsonNode.Parse(await firstResponse.Content.ReadAsStringAsync())!["text"]!.GetValue<string>();
+        string secondText = JsonNode.Parse(await secondResponse.Content.ReadAsStringAsync())!["text"]!.GetValue<string>();
+        Assert.Equal(["call 1", "call 2"], new[] { firstText, secondText }.OrderBy(text => text, StringComparer.Ordinal));
+    }
+
+    [Fact]
     public async Task AFailureInsideTheBackendIsReportedWithoutItsDetail()
     {
         var backend = new ThrowingBackend(

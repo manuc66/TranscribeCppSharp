@@ -96,6 +96,37 @@ internal sealed class CancellationObservingBackend : ITranscriptionBackend
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 }
 
+/// <summary>A backend that gives each concurrent call a distinct answer and waits until both are in.</summary>
+internal sealed class DistinctBlockingBackend : ITranscriptionBackend
+{
+    private readonly TaskCompletionSource<bool> bothEntered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource<bool> release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private int calls;
+
+    public string ModelId => "fake-model";
+
+    public bool IsModelLoaded => true;
+
+    /// <summary>Completes when two calls have reached the backend.</summary>
+    internal Task BothEntered => bothEntered.Task;
+
+    internal void Release() => release.TrySetResult(true);
+
+    public async Task<TranscriptionOutput> TranscribeAsync(TranscriptionRequest request)
+    {
+        int call = Interlocked.Increment(ref calls);
+        if (call == 2)
+        {
+            bothEntered.TrySetResult(true);
+        }
+
+        await release.Task.ConfigureAwait(false);
+        return new TranscriptionOutput($"call {call}", "en", 1, [], []);
+    }
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+}
+
 /// <summary>A backend whose call fails, to test how the endpoint reports it.</summary>
 internal sealed class ThrowingBackend(Func<Exception> failure) : ITranscriptionBackend
 {

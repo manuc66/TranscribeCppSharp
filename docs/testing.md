@@ -124,6 +124,9 @@ stress runs everywhere.
 - `ServerEndpointTests.AClientDisconnectCancelsTheBackendRequest` checks that a
   client disconnect reaches `TranscriptionRequest.CancellationToken` at the
   backend, instead of leaving the native run going after the caller is gone.
+  `AShutdownCancelsAnInFlightRequest` does the same for server disposal, and
+  `TwoConcurrentRequestsKeepTheirOwnResults` gives each concurrent call a
+  distinct answer so response cross-talk is visible.
 - `RoleErrorTests` exercises the native role checks without a stub: an ASR model
   refuses diarize/lang-id/VAD/turn sessions and their info calls with
   `ErrUnsupportedRole`, each non-ASR test model refuses `CreateSession`, and a
