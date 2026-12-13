@@ -137,7 +137,7 @@ result, not the prose.
 ## Mutation testing
 
 [Stryker.NET](https://stryker-mutator.io/docs/stryker-net/) is pinned as a local
-tool in `.config/dotnet-tools.json`. There are three scopes:
+tool in `.config/dotnet-tools.json`. There are four scopes:
 
 - `tests/TranscribeCppSharp.Interop.Tests/stryker-config.json` mutates the four
   pure wrapper files (`WindowPlanner`, `TranscriptMerger`, `PcmExtensions`,
@@ -147,7 +147,10 @@ tool in `.config/dotnet-tools.json`. There are three scopes:
   `Shared/HtmlTranscriptWriter.cs` and `TranscriptWriter.cs` through
   `TranscribeCppSharp.Cli.csproj`;
 - `tests/TranscribeCppSharp.Voiceprint.Tests/stryker-config.json` mutates the
-  pure voiceprint core (matcher, tracker, snippet/quality, JSON stores).
+  pure voiceprint core (matcher, tracker, snippet/quality, JSON stores);
+- `tests/TranscribeCppSharp.Interop.Tests/stryker-io-config.json` mutates the
+  I/O and lifecycle files: `AudioLoader`, `StagingFile`, `WavPcmSource`,
+  `ModelStore` and `PrivateTempFile`.
 
 Each uses the focused test selection for its project. The run is a diagnostic,
 not a PR gate.
@@ -157,6 +160,7 @@ dotnet tool restore
 cd tests/TranscribeCppSharp.Interop.Tests
 dotnet stryker
 dotnet stryker --config-file stryker-cli-config.json
+dotnet stryker --config-file stryker-io-config.json
 cd ../TranscribeCppSharp.Voiceprint.Tests
 dotnet stryker
 ```
@@ -231,6 +235,10 @@ Snapshot on 2026-12-12, 245 focused tests:
   `VoiceprintQualityAnalyzer` to 73.25 % and `JsonVoiceprintStore` to 56.10 %.
   Much of the remainder is null guards, exception messages and equivalents; the
   tracker lifecycle and snippet-extractor branches still need triage.
+- I/O and lifecycle scope: **83.03 %** (495 tested: 409 killed, 84 survived,
+  2 timeouts). `AudioLoader` 87.69 %, `WavPcmSource` 90.52 %, `StagingFile`
+  80.77 %, `ModelStore` 78.76 %, `PrivateTempFile` 100 %. These are the
+  first-run and process/file paths; the remaining survivors still need triage.
 
 Treat the snapshot as a starting point, not a target to game.
 
@@ -263,7 +271,7 @@ parsing is upstream's.
 
 `ci.yml` runs the example and property tests on Linux, macOS and Windows, plus
 the integration tests that need the native library and models. `mutation.yml`
-runs all three Stryker scopes weekly and on demand, on Linux only, and uploads
+runs all four Stryker scopes weekly and on demand, on Linux only, and uploads
 the reports. The mutation job is intentionally not a pull-request gate: a 4–6
 minute run per pull request buys little over running it on a schedule, and a
 falling score is a prompt to look, not a build failure.
