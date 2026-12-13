@@ -223,6 +223,11 @@ The server lifecycle now also asserts that a client disconnect cancels the
 token the backend receives, rather than leaving the native run going after the
 caller is gone.
 
+The native role paths are tested without a stub: an ASR model refuses
+diarize/lang-id/VAD/turn sessions and their info calls with
+`ErrUnsupportedRole`, each non-ASR test model refuses `CreateSession`, and a
+text file passed as a `.gguf` is rejected by the native loader.
+
 `WavFuzzProperties` adds structured hostile WAV shapes on top of the random-byte
 test: lying and negative data sizes, short/long `fmt`, chunks before `fmt` and
 between `fmt` and `data`, zero and odd sizes, `data` before `fmt`, duplicate and
