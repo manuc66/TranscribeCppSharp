@@ -132,6 +132,24 @@ stress runs everywhere.
   `ErrUnsupportedRole`, each non-ASR test model refuses `CreateSession`, and a
   local text file passed as `*.gguf` is rejected by the loader.
 
+### Resource stress
+
+Stress checks carry `[Trait("Category","Stress")]` and run in
+`.github/workflows/stress.yml` (nightly and manual), not in the PR matrix:
+
+- `NativeSessionStressTests` loads and disposes the tiny model and a session ten
+  times, then checks that process handles stay flat and the working set does not
+  grow beyond a generous native-allocator bound. It requires
+  `TRANSCRIBE_STRESS=1` and the test model.
+- The voiceprint store stress runs 200 write/load/remove cycles and checks that
+  no temporary file is left.
+- The UI stress switches transcripts 100 times and checks that the speaker list
+  does not accumulate.
+- The ONNX load/infer/dispose stress is env-gated by the real model variables.
+
+For native or ONNX memory, handle count and RSS are the metrics; a managed
+`GC.GetTotalMemory` alone does not see native allocations.
+
 ### Before freezing a property
 
 A property test is an executable spec. Before adding one:

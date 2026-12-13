@@ -230,6 +230,12 @@ diarize/lang-id/VAD/turn sessions and their info calls with
 `ErrUnsupportedRole`, each non-ASR test model refuses `CreateSession`, and a
 text file passed as a `.gguf` is rejected by the native loader.
 
+Resource stress runs nightly in `.github/workflows/stress.yml`: the tiny model
+and a session are loaded/disposed ten times while watching process handles and
+RSS, the voiceprint store runs 200 write/load/remove cycles, and the UI switches
+transcripts 100 times. The ONNX loop remains opt-in through the real-model
+environment variables.
+
 `WavFuzzProperties` adds structured hostile WAV shapes on top of the random-byte
 test: lying and negative data sizes, short/long `fmt`, chunks before `fmt` and
 between `fmt` and `data`, zero and odd sizes, `data` before `fmt`, duplicate and

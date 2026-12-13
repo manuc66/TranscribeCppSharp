@@ -1,0 +1,74 @@
+name: Stress
+
+# Resource checks that are too slow or too environment-dependent for the PR
+# matrix: native model/session lifetime, store churn, UI transcript switching,
+# and the opt-in ONNX load/infer/dispose loop. Nightly and on demand; the normal
+# test run skips these through TRANSCRIBE_STRESS or their missing model env.
+on:
+  schedule:
+    # Nightly at 03:17 UTC.
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  stress:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: '10.x'
+          cache: true
+          cache-dependency-path: '**/packages.lock.json'
+
+      - run: dotnet restore
+
+      - name: Cache native libraries
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: native-packages/*/runtimes
+          key: native-libs-${{ runner.os }}-${{ hashFiles('tools/FetchNative/Program.cs', 'build/TRANSCRIBE_VERSION', 'build/native-sha256.json') }}
+
+      - name: Cache test assets
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            test-models
+            test-audio
+          key: stress-assets-${{ runner.os }}-${{ hashFiles('scripts/run-integration-tests.sh') }}
+
+      - name: Fetch native libraries
+        run: dotnet run --project tools/FetchNative
+
+      - name: Verify the installed native libraries
+        run: dotnet run --project tools/FetchNative -- --verify
+
+      - name: Ensure the tiny model and audio
+        run: |
+          mkdir -p test-models test-audio
+          [ -f test-models/ggml-tiny.bin ] || curl -fSL --proto '=https' --proto-redir '=https' -o test-models/ggml-tiny.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.bin
+          [ -f test-audio/jfk.wav ] || curl -fSL --proto '=https' --proto-redir '=https' -o test-audio/jfk.wav https://github.com/ggerganov/whisper.cpp/raw/master/samples/jfk.wav
+
+      - name: Native session lifetime stress
+        env:
+          TRANSCRIBE_STRESS: '1'
+        run: dotnet test tests/TranscribeCppSharp.Interop.Tests -f net10.0 --filter "Category=Stress" --logger "trx;LogFileName=native.trx" --results-directory test-results
+
+      - name: Voiceprint store stress
+        run: dotnet test tests/TranscribeCppSharp.Voiceprint.Tests -f net10.0 --filter "Category=Stress" --logger "trx;LogFileName=voiceprint.trx" --results-directory test-results
+
+      - name: UI transcript-switch stress
+        run: dotnet test tests/TranscribeCppSharp.UI.Tests -f net10.0 --filter "Category=Stress" --logger "trx;LogFileName=ui.trx" --results-directory test-results
+
+      - name: Upload stress results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: stress-results
+          path: test-results/*
+          if-no-files-found: warn
