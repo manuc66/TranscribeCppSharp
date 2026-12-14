@@ -35,9 +35,9 @@ restantes sont couvertes autrement, comme en 0.5.2 :
 | `transcribe_nemotron3_diar_diarize_ext_init` | `Nemotron3DiarDiarizeExtBuilder` + `DiarizeParamsBuilder.WithNemotron3DiarExt` |
 
 Sortformer et Nemotron-3-Diarization exposent le stream ; `Flush` produit les mêmes
-segments que `Run` sur le même audio. Les tests réels (`UpstreamV06Tests`) vérifient
-`Flush == Run`, les presets basse latence, `Reset`, les appels sans stream et l'extension
-Nemotron sur le modèle Sortformer du dépôt.
+segments que `Run` sur le même audio. Les tests réels (`UpstreamV06Tests`) tournent sur les
+deux modèles adaptés du dépôt : Sortformer et **Nemotron-3-Diarization Q8_0** (presets,
+`Flush == Run`, `Reset`, extension N3DD, chargement `metadata_only`).
 
 ### Chargement `metadata_only`
 
@@ -50,7 +50,8 @@ complet, sans poids ni backend. Toute création de session échoue en `ErrInvali
 `RunParamsBuilder.WithTranscriptStyle(TranscriptStyle)` envoie le nouveau champ
 `transcript_style` (`Default`, `Verbatim`, `Clean`) ; `Feature.FeatureTranscriptStyle`
 sonde le support du modèle. Les familles qui ne le prennent pas en charge warning et
-gardent leur défaut.
+gardent leur défaut. Testé avec **Cohere Transcribe 2 Nano Q4_K_M** (DEFAULT == VERBATIM,
+CLEAN retire les disfluences d'un audio dédié) et sur Whisper pour le repli sans style.
 
 ### Catalogue
 
@@ -58,3 +59,11 @@ Catalogue upstream re-épinglé à v0.6.0 : **85 modèles** (au lieu de 79), ajo
 deux Cohere Transcribe 2, GigaAM-v4, GigaAM Multilingual-v2, Nemotron-3-Diarization et
 nemotron-labs-unified-asr-0.6b. `SHA256SUMS` et `catalog.zip` sont régénérés depuis le tag
 et vérifiés par `CatalogPinningTests`.
+
+Le manifeste `src/TranscribeCppSharp/models.json` passe de 76 à **84 alias** : tous les
+modèles publics des catalogues 0.5.2 et 0.6.0 y sont désormais — smart-turn-v3.2, sava,
+Nemotron-3-Diarization, Cohere Transcribe 2 et Nano, GigaAM-v4, GigaAM Multilingual-v2,
+nemotron-labs-unified-asr-0.6b. Seul `phonon-2` reste absent : son dépôt HuggingFace
+`handy-computer/phonon-2-gguf` répond 401 et n'apparaît plus dans la liste publique,
+donc il n'y a ni révision ni sha256 à épingler. Le rôle `turn` est aussi étiqueté dans
+la grille et le filtre de rôles de l'UI.

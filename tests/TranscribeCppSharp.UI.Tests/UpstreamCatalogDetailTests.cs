@@ -63,17 +63,20 @@ public class UpstreamCatalogDetailTests
     [Fact]
     public void EveryModelHasARoleAndTheCatalogCountsMatch()
     {
-        // 73 ASR (role absent), one dedicated diarizer, one language identifier,
-        // one VAD model. The three ASR models with diarization are still ASR: the
-        // role is what the model serves, the capability is what it can do.
+        // 78 ASR (role absent), two dedicated diarizers, one language identifier,
+        // one VAD model and two end-of-turn models. The three ASR models with
+        // diarization are still ASR: the role is what the model serves, the
+        // capability is what it can do. (phonon-2 is in upstream's catalog but its
+        // repository returns 401, so it is not in the manifest.)
         var counts = ModelStore.Catalog
             .GroupBy(d => new ModelCatalogItem(d).RoleKey ?? "unknown")
             .ToDictionary(g => g.Key, g => g.Count());
 
-        Assert.Equal(73, counts["asr"]);
-        Assert.Equal(1, counts["diarize"]);
+        Assert.Equal(78, counts["asr"]);
+        Assert.Equal(2, counts["diarize"]);
         Assert.Equal(1, counts["langid"]);
         Assert.Equal(1, counts["vad"]);
+        Assert.Equal(2, counts["turn"]);
         Assert.DoesNotContain("unknown", counts.Keys);
     }
 

@@ -53,6 +53,11 @@ public class UpstreamCatalogEmbeddingTests
 
         Assert.NotNull(record);
         Assert.Equal("sensevoice", record!.Family);
+
+        // Upstream spells this alias with capitals; ours is lower-case.
+        UpstreamCatalog.Record? diarization = UpstreamCatalog.Read("nemotron-3-diarization");
+        Assert.NotNull(diarization);
+        Assert.Equal("diarize", diarization!.Role);
     }
 
     /// <summary>An alias upstream has no record for returns nothing, not a fabricated row.</summary>

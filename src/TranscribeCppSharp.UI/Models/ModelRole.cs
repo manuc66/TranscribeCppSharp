@@ -22,6 +22,7 @@ public static class ModelRole
     public const string Diarize = "diarize";
     public const string Langid = "langid";
     public const string Vad = "vad";
+    public const string Turn = "turn";
 
     /// <summary>The catalog role key for an alias.</summary>
     public static string KeyOf(string alias)
@@ -37,6 +38,7 @@ public static class ModelRole
         Diarize => "diarization",
         Langid => "language identification",
         Vad => "speech detection",
+        Turn => "end-of-turn detection",
         _ => key,
     };
 }

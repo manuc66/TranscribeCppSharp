@@ -206,6 +206,7 @@ public class ModelCatalogItem : System.ComponentModel.INotifyPropertyChanged
         DiarizeRoleKey => "Diarization",
         "langid" => "Language ID",
         "vad" => "Speech detection",
+        "turn" => "End-of-turn detection",
         null => "unknown",
         _ => RoleKey,
     };
@@ -227,6 +228,8 @@ public class ModelCatalogItem : System.ComponentModel.INotifyPropertyChanged
         "langid" => "Role: language identification — per transcribe.cpp's catalog. "
             + LoadedRoleCaveat,
         "vad" => "Role: speech detection — per transcribe.cpp's catalog. "
+            + LoadedRoleCaveat,
+        "turn" => "Role: end-of-turn detection — per transcribe.cpp's catalog. "
             + LoadedRoleCaveat,
         null => "Role: unknown — no catalog record for this model.",
         _ => $"Role: {RoleKey} — per transcribe.cpp's catalog. "

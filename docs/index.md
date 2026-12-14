@@ -74,7 +74,7 @@ will start a download. With a fresh cache the list is empty and the button is di
 Under every one of those pickers sits a count and a **Get more…** button:
 
 ```
-1 of 76 on disk — the Models tab downloads more.    [Get more…]
+1 of 84 on disk — the Models tab downloads more.    [Get more…]
 ```
 
 The button is always there, not only when the list has run out: a picker with a single entry
@@ -82,7 +82,7 @@ does not tell you the other 71 exist. It switches to the Models tab, and the lis
 on every tab change — otherwise the guidance would point at a download that never appears,
 because the pickers are built once when the window opens.
 
-Which models those 76 are, and what the Models tab does with them:
+Which models those 84 are, and what the Models tab does with them:
 [Desktop app — Models](ui.md#models).
 
 ## Or serve it over HTTP

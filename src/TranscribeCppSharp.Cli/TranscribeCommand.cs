@@ -794,6 +794,11 @@ internal static partial class TranscribeCommand
             names.Add("vad");
         }
 
+        if (roles.HasFlag(TranscribeRole.Turn))
+        {
+            names.Add("turn");
+        }
+
         return string.Join(",", names);
     }
 

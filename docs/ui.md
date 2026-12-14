@@ -497,7 +497,7 @@ be saved, rather than hiding it.
 
 ![The Models tab.]({{ '/assets/images/ui-models.png' | relative_url }})
 
-The 76 curated aliases from the same manifest the CLI resolves against. All of them together
+The 84 curated aliases from the same manifest the CLI resolves against. All of them together
 come to 58 GiB, which is why the grid starts empty of weights and shows what is on disk.
 
 - **Filters.** Free text over the alias, the family read from the repository name, the
@@ -569,7 +569,7 @@ come to 58 GiB, which is why the grid starts empty of weights and shows what is 
   on this machine reports for itself, and wins — including when the load fails, in which
   case the cell says `?` rather than letting a catalog entry stand in for a result the
   machine could not produce. Until then the column reads what transcribe.cpp records
-  (`capabilities.diarize`), which answers for all 76 models — four `supported`, the rest not;
+  (`capabilities.diarize`), which answers for all 84 models — four `supported`, the rest not;
   the detail pane names the source and says *unverified by them* where they mark it supported
   without claiming to have checked it. *Check diarization* loads only the models whose answer
   could still change: the ones the catalog records as supported — the four it marks

@@ -15,9 +15,19 @@ public class UpstreamV06Tests
     private static string SortformerPath =>
         Path.Combine(TestConfig.RepoRoot, "test-models", "diar_streaming_sortformer_4spk-v2.1-Q8_0.gguf");
 
+    private static string CohereNanoPath =>
+        Path.Combine(TestConfig.RepoRoot, "test-models", "cohere-transcribe-2.0-nano-Q4_K_M.gguf");
+
+    private static string NemotronDiarPath =>
+        Path.Combine(TestConfig.RepoRoot, "test-models", "Nemotron-3-Diarization-Q8_0.gguf");
+
     private static bool IsIntegrationEnv => TestConfig.IsIntegrationTestEnvironment();
 
     private static bool HasSortformer => File.Exists(SortformerPath) && File.Exists(TestConfig.AudioPath);
+
+    private static bool HasCohereNano => File.Exists(CohereNanoPath) && File.Exists(TestConfig.AudioPath);
+
+    private static bool HasNemotronDiar => File.Exists(NemotronDiarPath) && File.Exists(TestConfig.AudioPath);
 
     private static float[] Pcm() => PcmExtensions.ReadWavToPcm(TestConfig.AudioPath);
 
@@ -194,6 +204,149 @@ public class UpstreamV06Tests
         Assert.Equal(pcm.Length / 16, end.ProcessedMs);
         Assert.NotEmpty(end.Segments);
         Assert.Equal(end.SegmentCount, end.Segments.Count);
+    }
+
+
+    [SkippableFact]
+    public void CohereV2_ReportsTranscriptStyle_AndHonorsVerbatimAndClean()
+    {
+        Skip.IfNot(HasCohereNano, "Cohere Transcribe 2 Nano model or audio not present.");
+
+        using var model = Model.Load(CohereNanoPath, p => p.WithBackend(BackendRequest.BackendCpu));
+        Assert.True(model.Roles.HasFlag(TranscribeRole.Asr));
+        Assert.True(model.Supports(Feature.FeatureTranscriptStyle));
+
+        using var session = model.CreateSession();
+        float[] pcm = Pcm();
+
+        Transcript verbatim = session.Run(
+            pcm, r => r.WithTranscriptStyle(TranscriptStyle.TranscriptStyleVerbatim));
+        Transcript clean = session.Run(
+            pcm, r => r.WithTranscriptStyle(TranscriptStyle.TranscriptStyleClean));
+        Transcript byDefault = session.Run(pcm);
+
+        Assert.Contains("country", verbatim.FullText, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("country", clean.FullText, StringComparison.OrdinalIgnoreCase);
+        // Upstream documents that DEFAULT resolves to VERBATIM for cohere_v2.
+        Assert.Equal(verbatim.FullText, byDefault.FullText);
+    }
+
+    [SkippableFact]
+    public void CohereV2_CleanRemovesDisfluencies_ThatVerbatimKeeps()
+    {
+        string disfluent = Path.Combine(
+            TestConfig.RepoRoot, "tests", "TranscribeCppSharp.Interop.Tests", "Assets", "disfluent.wav");
+        Skip.IfNot(HasCohereNano && File.Exists(disfluent), "Cohere model or disfluent audio not present.");
+
+        using var model = Model.Load(CohereNanoPath, p => p.WithBackend(BackendRequest.BackendCpu));
+        using var session = model.CreateSession();
+        float[] pcm = PcmExtensions.ReadWavToPcm(disfluent);
+
+        Transcript verbatim = session.Run(
+            pcm, r => r.WithTranscriptStyle(TranscriptStyle.TranscriptStyleVerbatim));
+        Transcript clean = session.Run(
+            pcm, r => r.WithTranscriptStyle(TranscriptStyle.TranscriptStyleClean));
+
+        Assert.False(string.IsNullOrWhiteSpace(verbatim.FullText));
+        Assert.False(string.IsNullOrWhiteSpace(clean.FullText));
+        Assert.NotEqual(verbatim.FullText, clean.FullText);
+        Assert.True(
+            clean.FullText.Length < verbatim.FullText.Length,
+            $"verbatim: {verbatim.FullText}\nclean: {clean.FullText}");
+    }
+
+    [SkippableFact]
+    public void Whisper_WithoutTranscriptStyle_KeepsDefaultBehavior()
+    {
+        Skip.IfNot(IsIntegrationEnv, "Integration test assets not present.");
+
+        using var model = Model.Load(TestConfig.ModelPath, p => p.WithBackend(BackendRequest.BackendCpu));
+        Assert.False(model.Supports(Feature.FeatureTranscriptStyle));
+
+        using var session = model.CreateSession();
+        float[] pcm = Pcm();
+        Transcript byDefault = session.Run(pcm);
+        Transcript clean = session.Run(
+            pcm, r => r.WithTranscriptStyle(TranscriptStyle.TranscriptStyleClean));
+
+        Assert.Equal(byDefault.FullText, clean.FullText);
+    }
+
+    [SkippableFact]
+    public void Nemotron3Diarization_ReportsItsInfo_AndRunsAPreset()
+    {
+        Skip.IfNot(HasNemotronDiar, "Nemotron-3-Diarization model or audio not present.");
+
+        using var model = Model.Load(NemotronDiarPath, p => p.WithBackend(BackendRequest.BackendCpu));
+        Assert.True(model.Roles.HasFlag(TranscribeRole.Diarize));
+
+        var info = model.GetDiarizeInfo();
+        Assert.Equal(16000, info.SampleRate);
+        Assert.Equal(8, info.MaxSpeakers);
+        Assert.True(info.SupportsStreaming);
+
+        using var diarize = model.CreateDiarizeSession();
+        using var preset = new Nemotron3DiarDiarizeExtBuilder()
+            .WithPreset(Nemotron3DiarPreset.NEMOTRON3DiarPresetLowLatency);
+        IReadOnlyList<SpeakerSegmentResult> segments = diarize.Run(Pcm(), p => p.WithNemotron3DiarExt(preset));
+
+        Assert.NotEmpty(segments);
+        Assert.All(segments, s => Assert.InRange(s.SpeakerId, 1, 8));
+        Assert.All(segments, s => Assert.True(s.End > s.Start));
+    }
+
+    [SkippableFact]
+    public void Nemotron3Diarization_Stream_FlushEqualsRun()
+    {
+        Skip.IfNot(HasNemotronDiar, "Nemotron-3-Diarization model or audio not present.");
+
+        using var model = Model.Load(NemotronDiarPath, p => p.WithBackend(BackendRequest.BackendCpu));
+        using var diarize = model.CreateDiarizeSession();
+        float[] pcm = Pcm();
+
+        using (var preset = new Nemotron3DiarDiarizeExtBuilder()
+            .WithPreset(Nemotron3DiarPreset.NEMOTRON3DiarPresetLowLatency))
+        {
+            IReadOnlyList<SpeakerSegmentResult> expected =
+                diarize.Run(pcm, p => p.WithNemotron3DiarExt(preset));
+            Assert.NotEmpty(expected);
+
+            using var streamPreset = new Nemotron3DiarDiarizeExtBuilder()
+                .WithPreset(Nemotron3DiarPreset.NEMOTRON3DiarPresetLowLatency);
+            diarize.BeginStream(p => p.WithNemotron3DiarExt(streamPreset));
+            DiarizeSession.DiarizeResult update = diarize.Feed(pcm.AsSpan(0, pcm.Length / 2));
+            Assert.True(update.ProcessedMs > 0);
+            Assert.Equal(update.SegmentCount, update.Segments.Count);
+            diarize.Feed(pcm.AsSpan(pcm.Length / 2));
+
+            DiarizeSession.DiarizeResult end = diarize.Flush();
+            Assert.Equal(pcm.Length / 16, end.ProcessedMs);
+            Assert.Equal(expected.Count, end.Segments.Count);
+            for (int i = 0; i < expected.Count; i++)
+            {
+                Assert.Equal(expected[i].Start, end.Segments[i].Start);
+                Assert.Equal(expected[i].End, end.Segments[i].End);
+                Assert.Equal(expected[i].SpeakerId, end.Segments[i].SpeakerId);
+            }
+        }
+    }
+
+    [SkippableFact]
+    public void Nemotron3Diarization_MetadataOnly_ReportsInfoWithoutWeights()
+    {
+        Skip.IfNot(HasNemotronDiar, "Nemotron-3-Diarization model or audio not present.");
+
+        using var model = Model.Load(
+            NemotronDiarPath,
+            p => p.WithBackend(BackendRequest.BackendCpu).WithMetadataOnly());
+
+        Assert.True(model.Roles.HasFlag(TranscribeRole.Diarize));
+        var info = model.GetDiarizeInfo();
+        Assert.Equal(8, info.MaxSpeakers);
+        Assert.True(info.SupportsStreaming);
+
+        var ex = Assert.Throws<TranscribeException>(() => model.CreateDiarizeSession());
+        Assert.Equal(Status.ErrInvalidArg, ex.StatusCode);
     }
 
     [SkippableFact]

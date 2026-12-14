@@ -339,7 +339,7 @@ public partial class ModelManagerViewModel : ObservableObject
     /// Roles upstream records, for the role filter.
     /// </summary>
     /// <remarks>
-    /// Four values, and ASR is the one their catalog leaves implicit. The keys are
+    /// Five values, and ASR is the one their catalog leaves implicit. The keys are
     /// theirs; the labels are only what the picker shows. A model with no catalog
     /// record is hidden while a role is selected, because unknown is not a role.
     /// </remarks>
@@ -349,6 +349,7 @@ public partial class ModelManagerViewModel : ObservableObject
         new ModelRoleOption("diarize", "Diarization"),
         new ModelRoleOption("langid", "Language ID"),
         new ModelRoleOption("vad", "Speech detection"),
+        new ModelRoleOption("turn", "End-of-turn detection"),
     };
 
     /// <summary>Licences present in the manifest, for the licence filter.</summary>

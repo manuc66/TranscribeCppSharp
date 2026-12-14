@@ -205,7 +205,7 @@ unit tested without a model.
 
 ## What it supports
 
-76 curated model aliases across every family transcribe.cpp supports, on the GPU
+84 curated model aliases across every family transcribe.cpp supports, on the GPU
 by default, with speaker diarization and plain/WebVTT/JSON export. Which model
 families those are, and how their licenses differ, is on
 [Models](models.md#model-licenses).

@@ -39,6 +39,17 @@ Visible through the wrapper:
 - **Upstream fixes carried:** GigaAM-v4/Multilingual-v2, Parakeet quantized 2-D pointwise
   convs, Cohere Transcribe 2, Parakeet buffered-stream tuple validation, language alias and
   implicit-detection fixes, and CUDA batch flash-mask clamping.
+- **Model manifest completed.** `models.json` gains the 8 missing aliases from the 0.5.2
+  and 0.6.0 catalogs (`smart-turn-v3.2`, `sava`, `Nemotron-3-Diarization`,
+  `cohere-transcribe-2.0`, `cohere-transcribe-2.0-nano`, `gigaam-v4-e2e-rnnt`,
+  `gigaam-multilingual-v2-e2e-rnnt`, `nemotron-labs-unified-asr-0.6b`), bringing it to
+  84 curated models; `phonon-2` stays out because its HuggingFace repository returns 401.
+  The UI labels and filters the new `turn` role.
+- **Adapted-model coverage.** New tests run against real pinned models: Cohere
+  Transcribe 2 Nano Q4_K_M for `TRANSCRIPT_STYLE` (including disfluency removal) and
+  Nemotron-3-Diarization Q8_0 for the N3DD extension and streaming (`Flush == Run`,
+  presets, `metadata_only`); `scripts/run-integration-tests.sh` fetches both with pinned
+  revisions and SHA-256.
 
 ## [0.5.0] - wrapper release
 

@@ -143,7 +143,7 @@ caller's job.
 The **Speech to text + speakers** goal is offered only for a transcriber that reports at least
 segment timestamps. A model that emits no timings cannot be joined — there is nothing to
 overlap a speaker turn with — so the tab shows a note in the speaker card instead of a control
-that would silently leave every segment as `Speaker 0`. (37 of the 73 ASR aliases in the pinned
+that would silently leave every segment as `Speaker 0`. (37 of the 78 ASR aliases in the pinned
 catalog declare no timestamps.) The text-only goal has no speaker card at all.
 
 A plan line states the outcome in one sentence, before the run. With a self-diarizing model it

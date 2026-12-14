@@ -179,7 +179,7 @@ Six tabs, one per job:
 | **Streaming** | Transcribe the microphone live, with committed text on the left and the tentative part the model may still revise on the right. The commit policy and the family-specific knobs are there. |
 | **Batch** | Queue several files and run them one after another against one loaded model, then export the results as `.txt` or `.json`. |
 | **History** | The transcriptions finished on this machine, saved locally, newest first, with open and delete. Opening one loads it into the Transcription tab without transcribing again. |
-| **Models** | The 76 curated aliases, filterable by alias, family, size, licence, language, or what is already on disk, with per-row download, measure and delete. It can also time a model on audio you choose, on your machine, for this session only. |
+| **Models** | The 84 curated aliases, filterable by alias, family, size, licence, language, or what is already on disk, with per-row download, measure and delete. It can also time a model on audio you choose, on your machine, for this session only. |
 | **Settings** | Backend and device selection, the cache directory, the native library's version, and the compute devices this build can see. |
 
 Three things worth knowing before you rely on it:

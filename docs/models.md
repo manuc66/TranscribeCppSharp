@@ -10,7 +10,7 @@ nav_order: 5
 The model argument accepts three forms:
 
 ```bash
-transcribe audio.wav --model whisper-tiny            # curated alias (76 across all families)
+transcribe audio.wav --model whisper-tiny            # curated alias (84 across all families)
 transcribe audio.wav --model whisper-tiny --quant Q8_0
 transcribe audio.wav /path/to/my-model.gguf           # local file, fully offline
 transcribe audio.wav handy-computer/parakeet-tdt-0.6b-v3-gguf/parakeet-tdt-0.6b-v3-Q5_K_M.gguf
@@ -98,6 +98,6 @@ docs](https://github.com/handy-computer/transcribe.cpp/blob/v0.6.0/docs/models)
 describe each supported family and where its models come from; that is the
 source of truth, not this page.
 
-transcribe.cpp supports every model family it can decode — 16 families upstream
-— and the alias set spans them: Whisper, Moonshine, Parakeet, Canary, GigaAM,
+transcribe.cpp supports every model family it can decode — 25 families in the
+pinned catalog — and the alias set spans them: Whisper, Moonshine, Parakeet, Canary, GigaAM,
 Voxtral, Qwen3-ASR, MOSS diarization, and others.
