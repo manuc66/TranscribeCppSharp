@@ -54,11 +54,9 @@ public sealed class MeetingEvalEvaluatorTests
         MeetingEvalResult result = MeetingEvalEvaluator.Evaluate(
             meeting,
             "meeting-1",
-            TimeSpan.FromSeconds(10),
             analytics,
             resolution,
-            resolveWallMs: 10,
-            resolveCpuMs: 12);
+            new MeetingEvalTiming(TimeSpan.FromSeconds(10), 10, 12));
 
         Assert.Equal(2, result.EvaluatedSpeakerCount);
         Assert.Equal(1, result.TargetCount);
@@ -97,7 +95,7 @@ public sealed class MeetingEvalEvaluatorTests
         var resolution = new MeetingSpeakerResolution(analytics, identities, [], new Dictionary<int, string> { [1] = "Bob" });
 
         MeetingEvalResult result = MeetingEvalEvaluator.Evaluate(
-            meeting, "meeting-1", TimeSpan.FromSeconds(10), analytics, resolution, 10, 12);
+            meeting, "meeting-1", analytics, resolution, new MeetingEvalTiming(TimeSpan.FromSeconds(10), 10, 12));
         MeetingEvalSummary summary = MeetingEvalEvaluator.Summarize([result]);
 
         Assert.Equal(0, result.FalseAccept);
@@ -145,11 +143,9 @@ public sealed class MeetingEvalEvaluatorTests
         MeetingEvalResult result = MeetingEvalEvaluator.Evaluate(
             meeting,
             "meeting-1",
-            TimeSpan.FromSeconds(10),
             analytics,
             resolution,
-            resolveWallMs: 10,
-            resolveCpuMs: 12,
+            new MeetingEvalTiming(TimeSpan.FromSeconds(10), 10, 12),
             diarization);
 
         Assert.Equal(2, result.SpeakerCount);
@@ -229,11 +225,9 @@ public sealed class MeetingEvalEvaluatorTests
         MeetingEvalResult result = MeetingEvalEvaluator.Evaluate(
             meeting,
             "meeting-1",
-            TimeSpan.FromSeconds(10),
             analytics,
             resolution,
-            resolveWallMs: 10,
-            resolveCpuMs: 12,
+            new MeetingEvalTiming(TimeSpan.FromSeconds(10), 10, 12),
             diarization);
 
         Assert.Equal(2, result.EvaluatedSpeakerCount);
@@ -255,11 +249,9 @@ public sealed class MeetingEvalEvaluatorTests
         MeetingEvalResult vetoed = MeetingEvalEvaluator.Evaluate(
             meeting,
             "meeting-1",
-            TimeSpan.FromSeconds(10),
             analytics,
             vetoedResolution,
-            resolveWallMs: 10,
-            resolveCpuMs: 12,
+            new MeetingEvalTiming(TimeSpan.FromSeconds(10), 10, 12),
             diarization);
 
         Assert.True(vetoed.Speakers[0].AcceptancePolicyRejected);
@@ -277,11 +269,9 @@ public sealed class MeetingEvalEvaluatorTests
         MeetingEvalResult oracleMapped = MeetingEvalEvaluator.Evaluate(
             meeting,
             "meeting-1",
-            TimeSpan.FromSeconds(10),
             analytics,
             resolution,
-            resolveWallMs: 10,
-            resolveCpuMs: 12,
+            new MeetingEvalTiming(TimeSpan.FromSeconds(10), 10, 12),
             diarization,
             swappedIdentityDiarization);
 
@@ -301,11 +291,9 @@ public sealed class MeetingEvalEvaluatorTests
         MeetingEvalResult normalized = MeetingEvalEvaluator.Evaluate(
             meeting,
             "meeting-1",
-            TimeSpan.FromSeconds(10),
             analytics,
             normalizedResolution,
-            resolveWallMs: 10,
-            resolveCpuMs: 12,
+            new MeetingEvalTiming(TimeSpan.FromSeconds(10), 10, 12),
             diarization);
 
         Assert.Equal(0.8, normalized.Speakers[0].BestScore, precision: 6);

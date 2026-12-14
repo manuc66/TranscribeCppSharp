@@ -65,7 +65,7 @@ using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
 
 foreach (var (rid, archive) in toFetch)
 {
-    await FetchOneAsync(http, new ReleaseTarget(rid, archive, baseUrl, dest, version), expectedHashes, updateHashes);
+    await FetchOneAsync(http, new FetchNative.ReleaseTarget(rid, archive, baseUrl, dest, version), expectedHashes, updateHashes);
 }
 
 Console.WriteLine("Done.");
@@ -85,7 +85,7 @@ return 0;
 
 static async Task FetchOneAsync(
     HttpClient http,
-    ReleaseTarget release,
+    FetchNative.ReleaseTarget release,
     Dictionary<string, string> expectedHashes,
     bool updateHashes)
 {
@@ -365,22 +365,12 @@ static bool VerifyInstalled(
     }
 
     var problems = new List<string>();
+    AddMissingRequired(dest, required, problems);
 
-    // --all means every platform, not "whatever happens to be here": a release
-    // packs all five, and a missing one would otherwise publish an empty package.
-    foreach (var rid in (required ?? []).Where(rid => !Directory.Exists(InstalledRoot(dest, rid))))
-    {
-        problems.Add($"{rid}: not installed, and --all was requested");
-    }
-
-    int verified = 0;
-    foreach (var rid in Directory.GetDirectories(dest).Select(Path.GetFileName).OrderBy(x => x, StringComparer.Ordinal))
-    {
-        if (VerifyRid(dest, rid, expected, problems))
-        {
-            verified++;
-        }
-    }
+    int verified = Directory.GetDirectories(dest)
+        .Select(Path.GetFileName)
+        .OrderBy(x => x, StringComparer.Ordinal)
+        .Count(rid => VerifyRid(dest, rid, expected, problems));
 
     if (verified == 0)
     {
@@ -390,6 +380,25 @@ static bool VerifyInstalled(
 
     if (problems.Count > 0)
     {
+        ReportProblems(path, problems);
+        return false;
+    }
+
+    Console.WriteLine($"Verified {verified} RID(s) against {path}.");
+    return true;
+
+    // --all means every platform, not "whatever happens to be here": a release
+    // packs all five, and a missing one would otherwise publish an empty package.
+    static void AddMissingRequired(string dest, IReadOnlyCollection<string>? required, List<string> problems)
+    {
+        foreach (var rid in (required ?? []).Where(rid => !Directory.Exists(InstalledRoot(dest, rid))))
+        {
+            problems.Add($"{rid}: not installed, and --all was requested");
+        }
+    }
+
+    static void ReportProblems(string path, List<string> problems)
+    {
         Console.Error.WriteLine($"Installed native libraries do not match {path}:");
         foreach (var problem in problems)
         {
@@ -397,11 +406,7 @@ static bool VerifyInstalled(
         }
 
         Console.Error.WriteLine("Delete native-packages/*/runtimes and re-run without --verify, or update the hashes deliberately.");
-        return false;
     }
-
-    Console.WriteLine($"Verified {verified} RID(s) against {path}.");
-    return true;
 
     static bool VerifyRid(
         string dest,
@@ -520,11 +525,11 @@ static string GetCurrentRid()
     throw new PlatformNotSupportedException($"Unsupported OS: {RuntimeInformation.OSDescription}");
 }
 
-/// <summary>Where one native archive comes from and where it is unpacked.</summary>
-internal sealed record ReleaseTarget(string Rid, string Archive, string BaseUrl, string Dest, string Version);
-
 namespace FetchNative
 {
+    /// <summary>Where one native archive comes from and where it is unpacked.</summary>
+    internal sealed record ReleaseTarget(string Rid, string Archive, string BaseUrl, string Dest, string Version);
+
     file static class JsonOptions
     {
         public static readonly System.Text.Json.JsonSerializerOptions Instance = new() { WriteIndented = true };

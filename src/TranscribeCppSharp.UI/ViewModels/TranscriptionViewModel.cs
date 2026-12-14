@@ -1807,7 +1807,8 @@ public partial class TranscriptionViewModel : ObservableObject
         UpdateProgressTiming();
     }
 
-    private void ApplyDiarizingStep()
+    // Writes the generated progress properties; the analyzer does not see them.
+    private void ApplyDiarizingStep() // NOSONAR S2325
     {
         ProgressIsIndeterminate = true;
         ProgressNote = "The diarizer runs the whole file in one native call and reports no progress.";

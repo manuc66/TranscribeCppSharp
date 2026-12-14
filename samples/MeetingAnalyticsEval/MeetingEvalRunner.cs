@@ -210,11 +210,9 @@ public sealed class MeetingEvalRunner
             meetings.Add(MeetingEvalEvaluator.Evaluate(
                 meeting,
                 meetingId,
-                duration,
                 resolved.Analytics,
                 resolved,
-                stopwatch.Elapsed.TotalMilliseconds,
-                resolveCpu,
+                new MeetingEvalTiming(duration, stopwatch.Elapsed.TotalMilliseconds, resolveCpu),
                 diarization,
                 identityDiarization));
         }

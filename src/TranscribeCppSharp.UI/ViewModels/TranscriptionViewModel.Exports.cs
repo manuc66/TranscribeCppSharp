@@ -138,7 +138,8 @@ public partial class TranscriptionViewModel
     /// Appends the pause marker for the gap before the segment at
     /// <paramref name="index"/>, when pause markers are on.
     /// </summary>
-    private void AppendPauseMarker(System.Text.StringBuilder sb, int index)
+    // Reads the generated MarkPauses/PauseThresholdSeconds; the analyzer does not see them.
+    private void AppendPauseMarker(System.Text.StringBuilder sb, int index) // NOSONAR S2325
     {
         if (!MarkPauses || index == 0)
         {
@@ -162,7 +163,8 @@ public partial class TranscriptionViewModel
     /// Whether the segment gets a timestamp: the first one, a speaker change, or
     /// the interval the setting asks for.
     /// </summary>
-    private bool ShouldWriteTimestamp(MergedSegment segment, int index, int lastSpeaker, double lastStampMs)
+    // Reads the generated TimestampIntervalSeconds; the analyzer does not see it.
+    private bool ShouldWriteTimestamp(MergedSegment segment, int index, int lastSpeaker, double lastStampMs) // NOSONAR S2325
         => index == 0
         || segment.SpeakerId != lastSpeaker
         || (TimestampIntervalSeconds > 0

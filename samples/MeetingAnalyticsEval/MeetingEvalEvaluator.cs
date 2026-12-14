@@ -7,17 +7,18 @@ using TranscribeCppSharp.MeetingAnalytics;
 using TranscribeCppSharp.MeetingAnalytics.Voiceprint;
 using TranscribeCppSharp.Voiceprint;
 
+/// <summary>What one run cost on this machine, next to how long the audio was.</summary>
+public sealed record MeetingEvalTiming(TimeSpan Duration, double ResolveWallMs, double ResolveCpuMs);
+
 /// <summary>Evaluates resolved meeting speakers against corpus expectations.</summary>
 public static class MeetingEvalEvaluator
 {
     public static MeetingEvalResult Evaluate(
         MeetingEvalCase meeting,
         string meetingId,
-        TimeSpan duration,
         MeetingAnalytics analytics,
         MeetingSpeakerResolution resolution,
-        double resolveWallMs,
-        double resolveCpuMs,
+        MeetingEvalTiming timing,
         MeetingEvalDiarizationResult? diarization = null,
         MeetingEvalDiarizationResult? identityDiarization = null)
     {
@@ -35,17 +36,13 @@ public static class MeetingEvalEvaluator
         foreach (int speakerId in analytics.Speakers.Select(stats => stats.SpeakerId))
         {
             speakers.Add(BuildSpeakerResult(
-                meeting,
-                meetingId,
+                new SpeakerContext(meeting, meetingId, resolution, mappings, expectations),
                 speakerId,
                 identities[speakerId],
-                labels[speakerId],
-                resolution,
-                mappings,
-                expectations));
+                labels[speakerId]));
         }
 
-        List<string> missedReferenceSpeakers = FindMissedReferenceSpeakers(meeting, duration, analytics, mappingDiarization);
+        List<string> missedReferenceSpeakers = FindMissedReferenceSpeakers(meeting, timing.Duration, analytics, mappingDiarization);
         AddMissedSpeakerResults(speakers, meeting, meetingId, missedReferenceSpeakers);
 
         List<MeetingEvalSpeakerResult> evaluated = speakers.Where(s => s.HasExpectation).ToList();
@@ -60,7 +57,7 @@ public static class MeetingEvalEvaluator
             meeting.Audio,
             meeting.Language,
             meeting.Condition,
-            duration.TotalMilliseconds,
+            timing.Duration.TotalMilliseconds,
             analytics.Speakers.Count + missedReferenceSpeakers.Count,
             evaluated.Count,
             evaluated.Count(s => s.Target),
@@ -73,8 +70,8 @@ public static class MeetingEvalEvaluator
             trueReject,
             unknownRejected,
             evaluated.Count(s => s.Decision == SpeakerIdentityDecision.Ambiguous),
-            resolveWallMs,
-            resolveCpuMs,
+            timing.ResolveWallMs,
+            timing.ResolveCpuMs,
             speakers,
             diarization,
             identityDiarization);
@@ -191,16 +188,25 @@ public static class MeetingEvalEvaluator
         return expectations;
     }
 
+    /// <summary>What one meeting's speaker rows are evaluated against.</summary>
+    private sealed record SpeakerContext(
+        MeetingEvalCase Meeting,
+        string MeetingId,
+        MeetingSpeakerResolution Resolution,
+        Dictionary<int, MeetingEvalSpeakerMapping> Mappings,
+        Dictionary<int, string?> Expectations);
+
     private static MeetingEvalSpeakerResult BuildSpeakerResult(
-        MeetingEvalCase meeting,
-        string meetingId,
+        SpeakerContext context,
         int speakerId,
         SpeakerIdentity identity,
-        MeetingSpeakerLabel label,
-        MeetingSpeakerResolution resolution,
-        Dictionary<int, MeetingEvalSpeakerMapping> mappings,
-        Dictionary<int, string?> expectations)
+        MeetingSpeakerLabel label)
     {
+        MeetingEvalCase meeting = context.Meeting;
+        string meetingId = context.MeetingId;
+        MeetingSpeakerResolution resolution = context.Resolution;
+        Dictionary<int, MeetingEvalSpeakerMapping> mappings = context.Mappings;
+        Dictionary<int, string?> expectations = context.Expectations;
         bool hasExpectation = expectations.TryGetValue(speakerId, out string? expected);
         bool target = hasExpectation && expected is not null;
         bool nonTarget = hasExpectation && !target;

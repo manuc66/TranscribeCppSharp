@@ -576,39 +576,35 @@ internal static partial class TranscribeCommand
     /// contract); the ASR path is the one that streams windows.
     /// </summary>
     private static int RunNonAsrRole(
-        TextWriter stdout,
-        TextWriter stderr,
-        CliOptions options,
+        RunContext ctx,
         Model model,
         string modelLabel,
-        PcmSource pcmSource,
-        long totalSamples,
         TranscribeRole roles)
     {
-        if (options.Format is TranscriptFormat.Vtt or TranscriptFormat.Html
+        if (ctx.Options.Format is TranscriptFormat.Vtt or TranscriptFormat.Html
             or TranscriptFormat.Srt or TranscriptFormat.Ass)
         {
-            stderr.WriteLine($"--format {FormatName(options.Format)} applies to a transcription (ASR) model; "
+            ctx.Stderr.WriteLine($"--format {FormatName(ctx.Options.Format)} applies to a transcription (ASR) model; "
                 + $"this model serves {DescribeRoles(roles)}. Use --format plain or json.");
             return 1;
         }
 
         if (roles.HasFlag(TranscribeRole.Diarize))
         {
-            return RunDiarize(stdout, stderr, options, model, modelLabel, pcmSource, totalSamples);
+            return RunDiarize(ctx.Stdout, ctx.Stderr, ctx.Options, model, modelLabel, ctx.Audio, ctx.TotalSamples);
         }
 
         if (roles.HasFlag(TranscribeRole.Langid))
         {
-            return RunLangId(stdout, stderr, options, model, modelLabel, pcmSource, totalSamples);
+            return RunLangId(ctx.Stdout, ctx.Stderr, ctx.Options, model, modelLabel, ctx.Audio, ctx.TotalSamples);
         }
 
         if (roles.HasFlag(TranscribeRole.Vad))
         {
-            return RunVad(stdout, stderr, options, model, modelLabel, pcmSource, totalSamples);
+            return RunVad(ctx.Stdout, ctx.Stderr, ctx.Options, model, modelLabel, ctx.Audio, ctx.TotalSamples);
         }
 
-        stderr.WriteLine($"model {modelLabel} serves no role this tool can run (roles: {DescribeRoles(roles)}).");
+        ctx.Stderr.WriteLine($"model {modelLabel} serves no role this tool can run (roles: {DescribeRoles(roles)}).");
         return 1;
     }
 

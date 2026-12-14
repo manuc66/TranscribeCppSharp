@@ -262,7 +262,9 @@ internal static class ServerApp
         {
             // The native detail can carry paths and internal state; it goes to
             // the log, and the client gets a sentence it can act on.
-            await Console.Error.WriteLineAsync($"transcribe-server: native error: {ex.Message}");
+            // Logged without the request token: the diagnostic must reach the log
+            // even when the client that triggered it has already gone.
+            await Console.Error.WriteLineAsync($"transcribe-server: native error: {ex.Message}"); // NOSONAR S8949
             return Error(
                 StatusCodes.Status500InternalServerError,
                 "the native transcription failed; the server log has the detail",
@@ -279,7 +281,7 @@ internal static class ServerApp
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            await Console.Error.WriteLineAsync($"transcribe-server: audio i/o error: {ex}");
+            await Console.Error.WriteLineAsync($"transcribe-server: audio i/o error: {ex}"); // NOSONAR S8949
             return Error(
                 StatusCodes.Status500InternalServerError,
                 "the uploaded audio could not be read; the server log has the detail",

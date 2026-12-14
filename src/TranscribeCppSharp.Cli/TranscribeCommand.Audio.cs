@@ -10,6 +10,15 @@ namespace TranscribeCppSharp.Cli;
 
 internal static partial class TranscribeCommand
 {
+    /// <summary>The run a helper works inside: its writers, options and decoded audio.</summary>
+    private sealed record RunContext(
+        TextWriter Stdout,
+        TextWriter Stderr,
+        CliOptions Options,
+        DeviceChoice Choice,
+        PcmSource Audio,
+        long TotalSamples);
+
     private static int RunWithAudio(
         TextWriter stdout,
         TextWriter stderr,
@@ -46,9 +55,10 @@ internal static partial class TranscribeCommand
         TranscribeRole roles = model.Roles;
         stdout.WriteLine($"roles : {DescribeRoles(roles)}");
 
+        var context = new RunContext(stdout, stderr, options, choice, pcmSource, totalSamples);
         if (!roles.HasFlag(TranscribeRole.Asr))
         {
-            return RunNonAsrRole(stdout, stderr, options, model, modelLabel, pcmSource, totalSamples, roles);
+            return RunNonAsrRole(context, model, modelLabel, roles);
         }
 
         stdout.WriteLine($"diarization supported: {model.Supports(Feature.FeatureDiarization)}");
@@ -58,7 +68,7 @@ internal static partial class TranscribeCommand
         int windowMs = ResolveWindowMs(limits, options.ChunkSeconds);
         stdout.WriteLine($"window: {windowMs / 1000}s (model max audio {limits.EffectiveMaxAudioMs / 1000}s)");
 
-        if (!TryPlanWindows(stdout, stderr, options, choice, pcmSource, totalSamples, windowMs, out IReadOnlyList<AudioWindow> windows))
+        if (!TryPlanWindows(context, windowMs, out IReadOnlyList<AudioWindow> windows))
         {
             return 1;
         }
@@ -82,31 +92,26 @@ internal static partial class TranscribeCommand
     /// Returns false when there is nothing to transcribe; the reason is on stderr.
     /// </summary>
     private static bool TryPlanWindows(
-        TextWriter stdout,
-        TextWriter stderr,
-        CliOptions options,
-        DeviceChoice choice,
-        PcmSource pcmSource,
-        long totalSamples,
+        RunContext ctx,
         int windowMs,
         out IReadOnlyList<AudioWindow> windows)
     {
-        if (options.VadSpec is null)
+        if (ctx.Options.VadSpec is null)
         {
-            if (!WindowPlanner.TryPlan((int)totalSamples, windowMs, out windows, out var planError))
+            if (!WindowPlanner.TryPlan((int)ctx.TotalSamples, windowMs, out windows, out var planError))
             {
                 // The planner's message names no flag, because the GUI shares it.
                 // --chunk is rejected earlier in CliOptions with its own message, so
                 // reaching here means the audio is empty rather than the window too
                 // short, and no flag advice applies.
-                stderr.WriteLine(planError);
+                ctx.Stderr.WriteLine(planError);
                 return false;
             }
 
             return true;
         }
 
-        return PlanFromSpeech(stdout, stderr, options, choice, pcmSource, totalSamples, windowMs, out windows) == 0;
+        return PlanFromSpeech(ctx, windowMs, out windows) == 0;
     }
 
     /// <summary>Whether the format's document is written from the complete segment list.</summary>
@@ -312,12 +317,7 @@ internal static partial class TranscribeCommand
     /// improvement.
     /// </remarks>
     private static int PlanFromSpeech(
-        TextWriter stdout,
-        TextWriter stderr,
-        CliOptions options,
-        DeviceChoice choice,
-        PcmSource pcmSource,
-        long totalSamples,
+        RunContext ctx,
         int windowMs,
         out IReadOnlyList<AudioWindow> windows)
     {
@@ -326,37 +326,37 @@ internal static partial class TranscribeCommand
         string vadPath;
         try
         {
-            vadPath = ModelStore.Resolve(options.VadSpec!, quant: null, stderr);
+            vadPath = ModelStore.Resolve(ctx.Options.VadSpec!, quant: null, ctx.Stderr);
         }
         catch (Exception ex) when (ex is IOException or HttpRequestException)
         {
-            stderr.WriteLine(ex.Message);
+            ctx.Stderr.WriteLine(ex.Message);
             return 1;
         }
 
-        using var vadModel = Model.Load(vadPath, p => p.WithBackend(choice.Backend));
+        using var vadModel = Model.Load(vadPath, p => p.WithBackend(ctx.Choice.Backend));
         if (!vadModel.Roles.HasFlag(TranscribeRole.Vad))
         {
-            stderr.WriteLine($"--vad: {vadModel.Architecture}/{vadModel.Variant} does not serve the VAD role "
+            ctx.Stderr.WriteLine($"--vad: {vadModel.Architecture}/{vadModel.Variant} does not serve the VAD role "
                 + $"(roles: {DescribeRoles(vadModel.Roles)}). Use a VAD model such as silero-vad-v6.2.");
             return 1;
         }
 
         using var vadSession = vadModel.CreateVadSession();
-        VadWindowing.VadRunResult run = VadWindowing.Run(vadSession, pcmSource, options.ChunkSeconds);
-        stdout.WriteLine(
+        VadWindowing.VadRunResult run = VadWindowing.Run(vadSession, ctx.Audio, ctx.Options.ChunkSeconds);
+        ctx.Stdout.WriteLine(
             $"vad   : {vadModel.Architecture}/{vadModel.Variant}, "
             + $"{run.Segments.Count} speech interval(s), {run.FrameCount} frame(s)");
 
         windows = SpeechWindows.Plan(
             run.Segments.Select(s => new SpeechInterval(s.StartSample, s.EndSample)).ToArray(),
-            totalSamples,
+            ctx.TotalSamples,
             windowMs);
-        stdout.WriteLine($"windows: {windows.Count} speech window(s) of at most {windowMs / 1000}s (silence skipped)");
+        ctx.Stdout.WriteLine($"windows: {windows.Count} speech window(s) of at most {windowMs / 1000}s (silence skipped)");
 
         if (windows.Count == 0)
         {
-            stderr.WriteLine("--vad: the VAD model found no speech in this audio; nothing to transcribe.");
+            ctx.Stderr.WriteLine("--vad: the VAD model found no speech in this audio; nothing to transcribe.");
             return 1;
         }
 

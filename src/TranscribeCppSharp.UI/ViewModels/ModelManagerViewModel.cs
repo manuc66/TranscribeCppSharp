@@ -268,7 +268,8 @@ public partial class ModelManagerViewModel : ObservableObject
     public bool HasBenchmarkAudio => !string.IsNullOrWhiteSpace(BenchmarkAudioPath); // NOSONAR S2325
 
     /// <summary>Name of the chosen file, for the toolbar.</summary>
-    public string BenchmarkAudioName => BenchmarkAudioPath is { } audioPath
+    // Reads the generated BenchmarkAudioPath; the analyzer does not see it.
+    public string BenchmarkAudioName => BenchmarkAudioPath is { } audioPath // NOSONAR S2325
         && !string.IsNullOrWhiteSpace(audioPath)
         ? Path.GetFileName(audioPath)
         : "no audio chosen";
@@ -853,7 +854,8 @@ public partial class ModelManagerViewModel : ObservableObject
         && MatchesSearch(item, needle);
 
     /// <summary>Whether the row's licence is the selected one.</summary>
-    private bool MatchesLicense(ModelCatalogItem item)
+    // Reads the generated LicenseFilter; the analyzer does not see it.
+    private bool MatchesLicense(ModelCatalogItem item) // NOSONAR S2325
         => string.IsNullOrEmpty(LicenseFilter)
         || string.Equals(item.License, LicenseFilter, StringComparison.Ordinal);
 
@@ -864,7 +866,8 @@ public partial class ModelManagerViewModel : ObservableObject
     /// A row that declares no languages cannot be shown to have them: with a
     /// language selected, "unknown" is hidden rather than assumed to match.
     /// </remarks>
-    private bool MatchesLanguage(ModelCatalogItem item)
+    // Reads the generated LanguageFilter; the analyzer does not see it.
+    private bool MatchesLanguage(ModelCatalogItem item) // NOSONAR S2325
         => string.IsNullOrEmpty(LanguageFilter)
         || (item.Descriptor.Languages is not null
             && item.Descriptor.Languages.Contains(LanguageFilter, StringComparer.Ordinal));
@@ -876,7 +879,8 @@ public partial class ModelManagerViewModel : ObservableObject
     /// A model with no record is not a model that has the feature: unknown is
     /// not yes, which is the same rule the language filter applies.
     /// </remarks>
-    private bool MatchesFeature(ModelCatalogItem item)
+    // Reads the generated FeatureFilter; the analyzer does not see it.
+    private bool MatchesFeature(ModelCatalogItem item) // NOSONAR S2325
         => string.IsNullOrEmpty(FeatureFilter) || item.Supports(FeatureFilter);
 
     /// <summary>
@@ -887,7 +891,8 @@ public partial class ModelManagerViewModel : ObservableObject
     /// entries and leaves it implicit for ASR. A row with no record is hidden
     /// while a role is set: unknown is not the role asked for.
     /// </remarks>
-    private bool MatchesRole(ModelCatalogItem item)
+    // Reads the generated RoleFilter; the analyzer does not see it.
+    private bool MatchesRole(ModelCatalogItem item) // NOSONAR S2325
         => RoleFilter is not { } role
         || string.Equals(item.RoleKey, role.Key, StringComparison.Ordinal);
 

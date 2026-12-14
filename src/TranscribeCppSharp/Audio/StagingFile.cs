@@ -52,7 +52,7 @@ internal static class StagingFile
 #if NET9_0_OR_GREATER
     private static readonly System.Threading.Lock RegistrationGate = new();
 #else
-    private static readonly object RegistrationGate = new();
+    private static readonly object RegistrationGate = new(); // NOSONAR S9422: net8.0 has no System.Threading.Lock; the net9+ branch uses it.
 #endif
     private static bool handlersRegistered;
     private static bool swept;

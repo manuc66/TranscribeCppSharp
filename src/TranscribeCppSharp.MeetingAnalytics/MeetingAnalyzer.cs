@@ -198,25 +198,40 @@ public static class MeetingAnalyzer
                 continue;
             }
 
-            TurnInterval? best = null;
-            long bestOverlap = 0;
-            foreach (TurnInterval turn in turns)
-            {
-                long overlap = OverlapTicks(word.Start, word.End, turn.Start, turn.End);
-                if (overlap > bestOverlap || (best is not null && overlap == bestOverlap && overlap > 0 && turn.SpeakerId < best.SpeakerId))
-                {
-                    best = turn;
-                    bestOverlap = overlap;
-                }
-            }
-
-            if (best is not null && bestOverlap > 0)
+            if (BestTurnFor(turns, word) is { } best)
             {
                 counts[best.SpeakerId] = counts.GetValueOrDefault(best.SpeakerId) + 1;
             }
         }
 
         return counts;
+    }
+
+    /// <summary>
+    /// The turn that overlaps the word the most; ties go to the lower speaker id,
+    /// so the answer does not depend on the order the turns are listed in.
+    /// </summary>
+    private static TurnInterval? BestTurnFor(IReadOnlyList<TurnInterval> turns, WordResult word)
+    {
+        TurnInterval? best = null;
+        long bestOverlap = 0;
+        foreach (TurnInterval turn in turns)
+        {
+            long overlap = OverlapTicks(word.Start, word.End, turn.Start, turn.End);
+            if (overlap <= 0)
+            {
+                continue;
+            }
+
+            if (overlap > bestOverlap
+                || (best is not null && overlap == bestOverlap && turn.SpeakerId < best.SpeakerId))
+            {
+                best = turn;
+                bestOverlap = overlap;
+            }
+        }
+
+        return best;
     }
 
     private static List<OverlapEvent> BuildPairwiseOverlaps(IReadOnlyList<TurnInterval> turns, TimeSpan minOverlap)

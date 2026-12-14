@@ -79,7 +79,7 @@ Console.WriteLine("------  -----   -------   ------  -----   -------   ------  -
 var overallOk = true;
 foreach (var chunkMs in options.ChunkSizes)
 {
-    var result = RunOne(model, tiled, chunkMs, options.MinDecodeInterval, options.Threads, options.Trace, options.Commit, options.ContextSize);
+    var result = RunOne(model, tiled, chunkMs, options);
     overallOk &= result.UnderBudget;
     PrintChunkResult(chunkMs, result, audioSeconds);
 }
@@ -299,23 +299,20 @@ static StreamCommitPolicy ParseCommitPolicy(string commit) => commit switch
     _ => throw new ArgumentException($"unknown commit policy '{commit}'"),
 };
 
-static Result RunOne(Model model, float[] pcm, int chunkMs, int? minDecodeInterval, int? threads, bool doTrace, string? commit, int? contextSize)
+static Result RunOne(Model model, float[] pcm, int chunkMs, BenchOptions options)
 {
-    const int SampleRate = 16000;
-    var chunkSamples = ComputeChunkSamples(chunkMs, SampleRate);
+    const int ChunkRate = 16000;
+    var input = new BenchInput(pcm, ComputeChunkSamples(chunkMs, ChunkRate), ChunkRate);
 
-    using var session = model.CreateSession(p => ConfigureSession(p, threads, contextSize));
+    using var session = model.CreateSession(p => ConfigureSession(p, options.Threads, options.ContextSize));
     using var stream = session.CreateStream();
 
-    stream.Begin(streamConfig: sp => ConfigureStream(sp, minDecodeInterval, commit));
+    stream.Begin(streamConfig: sp => ConfigureStream(sp, options.MinDecodeInterval, options.Commit));
 
-    var result = new Result();
-    var swFeed = Stopwatch.StartNew();
-    var trace = new List<double>();
-    var maxFeed = FeedChunks(stream, pcm, chunkSamples, SampleRate, doTrace, swFeed, result, trace);
-    var audioSeconds = (double)pcm.Length / SampleRate;
+    var state = new BenchState { Trace = options.Trace };
+    var maxFeed = FeedChunks(stream, input, state);
 
-    return CompleteRun(result, stream, audioSeconds, chunkMs, maxFeed, swFeed, trace, doTrace);
+    return CompleteRun(stream, input, state, maxFeed, chunkMs);
 }
 
 static int ComputeChunkSamples(int chunkMs, int sampleRate)
@@ -355,20 +352,20 @@ static void ConfigureStream(StreamParamsBuilder streamParams, int? minDecodeInte
     }
 }
 
-static double FeedChunks(StreamSession stream, float[] pcm, int chunkSamples, int sampleRate, bool doTrace, Stopwatch swFeed, Result result, List<double> trace)
+static double FeedChunks(StreamSession stream, BenchInput input, BenchState state)
 {
     var maxFeed = 0.0;
     var feeds = 0;
 
-    for (var offset = 0; offset < pcm.Length; offset += chunkSamples)
+    for (var offset = 0; offset < input.Pcm.Length; offset += input.ChunkSamples)
     {
-        var length = Math.Min(chunkSamples, pcm.Length - offset);
+        var length = Math.Min(input.ChunkSamples, input.Pcm.Length - offset);
         var swFeedOne = Stopwatch.StartNew();
-        var update = stream.Feed(pcm.AsSpan(offset, length));
+        var update = stream.Feed(input.Pcm.AsSpan(offset, length));
         swFeedOne.Stop();
 
         var ms = swFeedOne.Elapsed.TotalMilliseconds;
-        trace.Add(ms);
+        state.TraceSamples.Add(ms);
         if (ms > maxFeed)
         {
             maxFeed = ms;
@@ -379,17 +376,17 @@ static double FeedChunks(StreamSession stream, float[] pcm, int chunkSamples, in
         // Emit the per-feed latency as it happens rather than at the end. A
         // native abort discards the rest of the run, and the interesting feed
         // is the one that aborted — which a trace printed on exit never shows.
-        TraceFeed(doTrace, feeds, offset / sampleRate, ms);
+        TraceFeed(state.Trace, feeds, offset / input.SampleRate, ms);
 
         // Poll the text the way a live UI would, and record when it first
         // becomes non-empty. Polling costs a native call, so it is part of the
         // cost and is included in the wall time on purpose.
-        RecordFirstText(result, stream, swFeed);
+        RecordFirstText(state.Result, stream, state.SwFeed);
 
         _ = update;
     }
 
-    result.Feeds = feeds;
+    state.Result.Feeds = feeds;
     return maxFeed;
 }
 
@@ -420,17 +417,18 @@ static void RecordFirstText(Result result, StreamSession stream, Stopwatch swFee
     }
 }
 
-static Result CompleteRun(Result result, StreamSession stream, double audioSeconds, int chunkMs, double maxFeed, Stopwatch swFeed, List<double> trace, bool doTrace)
+static Result CompleteRun(StreamSession stream, BenchInput input, BenchState state, double maxFeed, int chunkMs)
 {
     var swFinal = Stopwatch.StartNew();
     var final = stream.Complete();
     swFinal.Stop();
     var textFinal = stream.GetCurrentText();
 
-    swFeed.Stop();
+    state.SwFeed.Stop();
 
-    result.Wall = swFeed.Elapsed.TotalSeconds;
-    result.Rtf = result.Wall / audioSeconds;
+    var result = state.Result;
+    result.Wall = state.SwFeed.Elapsed.TotalSeconds;
+    result.Rtf = result.Wall / input.AudioSeconds;
 
     // The final flush is bounded by the audio still buffered, not by the chunk,
     // so it is reported but excluded from the per-chunk budget check.
@@ -448,9 +446,9 @@ static Result CompleteRun(Result result, StreamSession stream, double audioSecon
     Console.WriteLine($"  [{chunkMs}ms] committed: {Truncate(textFinal.CommittedText, 90)}");
     Console.WriteLine($"  [{chunkMs}ms] tentative: {Truncate(textFinal.TentativeText, 90)}");
 
-    if (doTrace)
+    if (state.Trace)
     {
-        Console.WriteLine($"  [{chunkMs}ms] per-feed ms: {string.Join(" ", trace.Select(x => x.ToString("F0", CultureInfo.InvariantCulture)))}");
+        Console.WriteLine($"  [{chunkMs}ms] per-feed ms: {string.Join(" ", state.TraceSamples.Select(x => x.ToString("F0", CultureInfo.InvariantCulture)))}");
     }
 
     Console.WriteLine();
@@ -483,6 +481,21 @@ namespace StreamingBench
         public string Verdict = "?";
         public double FirstTextMs = double.NaN;
         public double FirstCommitMs = double.NaN;
+    }
+
+    /// <summary>One chunked run's audio, and how it is cut.</summary>
+    readonly record struct BenchInput(float[] Pcm, int ChunkSamples, int SampleRate)
+    {
+        public double AudioSeconds => (double)Pcm.Length / SampleRate;
+    }
+
+    /// <summary>One run's mutable bookkeeping, shared by the feed and complete steps.</summary>
+    sealed class BenchState
+    {
+        public Stopwatch SwFeed { get; } = Stopwatch.StartNew();
+        public Result Result { get; } = new();
+        public List<double> TraceSamples { get; } = [];
+        public bool Trace { get; init; }
     }
 
     sealed class BenchOptions

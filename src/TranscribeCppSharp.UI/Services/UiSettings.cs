@@ -27,7 +27,7 @@ public static class UiSettings
 #if NET9_0_OR_GREATER
     private static readonly System.Threading.Lock Gate = new();
 #else
-    private static readonly object Gate = new();
+    private static readonly object Gate = new(); // NOSONAR S9422: net8.0 has no System.Threading.Lock; the net9+ branch uses it.
 #endif
 
     private static readonly JsonSerializerOptions Json = new()

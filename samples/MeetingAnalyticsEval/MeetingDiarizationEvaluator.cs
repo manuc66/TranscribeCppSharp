@@ -316,18 +316,23 @@ public static class MeetingDiarizationEvaluator
             }
         }
 
-        if (!hasReference && hasRun)
+        if (!hasReference)
         {
-            totals.FalseAlarm += seconds;
+            if (hasRun)
+            {
+                totals.FalseAlarm += seconds;
+            }
+
+            return;
         }
-        else if (hasReference && !hasRun)
+
+        if (!hasRun)
         {
             totals.Missed += seconds;
+            return;
         }
-        else if (hasReference && hasRun)
-        {
-            AccumulateMatched(totals, interval, seconds, runToReference);
-        }
+
+        AccumulateMatched(totals, interval, seconds, runToReference);
     }
 
     private static void AccumulateMatched(

@@ -205,11 +205,11 @@ static async Task EnrichFromCatalogAsync(string zipPath, string outPath)
         ?? throw new InvalidDataException($"{outPath} is not a model manifest.");
 
     var records = new Dictionary<string, CatalogEntry>(StringComparer.Ordinal);
-    using (ZipArchive zip = ZipFile.OpenRead(zipPath))
+    using (ZipArchive zip = await ZipFile.OpenReadAsync(zipPath))
     {
         foreach (ZipArchiveEntry entry in zip.Entries.Where(e => !string.IsNullOrEmpty(e.Name)))
         {
-            using StreamReader reader = new(entry.Open());
+            using StreamReader reader = new(await entry.OpenAsync());
             CatalogEntry? record = JsonSerializer.Deserialize<CatalogEntry>(
                 await reader.ReadToEndAsync(), ManifestJson.ReadCatalog);
             if (record is not null)
@@ -219,7 +219,7 @@ static async Task EnrichFromCatalogAsync(string zipPath, string outPath)
         }
     }
 
-    Console.Error.WriteLine($"Read {records.Count} catalog records from {zipPath}.");
+    await Console.Error.WriteLineAsync($"Read {records.Count} catalog records from {zipPath}.");
 
     var ordinal = new SortedDictionary<string, ModelEntry>(StringComparer.Ordinal);
     int matched = 0;

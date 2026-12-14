@@ -32,7 +32,7 @@ internal sealed class NativeTranscriptionBackend : ITranscriptionBackend
 #if NET9_0_OR_GREATER
     private readonly System.Threading.Lock stateLock = new();
 #else
-    private readonly object stateLock = new();
+    private readonly object stateLock = new(); // NOSONAR S9422: net8.0 has no System.Threading.Lock; the net9+ branch uses it.
 #endif
     private Model? model;
     private Model? diarizerModel;
