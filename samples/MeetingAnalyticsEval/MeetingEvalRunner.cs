@@ -18,6 +18,20 @@ using TranscribeCppSharp.MeetingAnalytics;
 using TranscribeCppSharp.MeetingAnalytics.Voiceprint;
 using TranscribeCppSharp.Voiceprint;
 
+/// <summary>The three models one evaluation run loads, and how to record them.</summary>
+public sealed record MeetingEvalModels(
+    string AsrModelPath,
+    string DiarizerModelPath,
+    string SpeakerModelPath,
+    string ModelId,
+    string? ModelSha256);
+
+/// <summary>The corpus inputs a run reads and the policy that resolves speaker identity.</summary>
+public sealed record MeetingEvalInputs(
+    string VoiceprintPath,
+    string UnknownPath,
+    MeetingSpeakerResolutionOptions ResolutionOptions);
+
 /// <summary>Runs the real ASR/diarization/voiceprint pipeline over an annotated corpus.</summary>
 public sealed class MeetingEvalRunner
 {
@@ -41,39 +55,27 @@ public sealed class MeetingEvalRunner
     private readonly MeetingEvalSpeakerBackend speakerBackend;
 
     public MeetingEvalRunner(
-        string asrModelPath,
-        string diarizerModelPath,
-        string speakerModelPath,
-        string modelId,
-        string? modelSha256,
+        MeetingEvalModels models,
+        MeetingEvalInputs inputs,
         int numThreads,
-        string voiceprintPath,
-        string unknownPath,
-        AmbiguityPolicy identityPolicy,
-        MeetingSpeakerResolutionOptions resolutionOptions,
         bool oracleIdentity = false,
         MeetingEvalSpeakerBackend speakerBackend = MeetingEvalSpeakerBackend.SherpaOnnx)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(asrModelPath);
-        ArgumentException.ThrowIfNullOrWhiteSpace(diarizerModelPath);
-        ArgumentException.ThrowIfNullOrWhiteSpace(speakerModelPath);
-        ArgumentException.ThrowIfNullOrWhiteSpace(modelId);
+        ArgumentNullException.ThrowIfNull(models);
+        ArgumentNullException.ThrowIfNull(inputs);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(numThreads);
-        ArgumentException.ThrowIfNullOrWhiteSpace(voiceprintPath);
-        ArgumentException.ThrowIfNullOrWhiteSpace(unknownPath);
-        ArgumentNullException.ThrowIfNull(identityPolicy);
-        ArgumentNullException.ThrowIfNull(resolutionOptions);
+        ArgumentNullException.ThrowIfNull(inputs.ResolutionOptions);
 
-        this.asrModelPath = asrModelPath;
-        this.diarizerModelPath = diarizerModelPath;
-        this.speakerModelPath = speakerModelPath;
-        this.modelId = modelId;
-        this.modelSha256 = modelSha256;
+        this.asrModelPath = models.AsrModelPath;
+        this.diarizerModelPath = models.DiarizerModelPath;
+        this.speakerModelPath = models.SpeakerModelPath;
+        this.modelId = models.ModelId;
+        this.modelSha256 = models.ModelSha256;
         this.numThreads = numThreads;
-        this.voiceprintPath = voiceprintPath;
-        this.unknownPath = unknownPath;
-        this.identityPolicy = identityPolicy;
-        this.resolutionOptions = resolutionOptions;
+        this.voiceprintPath = inputs.VoiceprintPath;
+        this.unknownPath = inputs.UnknownPath;
+        this.identityPolicy = inputs.ResolutionOptions.IdentityPolicy;
+        this.resolutionOptions = inputs.ResolutionOptions;
         this.oracleIdentity = oracleIdentity;
         this.speakerBackend = speakerBackend;
     }
@@ -303,6 +305,9 @@ public sealed class MeetingEvalRunner
 /// <summary>CSV summary exporter.</summary>
 public static class MeetingEvalCsv
 {
+    private const string RateFormat = "0.######";
+    private const string TimeFormat = "0.###";
+
     public static string Write(MeetingEvalSummary summary)
     {
         var builder = new StringBuilder();
@@ -321,37 +326,37 @@ public static class MeetingEvalCsv
             .Append(summary.TrueReject.ToString(CultureInfo.InvariantCulture)).Append(',')
             .Append(summary.UnknownRejected.ToString(CultureInfo.InvariantCulture)).Append(',')
             .Append(summary.AmbiguousCount.ToString(CultureInfo.InvariantCulture)).Append(',')
-            .Append(summary.Far.ToString("0.######", CultureInfo.InvariantCulture)).Append(',')
-            .Append(summary.Frr.ToString("0.######", CultureInfo.InvariantCulture)).Append(',')
-            .Append(summary.UnknownRejectionRate.ToString("0.######", CultureInfo.InvariantCulture)).Append(',')
-            .Append(summary.PersonCorrectRate.ToString("0.######", CultureInfo.InvariantCulture)).Append(',')
-            .Append(summary.Accuracy.ToString("0.######", CultureInfo.InvariantCulture)).Append(',')
-            .Append(summary.BalancedErrorRate.ToString("0.######", CultureInfo.InvariantCulture)).Append(',')
-            .Append(summary.Coverage.ToString("0.######", CultureInfo.InvariantCulture)).Append(',')
-            .Append(summary.AudioSecondsTotal.ToString("0.###", CultureInfo.InvariantCulture)).Append(',')
-            .Append(summary.ResolveWallMsTotal.ToString("0.###", CultureInfo.InvariantCulture)).Append(',')
-            .Append(summary.ResolveCpuMsTotal.ToString("0.###", CultureInfo.InvariantCulture)).Append(',')
-            .Append(summary.ResolveCpuMsPerAudioSecond.ToString("0.###", CultureInfo.InvariantCulture)).Append(',')
+            .Append(summary.Far.ToString(RateFormat, CultureInfo.InvariantCulture)).Append(',')
+            .Append(summary.Frr.ToString(RateFormat, CultureInfo.InvariantCulture)).Append(',')
+            .Append(summary.UnknownRejectionRate.ToString(RateFormat, CultureInfo.InvariantCulture)).Append(',')
+            .Append(summary.PersonCorrectRate.ToString(RateFormat, CultureInfo.InvariantCulture)).Append(',')
+            .Append(summary.Accuracy.ToString(RateFormat, CultureInfo.InvariantCulture)).Append(',')
+            .Append(summary.BalancedErrorRate.ToString(RateFormat, CultureInfo.InvariantCulture)).Append(',')
+            .Append(summary.Coverage.ToString(RateFormat, CultureInfo.InvariantCulture)).Append(',')
+            .Append(summary.AudioSecondsTotal.ToString(TimeFormat, CultureInfo.InvariantCulture)).Append(',')
+            .Append(summary.ResolveWallMsTotal.ToString(TimeFormat, CultureInfo.InvariantCulture)).Append(',')
+            .Append(summary.ResolveCpuMsTotal.ToString(TimeFormat, CultureInfo.InvariantCulture)).Append(',')
+            .Append(summary.ResolveCpuMsPerAudioSecond.ToString(TimeFormat, CultureInfo.InvariantCulture)).Append(',')
             .Append(summary.DiarizationMeetings.ToString(CultureInfo.InvariantCulture)).Append(',')
             .Append(summary.ReferenceSpeakerCount.ToString(CultureInfo.InvariantCulture)).Append(',')
             .Append(summary.HypothesisSpeakerCount.ToString(CultureInfo.InvariantCulture)).Append(',')
             .Append(summary.MissedSpeakerCount.ToString(CultureInfo.InvariantCulture)).Append(',')
             .Append(summary.ExtraSpeakerCount.ToString(CultureInfo.InvariantCulture)).Append(',')
-            .Append(summary.ReferenceSpeechSecondsTotal.ToString("0.###", CultureInfo.InvariantCulture)).Append(',')
-            .Append(summary.DiarizationCorrectSecondsTotal.ToString("0.###", CultureInfo.InvariantCulture)).Append(',')
-            .Append(summary.DiarizationMissedSecondsTotal.ToString("0.###", CultureInfo.InvariantCulture)).Append(',')
-            .Append(summary.DiarizationFalseAlarmSecondsTotal.ToString("0.###", CultureInfo.InvariantCulture)).Append(',')
-            .Append(summary.DiarizationConfusionSecondsTotal.ToString("0.###", CultureInfo.InvariantCulture)).Append(',')
-            .Append(summary.DiarizationDer.ToString("0.######", CultureInfo.InvariantCulture)).Append(',')
-            .Append(summary.DiarizationJer.ToString("0.######", CultureInfo.InvariantCulture)).Append(',')
+            .Append(summary.ReferenceSpeechSecondsTotal.ToString(TimeFormat, CultureInfo.InvariantCulture)).Append(',')
+            .Append(summary.DiarizationCorrectSecondsTotal.ToString(TimeFormat, CultureInfo.InvariantCulture)).Append(',')
+            .Append(summary.DiarizationMissedSecondsTotal.ToString(TimeFormat, CultureInfo.InvariantCulture)).Append(',')
+            .Append(summary.DiarizationFalseAlarmSecondsTotal.ToString(TimeFormat, CultureInfo.InvariantCulture)).Append(',')
+            .Append(summary.DiarizationConfusionSecondsTotal.ToString(TimeFormat, CultureInfo.InvariantCulture)).Append(',')
+            .Append(summary.DiarizationDer.ToString(RateFormat, CultureInfo.InvariantCulture)).Append(',')
+            .Append(summary.DiarizationJer.ToString(RateFormat, CultureInfo.InvariantCulture)).Append(',')
             .Append(context?.OracleIdentity.ToString().ToLowerInvariant() ?? string.Empty).Append(',')
-            .Append(context?.MinScore.ToString("0.######", CultureInfo.InvariantCulture) ?? string.Empty).Append(',')
-            .Append(context?.MinMargin.ToString("0.######", CultureInfo.InvariantCulture) ?? string.Empty).Append(',')
+            .Append(context?.MinScore.ToString(RateFormat, CultureInfo.InvariantCulture) ?? string.Empty).Append(',')
+            .Append(context?.MinMargin.ToString(RateFormat, CultureInfo.InvariantCulture) ?? string.Empty).Append(',')
             .Append(context?.QueryAggregation.ToString() ?? string.Empty).Append(',')
             .Append(context?.EnrollmentAggregation.ToString() ?? string.Empty).Append(',')
             .Append(context?.ScoreNormalization.ToString() ?? string.Empty).Append(',')
             .Append(context?.RejectDuplicatePersonMatches.ToString().ToLowerInvariant() ?? string.Empty).Append(',')
-            .Append(context?.MaxSnippetOverlapRatio?.ToString("0.###", CultureInfo.InvariantCulture) ?? string.Empty).Append(',')
+            .Append(context?.MaxSnippetOverlapRatio?.ToString(TimeFormat, CultureInfo.InvariantCulture) ?? string.Empty).Append(',')
             .Append(context?.SpeakerModelId ?? string.Empty).Append(',')
             .Append(context?.SpeakerModelSha256 ?? string.Empty).Append(',')
             .Append(context?.CorpusSha256 ?? string.Empty).Append(',')

@@ -97,10 +97,7 @@ public sealed class WavPcmSource : PcmSource
 
     private static (long DataStart, int DataSize, int Channels) WalkChunks(Stream stream, BinaryReader reader)
     {
-        int channels = 0;
-        int bitsPerSample = 0;
-        int sampleRate = 0;
-        int audioFormat = 0;
+        WavFormat format = default;
 
         while (stream.Position < stream.Length)
         {
@@ -116,46 +113,12 @@ public sealed class WavPcmSource : PcmSource
                 throw new InvalidDataException($"Negative chunk size for '{id}'");
             }
 
-            if (id == "fmt " && size >= 16)
+            if (id == "data")
             {
-                audioFormat = ReadInt16(reader);
-                channels = ReadInt16(reader);
-                sampleRate = ReadInt32(reader);
-                _ = ReadInt32(reader);
-                _ = ReadInt16(reader);
-                bitsPerSample = ReadInt16(reader);
-                Skip(stream, size - 16);
+                return DataChunk(stream, size, format);
             }
-            else if (id == "data")
-            {
-                long start = stream.Position;
-                if (audioFormat != 1)
-                {
-                    throw new InvalidDataException(
-                        $"Unsupported audio format {audioFormat} (expected PCM = 1)");
-                }
 
-                if (bitsPerSample != 16)
-                {
-                    throw new InvalidDataException($"Expected 16-bit, got {bitsPerSample}-bit");
-                }
-
-                if (sampleRate != 16_000)
-                {
-                    throw new InvalidDataException($"Expected 16kHz, got {sampleRate}Hz");
-                }
-
-                // The size comes from the header and the file may be shorter:
-                // a 44-byte file claiming 2 GB used to size the read buffer from
-                // the claim, before the first read failed. The chunk is what the
-                // file actually holds.
-                long available = Math.Max(0, stream.Length - start);
-                return (start, (int)Math.Min(size, available), channels);
-            }
-            else
-            {
-                Skip(stream, size);
-            }
+            format = ReadFormatChunk(reader, stream, id, size) ?? format;
 
             if (size % 2 != 0)
             {
@@ -164,6 +127,57 @@ public sealed class WavPcmSource : PcmSource
         }
 
         throw new InvalidDataException("WAV file has no data chunk");
+    }
+
+    /// <summary>
+    /// Reads a "fmt " chunk into the format the next chunks are checked against,
+    /// and skips any other chunk. Null when the chunk held no format.
+    /// </summary>
+    private static WavFormat? ReadFormatChunk(BinaryReader reader, Stream stream, string id, int size)
+    {
+        if (id == "fmt " && size >= 16)
+        {
+            int audioFormat = ReadInt16(reader);
+            int channels = ReadInt16(reader);
+            int sampleRate = ReadInt32(reader);
+            _ = ReadInt32(reader);
+            _ = ReadInt16(reader);
+            int bitsPerSample = ReadInt16(reader);
+            Skip(stream, size - 16);
+            return new WavFormat(audioFormat, channels, sampleRate, bitsPerSample);
+        }
+
+        Skip(stream, size);
+        return null;
+    }
+
+    /// <summary>
+    /// Checks the format the "data" chunk needs and sizes it from what the file
+    /// actually holds, not from what the header claims.
+    /// </summary>
+    private static (long DataStart, int DataSize, int Channels) DataChunk(Stream stream, int size, WavFormat format)
+    {
+        long start = stream.Position;
+        if (format.AudioFormat != 1)
+        {
+            throw new InvalidDataException($"Unsupported audio format {format.AudioFormat} (expected PCM = 1)");
+        }
+
+        if (format.BitsPerSample != 16)
+        {
+            throw new InvalidDataException($"Expected 16-bit, got {format.BitsPerSample}-bit");
+        }
+
+        if (format.SampleRate != 16_000)
+        {
+            throw new InvalidDataException($"Expected 16kHz, got {format.SampleRate}Hz");
+        }
+
+        // The size comes from the header and the file may be shorter: a 44-byte
+        // file claiming 2 GB used to size the read buffer from the claim, before
+        // the first read failed. The chunk is what the file actually holds.
+        long available = Math.Max(0, stream.Length - start);
+        return (start, (int)Math.Min(size, available), format.Channels);
     }
 
     private static int ReadInt32(BinaryReader reader)
@@ -235,9 +249,15 @@ public sealed class WavPcmSource : PcmSource
     }
 
     /// <inheritdoc />
-    public override void Dispose()
+    protected override void Dispose(bool disposing)
     {
-        stream.Dispose();
-        base.Dispose();
+        if (disposing)
+        {
+            stream.Dispose();
+        }
+
+        base.Dispose(disposing);
     }
+
+    private readonly record struct WavFormat(int AudioFormat, int Channels, int SampleRate, int BitsPerSample);
 }

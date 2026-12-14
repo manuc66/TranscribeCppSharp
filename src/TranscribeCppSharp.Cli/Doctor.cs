@@ -216,14 +216,10 @@ internal static class Doctor
             return;
         }
 
-        var bad = new List<string>();
-        foreach (ModelDescriptor descriptor in cached)
-        {
-            if (!string.Equals(Sha256Of(ModelStore.CachedPath(descriptor)), descriptor.Sha256, StringComparison.OrdinalIgnoreCase))
-            {
-                bad.Add(descriptor.Alias);
-            }
-        }
+        List<string> bad = cached
+            .Where(descriptor => !string.Equals(Sha256Of(ModelStore.CachedPath(descriptor)), descriptor.Sha256, StringComparison.OrdinalIgnoreCase))
+            .Select(descriptor => descriptor.Alias)
+            .ToList();
 
         checks.Add(bad.Count == 0
             ? new DoctorCheck(
@@ -340,11 +336,10 @@ internal static class Doctor
             }
 
             stdout.WriteLine();
-            stdout.WriteLine(failed
-                ? "at least one check failed; see the lines above"
-                : warnings == 0
-                    ? "all checks passed"
-                    : $"{warnings.ToString(CultureInfo.InvariantCulture)} warning(s); nothing blocking");
+            string summary = warnings == 0
+                ? "all checks passed"
+                : $"{warnings.ToString(CultureInfo.InvariantCulture)} warning(s); nothing blocking";
+            stdout.WriteLine(failed ? "at least one check failed; see the lines above" : summary);
         }
 
         return failed ? 1 : 0;

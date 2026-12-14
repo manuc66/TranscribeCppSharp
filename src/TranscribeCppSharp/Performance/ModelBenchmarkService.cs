@@ -50,6 +50,13 @@ public static class ModelBenchmarkService
     /// <exception cref="InvalidOperationException">
     /// The model is not on disk, or the audio holds no samples.
     /// </exception>
+    // Public API: each parameter is an independent, documented knob and the two
+    // trailing ones are optional, so callers can omit them. Folding them into a
+    // parameter object would break every caller and hide the defaults for no gain.
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Major Code Smell",
+        "S107:Methods should not have too many parameters",
+        Justification = "Public API: independent documented knobs with defaults on the last two parameters.")]
     public static ModelBenchmark Measure(
         ModelDescriptor descriptor,
         string audioPath,
@@ -167,7 +174,14 @@ public static class ModelBenchmarkService
     }
 
     private static string Describe(BackendDevice? device)
-        => device is null ? "default" : string.IsNullOrWhiteSpace(device.Name) ? device.Kind : device.Name;
+    {
+        if (device is null)
+        {
+            return "default";
+        }
+
+        return string.IsNullOrWhiteSpace(device.Name) ? device.Kind : device.Name;
+    }
 
     /// <summary>
     /// Builds the fingerprint a result is only valid under.

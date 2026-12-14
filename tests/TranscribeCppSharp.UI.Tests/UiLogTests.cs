@@ -72,7 +72,7 @@ public class UiLogTests
         UiLog.FilePathOverride = directory;
         try
         {
-            UiLog.Failure("nowhere", new InvalidOperationException("boom"));
+            Assert.Null(Record.Exception(() => UiLog.Failure("nowhere", new InvalidOperationException("boom"))));
         }
         finally
         {

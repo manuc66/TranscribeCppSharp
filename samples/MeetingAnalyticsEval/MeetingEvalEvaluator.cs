@@ -29,115 +29,24 @@ public static class MeetingEvalEvaluator
         Dictionary<int, MeetingSpeakerLabel> labels = analytics.SpeakerLabels.ToDictionary(l => l.SpeakerId);
         MeetingEvalDiarizationResult? mappingDiarization = identityDiarization ?? diarization;
         Dictionary<int, MeetingEvalSpeakerMapping> mappings = mappingDiarization?.Mappings.ToDictionary(m => m.RunSpeakerId) ?? [];
-        Dictionary<int, string?> expectations = meeting.ExpectedSpeakers;
-        if (meeting.ReferenceSegments.Count > 0 && mappingDiarization is not null)
-        {
-            expectations = new Dictionary<int, string?>();
-            foreach (MeetingEvalSpeakerMapping mapping in mappingDiarization.Mappings)
-            {
-                if (mapping.ReferenceSpeakerId is null)
-                {
-                    // A spurious diarizer cluster must not be accepted as a known person.
-                    expectations[mapping.RunSpeakerId] = null;
-                }
-                else if (meeting.ExpectedPersonIds.TryGetValue(mapping.ReferenceSpeakerId, out string? expected))
-                {
-                    expectations[mapping.RunSpeakerId] = expected;
-                }
-            }
-        }
-
+        Dictionary<int, string?> expectations = ResolveExpectations(meeting, mappingDiarization);
         var speakers = new List<MeetingEvalSpeakerResult>();
 
-        foreach (SpeakerTalkStats stats in analytics.Speakers)
+        foreach (int speakerId in analytics.Speakers.Select(stats => stats.SpeakerId))
         {
-            SpeakerIdentity identity = identities[stats.SpeakerId];
-            MeetingSpeakerLabel label = labels[stats.SpeakerId];
-            bool hasExpectation = expectations.TryGetValue(stats.SpeakerId, out string? expected);
-            bool target = hasExpectation && expected is not null;
-            bool nonTarget = hasExpectation && !target;
-            bool personCorrect = target && string.Equals(expected, identity.PersonId, StringComparison.Ordinal);
-            List<MeetingSpeakerSnippetDiagnostic> speakerDiagnostics = resolution.SnippetDiagnostics
-                .Where(diagnostic => diagnostic.RunSpeakerId == stats.SpeakerId)
-                .ToList();
-            bool acceptancePolicyRejected = resolution.AcceptancePolicyRejectedSpeakerIds.Contains(stats.SpeakerId);
-
-            speakers.Add(new MeetingEvalSpeakerResult(
+            speakers.Add(BuildSpeakerResult(
+                meeting,
                 meetingId,
-                meeting.Language,
-                meeting.Condition,
-                stats.SpeakerId,
-                hasExpectation,
-                expected,
-                identity.PersonId,
-                personCorrect,
-                target,
-                nonTarget,
-                identity.Decision,
-                identity.Match.EffectiveScore,
-                identity.Match.NormalizedSecondBestScore ?? identity.Match.SecondBestScore,
-                identity.Match.EffectiveMargin,
-                identity.Match.ReverifiedCount,
-                label.UnknownId,
-                mappings.TryGetValue(stats.SpeakerId, out MeetingEvalSpeakerMapping? mapping) ? mapping.ReferenceSpeakerId : null,
-                mappings.TryGetValue(stats.SpeakerId, out MeetingEvalSpeakerMapping? overlapMapping) ? overlapMapping.OverlapSeconds : 0,
-                speakerDiagnostics,
-                acceptancePolicyRejected,
-                identity.Match.BestScore,
-                identity.Match.SecondBestScore,
-                identity.Match.Margin,
-                identity.Match.CohortMean,
-                identity.Match.CohortStdDev));
+                speakerId,
+                identities[speakerId],
+                labels[speakerId],
+                resolution,
+                mappings,
+                expectations));
         }
 
-        HashSet<int> analyzedSpeakerIds = analytics.Speakers.Select(speaker => speaker.SpeakerId).ToHashSet();
-        HashSet<string> mappedReferenceSpeakers = mappingDiarization?.Mappings
-            .Where(mapping => mapping.ReferenceSpeakerId is not null && analyzedSpeakerIds.Contains(mapping.RunSpeakerId))
-            .Select(mapping => mapping.ReferenceSpeakerId!)
-            .ToHashSet(StringComparer.Ordinal) ?? [];
-        List<string> missedReferenceSpeakers = meeting.ReferenceSegments
-            .Where(segment => !string.IsNullOrWhiteSpace(segment.SpeakerId)
-                && segment.End > segment.Start
-                && segment.End > 0
-                && segment.Start < duration.TotalSeconds
-                && meeting.ExpectedPersonIds.ContainsKey(segment.SpeakerId)
-                && !mappedReferenceSpeakers.Contains(segment.SpeakerId))
-            .Select(segment => segment.SpeakerId)
-            .Distinct(StringComparer.Ordinal)
-            .ToList();
-        for (int i = 0; i < missedReferenceSpeakers.Count; i++)
-        {
-            string referenceSpeakerId = missedReferenceSpeakers[i];
-            string? expected = meeting.ExpectedPersonIds[referenceSpeakerId];
-            bool target = expected is not null;
-            speakers.Add(new MeetingEvalSpeakerResult(
-                meetingId,
-                meeting.Language,
-                meeting.Condition,
-                -i - 1,
-                true,
-                expected,
-                null,
-                false,
-                target,
-                !target,
-                SpeakerIdentityDecision.Unknown,
-                double.NaN,
-                double.NaN,
-                double.NaN,
-                0,
-                null,
-                referenceSpeakerId,
-                0,
-                [],
-                false,
-                double.NaN,
-                double.NaN,
-                double.NaN,
-                null,
-                null,
-                true));
-        }
+        List<string> missedReferenceSpeakers = FindMissedReferenceSpeakers(meeting, duration, analytics, mappingDiarization);
+        AddMissedSpeakerResults(speakers, meeting, meetingId, missedReferenceSpeakers);
 
         List<MeetingEvalSpeakerResult> evaluated = speakers.Where(s => s.HasExpectation).ToList();
         int trueAccept = evaluated.Count(s => s.Decision == SpeakerIdentityDecision.Known && s.PersonCorrect);
@@ -254,5 +163,142 @@ public static class MeetingEvalEvaluator
             diarizationConfusion,
             diarizationDer,
             diarizationJer);
+    }
+
+    private static Dictionary<int, string?> ResolveExpectations(
+        MeetingEvalCase meeting,
+        MeetingEvalDiarizationResult? mappingDiarization)
+    {
+        if (meeting.ReferenceSegments.Count == 0 || mappingDiarization is null)
+        {
+            return meeting.ExpectedSpeakers;
+        }
+
+        var expectations = new Dictionary<int, string?>();
+        foreach (MeetingEvalSpeakerMapping mapping in mappingDiarization.Mappings)
+        {
+            if (mapping.ReferenceSpeakerId is null)
+            {
+                // A spurious diarizer cluster must not be accepted as a known person.
+                expectations[mapping.RunSpeakerId] = null;
+            }
+            else if (meeting.ExpectedPersonIds.TryGetValue(mapping.ReferenceSpeakerId, out string? expected))
+            {
+                expectations[mapping.RunSpeakerId] = expected;
+            }
+        }
+
+        return expectations;
+    }
+
+    private static MeetingEvalSpeakerResult BuildSpeakerResult(
+        MeetingEvalCase meeting,
+        string meetingId,
+        int speakerId,
+        SpeakerIdentity identity,
+        MeetingSpeakerLabel label,
+        MeetingSpeakerResolution resolution,
+        Dictionary<int, MeetingEvalSpeakerMapping> mappings,
+        Dictionary<int, string?> expectations)
+    {
+        bool hasExpectation = expectations.TryGetValue(speakerId, out string? expected);
+        bool target = hasExpectation && expected is not null;
+        bool nonTarget = hasExpectation && !target;
+        bool personCorrect = target && string.Equals(expected, identity.PersonId, StringComparison.Ordinal);
+        List<MeetingSpeakerSnippetDiagnostic> speakerDiagnostics = resolution.SnippetDiagnostics
+            .Where(diagnostic => diagnostic.RunSpeakerId == speakerId)
+            .ToList();
+        bool acceptancePolicyRejected = resolution.AcceptancePolicyRejectedSpeakerIds.Contains(speakerId);
+
+        return new MeetingEvalSpeakerResult(
+            meetingId,
+            meeting.Language,
+            meeting.Condition,
+            speakerId,
+            hasExpectation,
+            expected,
+            identity.PersonId,
+            personCorrect,
+            target,
+            nonTarget,
+            identity.Decision,
+            identity.Match.EffectiveScore,
+            identity.Match.NormalizedSecondBestScore ?? identity.Match.SecondBestScore,
+            identity.Match.EffectiveMargin,
+            identity.Match.ReverifiedCount,
+            label.UnknownId,
+            mappings.TryGetValue(speakerId, out MeetingEvalSpeakerMapping? mapping) ? mapping.ReferenceSpeakerId : null,
+            mappings.TryGetValue(speakerId, out MeetingEvalSpeakerMapping? overlapMapping) ? overlapMapping.OverlapSeconds : 0,
+            speakerDiagnostics,
+            acceptancePolicyRejected,
+            identity.Match.BestScore,
+            identity.Match.SecondBestScore,
+            identity.Match.Margin,
+            identity.Match.CohortMean,
+            identity.Match.CohortStdDev);
+    }
+
+    private static List<string> FindMissedReferenceSpeakers(
+        MeetingEvalCase meeting,
+        TimeSpan duration,
+        MeetingAnalytics analytics,
+        MeetingEvalDiarizationResult? mappingDiarization)
+    {
+        HashSet<int> analyzedSpeakerIds = analytics.Speakers.Select(speaker => speaker.SpeakerId).ToHashSet();
+        HashSet<string> mappedReferenceSpeakers = mappingDiarization?.Mappings
+            .Where(mapping => mapping.ReferenceSpeakerId is not null && analyzedSpeakerIds.Contains(mapping.RunSpeakerId))
+            .Select(mapping => mapping.ReferenceSpeakerId!)
+            .ToHashSet(StringComparer.Ordinal) ?? [];
+        return meeting.ReferenceSegments
+            .Where(segment => !string.IsNullOrWhiteSpace(segment.SpeakerId)
+                && segment.End > segment.Start
+                && segment.End > 0
+                && segment.Start < duration.TotalSeconds
+                && meeting.ExpectedPersonIds.ContainsKey(segment.SpeakerId)
+                && !mappedReferenceSpeakers.Contains(segment.SpeakerId))
+            .Select(segment => segment.SpeakerId)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+    }
+
+    private static void AddMissedSpeakerResults(
+        List<MeetingEvalSpeakerResult> speakers,
+        MeetingEvalCase meeting,
+        string meetingId,
+        List<string> missedReferenceSpeakers)
+    {
+        for (int i = 0; i < missedReferenceSpeakers.Count; i++)
+        {
+            string referenceSpeakerId = missedReferenceSpeakers[i];
+            string? expected = meeting.ExpectedPersonIds[referenceSpeakerId];
+            bool target = expected is not null;
+            speakers.Add(new MeetingEvalSpeakerResult(
+                meetingId,
+                meeting.Language,
+                meeting.Condition,
+                -i - 1,
+                true,
+                expected,
+                null,
+                false,
+                target,
+                !target,
+                SpeakerIdentityDecision.Unknown,
+                double.NaN,
+                double.NaN,
+                double.NaN,
+                0,
+                null,
+                referenceSpeakerId,
+                0,
+                [],
+                false,
+                double.NaN,
+                double.NaN,
+                double.NaN,
+                null,
+                null,
+                true));
+        }
     }
 }

@@ -78,16 +78,19 @@ public partial class BatchViewModel : ObservableObject
     public bool CanProcessBatch => HasDownloadedModels && !IsProcessing;
 
     /// <summary>True while a batch is in flight and can still be stopped.</summary>
-    public bool CanCancelBatch => IsProcessing;
+    // Bound from BatchView.axaml; a static member is not reachable through the DataContext.
+    public bool CanCancelBatch => IsProcessing; // NOSONAR S2325
 
     /// <summary>Whether any model is on disk, which is what the picker offers.</summary>
-    public bool HasDownloadedModels => AvailableModels.Count > 0;
+    // Reads the generated AvailableModels instance property; it cannot be static.
+    public bool HasDownloadedModels => AvailableModels.Count > 0; // NOSONAR S2325
 
     /// <summary>
     /// What sits under the model picker. Present even when the list is full: the
     /// route to the other models should not appear only once you have run out.
     /// </summary>
-    public string ModelPickerHint
+    // Bound from BatchView.axaml; a static member is not reachable through the DataContext.
+    public string ModelPickerHint // NOSONAR S2325
         => DownloadedModelCatalog.Hint(AvailableModels.Count, ModelStore.Catalog.Count);
 
     /// <summary>Raised when the reader asks to go and fetch more models.</summary>
@@ -333,7 +336,8 @@ public partial class BatchViewModel : ObservableObject
     /// plain text otherwise. Internal so a disk failure is testable without a
     /// file picker; it reports the failure rather than throwing.
     /// </summary>
-    internal async System.Threading.Tasks.Task ExportResultsToAsync(string path)
+    // Uses the instance Results and StatusMessage; it cannot be static.
+    internal async System.Threading.Tasks.Task ExportResultsToAsync(string path) // NOSONAR S2325
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
 

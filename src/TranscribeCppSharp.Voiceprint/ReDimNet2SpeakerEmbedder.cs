@@ -96,12 +96,9 @@ public sealed class ReDimNet2SpeakerEmbedder : ISpeakerEmbedder, IDisposable
         }
 
         float[] embedding = tensor.ToArray();
-        foreach (float value in embedding)
+        if (embedding.Any(v => !float.IsFinite(v)))
         {
-            if (!float.IsFinite(value))
-            {
-                throw new InvalidOperationException("ReDimNet2 returned NaN or infinity.");
-            }
+            throw new InvalidOperationException("ReDimNet2 returned NaN or infinity.");
         }
 
         cancellationToken.ThrowIfCancellationRequested();

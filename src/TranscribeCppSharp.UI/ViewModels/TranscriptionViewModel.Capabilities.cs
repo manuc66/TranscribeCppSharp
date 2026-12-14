@@ -15,7 +15,8 @@ namespace TranscribeCppSharp.UI.ViewModels;
 public partial class TranscriptionViewModel
 {
     /// <summary>Writes the three export options to the settings file, best effort.</summary>
-    private void PersistExportOptions()
+    // Uses instance state (source-generated observable properties); cannot be made static.
+    private void PersistExportOptions() // NOSONAR S2325
         => UiSettings.SaveExportSettings(
             new ExportSettings(MarkPauses, PauseThresholdSeconds, TimestampIntervalSeconds));
 
@@ -34,20 +35,14 @@ public partial class TranscriptionViewModel
         var ids = new List<int>();
         if (value is not null)
         {
-            foreach (MergedSegment segment in value.Segments)
+            foreach (MergedSegment segment in value.Segments.Where(s => !ids.Contains(s.SpeakerId)))
             {
-                if (!ids.Contains(segment.SpeakerId))
-                {
-                    ids.Add(segment.SpeakerId);
-                }
+                ids.Add(segment.SpeakerId);
             }
 
-            foreach (SpeakerSegmentResult turn in value.SpeakerSegments)
+            foreach (SpeakerSegmentResult turn in value.SpeakerSegments.Where(t => !ids.Contains(t.SpeakerId)))
             {
-                if (!ids.Contains(turn.SpeakerId))
-                {
-                    ids.Add(turn.SpeakerId);
-                }
+                ids.Add(turn.SpeakerId);
             }
         }
 
@@ -324,7 +319,13 @@ public partial class TranscriptionViewModel
         }
 
         var record = UpstreamCatalog.Read(alias);
-        var languages = record?.Languages;
+        if (record is null)
+        {
+            // Unknown: keep it, the probe validates at run time.
+            return true;
+        }
+
+        var languages = record.Languages;
         if (languages is null || languages.Length == 0)
         {
             // Unknown: keep it, the probe validates at run time.
@@ -333,7 +334,7 @@ public partial class TranscriptionViewModel
 
         if (string.Equals(language, "auto", StringComparison.Ordinal))
         {
-            return record?.Capabilities is not null
+            return record.Capabilities is not null
                 && record.Capabilities.TryGetValue("lang_detect", out var cap)
                 && cap.Supported;
         }

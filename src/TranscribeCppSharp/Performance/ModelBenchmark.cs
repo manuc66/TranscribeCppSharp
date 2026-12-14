@@ -82,18 +82,42 @@ public sealed record ModelBenchmark
     /// column of closely ranked numbers is a difference you cannot see.
     /// </para>
     /// </remarks>
-    public string RtfText => Rtf <= 0
-        ? "-"
-        : Rtf < 0.1
-            ? Rtf.ToString("0.000", CultureInfo.InvariantCulture)
-            : Rtf.ToString("0.00", CultureInfo.InvariantCulture);
+    public string RtfText
+    {
+        get
+        {
+            if (Rtf <= 0)
+            {
+                return "-";
+            }
+
+            if (Rtf < 0.1)
+            {
+                return Rtf.ToString("0.000", CultureInfo.InvariantCulture);
+            }
+
+            return Rtf.ToString("0.00", CultureInfo.InvariantCulture);
+        }
+    }
 
     /// <summary>Load time formatted for the grid.</summary>
-    public string LoadText => LoadMs < 1000
-        ? $"{LoadMs.ToString("0", CultureInfo.InvariantCulture)} ms"
-        : LoadMs < 60_000
-            ? $"{(LoadMs / 1000).ToString("0.0", CultureInfo.InvariantCulture)} s"
-            : $"{(LoadMs / 60_000).ToString("0.0", CultureInfo.InvariantCulture)} min";
+    public string LoadText
+    {
+        get
+        {
+            if (LoadMs < 1000)
+            {
+                return $"{LoadMs.ToString("0", CultureInfo.InvariantCulture)} ms";
+            }
+
+            if (LoadMs < 60_000)
+            {
+                return $"{(LoadMs / 1000).ToString("0.0", CultureInfo.InvariantCulture)} s";
+            }
+
+            return $"{(LoadMs / 60_000).ToString("0.0", CultureInfo.InvariantCulture)} min";
+        }
+    }
 
     /// <summary>
     /// Encoder and decoder times the native layer reported, when it did.

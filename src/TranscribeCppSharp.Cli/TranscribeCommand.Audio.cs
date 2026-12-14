@@ -55,13 +55,42 @@ internal static partial class TranscribeCommand
 
         using var session = model.CreateSession();
         var limits = session.GetLimits();
+        int windowMs = ResolveWindowMs(limits, options.ChunkSeconds);
+        stdout.WriteLine($"window: {windowMs / 1000}s (model max audio {limits.EffectiveMaxAudioMs / 1000}s)");
+
+        if (!TryPlanWindows(stdout, stderr, options, choice, pcmSource, totalSamples, windowMs, out IReadOnlyList<AudioWindow> windows))
+        {
+            return 1;
+        }
+
+        return RunWindows(
+            stdout, stderr, options, session, modelLabel, pcmSource,
+            new WindowRun(windows, totalSamples, windowMs / 1000));
+    }
+
+    /// <summary>The window actually used: --chunk, capped by what the model accepts.</summary>
+    private static int ResolveWindowMs(Session.SessionLimitsInfo limits, int chunkSeconds)
+    {
         int maxWindowMs = limits.EffectiveMaxAudioMs > 0
             ? (int)Math.Clamp(limits.EffectiveMaxAudioMs - WindowPlanner.OverlapMs, 1, int.MaxValue)
             : int.MaxValue;
-        int windowMs = (int)Math.Min((long)options.ChunkSeconds * 1000, maxWindowMs);
-        stdout.WriteLine($"window: {windowMs / 1000}s (model max audio {limits.EffectiveMaxAudioMs / 1000}s)");
+        return (int)Math.Min((long)chunkSeconds * 1000, maxWindowMs);
+    }
 
-        IReadOnlyList<AudioWindow> windows;
+    /// <summary>
+    /// Plans the windows: the whole file, or the speech the --vad model found.
+    /// Returns false when there is nothing to transcribe; the reason is on stderr.
+    /// </summary>
+    private static bool TryPlanWindows(
+        TextWriter stdout,
+        TextWriter stderr,
+        CliOptions options,
+        DeviceChoice choice,
+        PcmSource pcmSource,
+        long totalSamples,
+        int windowMs,
+        out IReadOnlyList<AudioWindow> windows)
+    {
         if (options.VadSpec is null)
         {
             if (!WindowPlanner.TryPlan((int)totalSamples, windowMs, out windows, out var planError))
@@ -71,18 +100,33 @@ internal static partial class TranscribeCommand
                 // reaching here means the audio is empty rather than the window too
                 // short, and no flag advice applies.
                 stderr.WriteLine(planError);
-                return 1;
+                return false;
             }
-        }
-        else
-        {
-            int planned = PlanFromSpeech(stdout, stderr, options, choice, pcmSource, totalSamples, windowMs, out windows);
-            if (planned != 0)
-            {
-                return planned;
-            }
+
+            return true;
         }
 
+        return PlanFromSpeech(stdout, stderr, options, choice, pcmSource, totalSamples, windowMs, out windows) == 0;
+    }
+
+    /// <summary>Whether the format's document is written from the complete segment list.</summary>
+    private static bool RetainsSegments(TranscriptFormat format)
+        => format is TranscriptFormat.Json or TranscriptFormat.Html or TranscriptFormat.Srt or TranscriptFormat.Ass;
+
+    /// <summary>
+    /// Runs the planned windows, writes the transcript to --out and prints the
+    /// summary. Returns the exit code the run should use.
+    /// </summary>
+    private static int RunWindows(
+        TextWriter stdout,
+        TextWriter stderr,
+        CliOptions options,
+        Session session,
+        string modelLabel,
+        PcmSource pcmSource,
+        WindowRun run)
+    {
+        IReadOnlyList<AudioWindow> windows = run.Windows;
         var merged = new StringBuilder();
 
         // JSON, HTML and the two subtitle formats need the segments kept: those
@@ -91,10 +135,7 @@ internal static partial class TranscribeCommand
         // ignores the list entirely, so accumulating it there retained a list
         // entry and a string per segment that nothing ever read — one hour of
         // speech is ~900 segments.
-        var lines = options.Format is TranscriptFormat.Json or TranscriptFormat.Html
-            or TranscriptFormat.Srt or TranscriptFormat.Ass
-            ? new List<TranscriptLine>()
-            : null;
+        List<TranscriptLine>? lines = RetainsSegments(options.Format) ? new List<TranscriptLine>() : null;
 
         // The merger owns the seam bookkeeping (drop what the previous window
         // already reported, shift timestamps into file time) so the CLI and the
@@ -124,77 +165,39 @@ internal static partial class TranscribeCommand
             // takes, so both read generated from here.
             var info = new TranscriptInfo(
                 options.AudioPath,
-                TimeSpan.FromSeconds(totalSamples / (double)WindowPlanner.SampleRate),
-                modelLabel, options.Language, options.Diarize, windowMs / 1000, DateTime.Now);
+                TimeSpan.FromSeconds(run.TotalSamples / (double)WindowPlanner.SampleRate),
+                modelLabel, options.Language, options.Diarize, run.WindowSeconds, DateTime.Now);
 
             if (outFile is not null)
             {
                 TranscriptWriter.WriteHeader(outFile, options.Format, info);
             }
 
-            double audioTotalSec = totalSamples / (double)WindowPlanner.SampleRate;
+            double audioTotalSec = run.TotalSamples / (double)WindowPlanner.SampleRate;
             for (int chunkIndex = 0; chunkIndex < windows.Count; chunkIndex++)
             {
                 AudioWindow window = windows[chunkIndex];
-                int offset = window.OffsetSamples;
-                int len = window.LengthSamples;
 
                 // This window and nothing else is in memory. The previous code
                 // sliced the whole-file array here, which meant an hour of audio
                 // (219 MiB) was resident from the load until the last window
                 // finished; now the peak is one window, 19 MiB at 300 s.
-                var chunk = pcmSource.ReadWindow(offset, len);
-                long chunkStartMs = window.StartMs;
-
-                stdout.WriteLine($"\n=== window {chunkIndex + 1} @ {Fmt.Ts(chunkStartMs)} ({Fmt.Samples(len)} samples) ===");
+                var chunk = pcmSource.ReadWindow(window.OffsetSamples, window.LengthSamples);
+                stdout.WriteLine($"\n=== window {chunkIndex + 1} @ {Fmt.Ts(window.StartMs)} ({Fmt.Samples(window.LengthSamples)} samples) ===");
                 var windowSw = Stopwatch.StartNew();
 
-                Transcript transcript;
-                try
+                Transcript? transcript = TryTranscribeWindow(stderr, options, session, chunk);
+                if (transcript is null)
                 {
-                    transcript = session.Run(chunk, r =>
-                    {
-                        r.WithDiarize(options.Diarize);
-                        r.WithLanguage(options.Language);
-                    });
-                }
-                catch (TranscribeException ex)
-                {
-                    stderr.WriteLine($"  transcription failed: {TerminalText.Safe(ex.Message)}");
                     return 1;
                 }
 
-                // Everything below is model output: it goes through TerminalText
-                // so a transcript cannot drive the terminal it is printed to.
-                stdout.WriteLine($"  lang   : {TerminalText.Safe(transcript.DetectedLanguage)}   aborted: {transcript.WasAborted}  truncated: {transcript.WasTruncated}");
-                stdout.WriteLine($"  full   : {TerminalText.Safe(transcript.FullText.Trim())}");
-                if (options.Diarize != DiarizeMode.DiarizeModeOff || transcript.RawText.Length > 0)
+                PrintTranscript(stdout, options, transcript);
+                PrintTimings(stdout, windowSw, window, audioTotalSec);
+
+                foreach (MergedSegment seg in merger.Add(window, transcript))
                 {
-                    stdout.WriteLine($"  raw    : {TerminalText.Safe(transcript.RawText.Trim())}");
-                }
-
-                double windowSec = windowSw.Elapsed.TotalSeconds;
-                double audioSec = len / (double)WindowPlanner.SampleRate;
-                double processedSec = (offset + len) / (double)WindowPlanner.SampleRate;
-                double remainingSec = audioTotalSec - processedSec;
-                double rtf = windowSec / audioSec;
-                stdout.WriteLine($"  time   : {Fmt.Dur(windowSec)}/ {audioSec:0.0}s audio (RTF {rtf:0.0}x) | done {Fmt.Dur(processedSec)} / {Fmt.Dur(audioTotalSec)} | ETA ~{Fmt.Dur(remainingSec * rtf)}");
-
-                foreach (var seg in merger.Add(window, transcript))
-                {
-                    var text = Fmt.Normalize(seg.Text);
-                    var start = (long)seg.Start.TotalMilliseconds;
-                    var end = (long)seg.End.TotalMilliseconds;
-                    var line = new TranscriptLine(start, end, seg.SpeakerId, text);
-                    lines?.Add(line);
-
-                    if (outFile is not null)
-                    {
-                        TranscriptWriter.WriteSegment(outFile, options.Format, line);
-                        stdout.WriteLine($"  -> [{Fmt.Ts(start)} -> {Fmt.Ts(end)}] Speaker {seg.SpeakerId}: {TerminalText.Safe(text)}");
-                    }
-
-                    merged.AppendLine(CultureInfo.CurrentCulture, $"[{Fmt.Ts(start)} -> {Fmt.Ts(end)}] Speaker {seg.SpeakerId}: {TerminalText.Safe(text)}");
+                    WriteSegment(stdout, outFile, options.Format, lines, merged, seg);
                 }
             }
 
@@ -206,19 +209,96 @@ internal static partial class TranscribeCommand
                 stdout.WriteLine($"\ntranscript written to: {TerminalText.Safe(options.OutPath ?? string.Empty)} ({FormatName(options.Format)})");
             }
 
-            double totalSec = overall.Elapsed.TotalSeconds;
-            stdout.WriteLine("\n=== summary ===");
-            stdout.WriteLine($"  total  : {Fmt.Dur(totalSec)} (RTF {totalSec / audioTotalSec:0.0}x) for {Fmt.Dur(audioTotalSec)} audio");
-            stdout.WriteLine($"  windows: {windows.Count}");
-            if (options.OutPath is not null)
-            {
-                stdout.WriteLine($"  file   : {TerminalText.Safe(options.OutPath)} ({FormatName(options.Format)})");
-            }
+            WriteSummary(stdout, options, overall, windows.Count, audioTotalSec);
         }
 
         stdout.WriteLine("\n=== merged transcript (speaker-attributed) ===");
         stdout.WriteLine(TerminalText.Safe(merged.ToString()));
         return 0;
+    }
+
+    /// <summary>Runs one window; null when the model failed and the reason is on stderr.</summary>
+    private static Transcript? TryTranscribeWindow(TextWriter stderr, CliOptions options, Session session, float[] chunk)
+    {
+        try
+        {
+            return session.Run(chunk, r =>
+            {
+                r.WithDiarize(options.Diarize);
+                r.WithLanguage(options.Language);
+            });
+        }
+        catch (TranscribeException ex)
+        {
+            stderr.WriteLine($"  transcription failed: {TerminalText.Safe(ex.Message)}");
+            return null;
+        }
+    }
+
+    /// <summary>Prints the per-window transcript, including the raw text when it is kept.</summary>
+    private static void PrintTranscript(TextWriter stdout, CliOptions options, Transcript transcript)
+    {
+        // Everything below is model output: it goes through TerminalText
+        // so a transcript cannot drive the terminal it is printed to.
+        stdout.WriteLine($"  lang   : {TerminalText.Safe(transcript.DetectedLanguage)}   aborted: {transcript.WasAborted}  truncated: {transcript.WasTruncated}");
+        stdout.WriteLine($"  full   : {TerminalText.Safe(transcript.FullText.Trim())}");
+        if (options.Diarize != DiarizeMode.DiarizeModeOff || transcript.RawText.Length > 0)
+        {
+            stdout.WriteLine($"  raw    : {TerminalText.Safe(transcript.RawText.Trim())}");
+        }
+    }
+
+    /// <summary>Prints one window's timing and the estimate for the whole file.</summary>
+    private static void PrintTimings(TextWriter stdout, Stopwatch windowSw, AudioWindow window, double audioTotalSec)
+    {
+        double windowSec = windowSw.Elapsed.TotalSeconds;
+        double audioSec = window.LengthSamples / (double)WindowPlanner.SampleRate;
+        double processedSec = (window.OffsetSamples + window.LengthSamples) / (double)WindowPlanner.SampleRate;
+        double remainingSec = audioTotalSec - processedSec;
+        double rtf = windowSec / audioSec;
+        stdout.WriteLine($"  time   : {Fmt.Dur(windowSec)}/ {audioSec:0.0}s audio (RTF {rtf:0.0}x) | done {Fmt.Dur(processedSec)} / {Fmt.Dur(audioTotalSec)} | ETA ~{Fmt.Dur(remainingSec * rtf)}");
+    }
+
+    /// <summary>Writes one merged segment to the segment list, the file and the console.</summary>
+    private static void WriteSegment(
+        TextWriter stdout,
+        StreamWriter? outFile,
+        TranscriptFormat format,
+        List<TranscriptLine>? lines,
+        StringBuilder merged,
+        MergedSegment seg)
+    {
+        var text = Fmt.Normalize(seg.Text);
+        var start = (long)seg.Start.TotalMilliseconds;
+        var end = (long)seg.End.TotalMilliseconds;
+        var line = new TranscriptLine(start, end, seg.SpeakerId, text);
+        lines?.Add(line);
+
+        if (outFile is not null)
+        {
+            TranscriptWriter.WriteSegment(outFile, format, line);
+            stdout.WriteLine($"  -> [{Fmt.Ts(start)} -> {Fmt.Ts(end)}] Speaker {seg.SpeakerId}: {TerminalText.Safe(text)}");
+        }
+
+        merged.AppendLine(CultureInfo.CurrentCulture, $"[{Fmt.Ts(start)} -> {Fmt.Ts(end)}] Speaker {seg.SpeakerId}: {TerminalText.Safe(text)}");
+    }
+
+    /// <summary>Prints the run summary: duration, real-time factor, window count, file.</summary>
+    private static void WriteSummary(
+        TextWriter stdout,
+        CliOptions options,
+        Stopwatch overall,
+        int windowCount,
+        double audioTotalSec)
+    {
+        double totalSec = overall.Elapsed.TotalSeconds;
+        stdout.WriteLine("\n=== summary ===");
+        stdout.WriteLine($"  total  : {Fmt.Dur(totalSec)} (RTF {totalSec / audioTotalSec:0.0}x) for {Fmt.Dur(audioTotalSec)} audio");
+        stdout.WriteLine($"  windows: {windowCount}");
+        if (options.OutPath is not null)
+        {
+            stdout.WriteLine($"  file   : {TerminalText.Safe(options.OutPath)} ({FormatName(options.Format)})");
+        }
     }
 
     /// <summary>
@@ -282,5 +362,8 @@ internal static partial class TranscribeCommand
 
         return 0;
     }
+
+    /// <summary>The planned windows plus the two numbers the report header and summary need.</summary>
+    private sealed record WindowRun(IReadOnlyList<AudioWindow> Windows, long TotalSamples, int WindowSeconds);
 
 }

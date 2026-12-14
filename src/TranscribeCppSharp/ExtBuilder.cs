@@ -6,7 +6,7 @@ using System.Runtime.InteropServices;
 /// <summary>
 /// Common base for the fluent <c>*ExtBuilder</c> types: owns the native
 /// extension buffer, exposes <see cref="ThrowIfDisposed"/> / <see cref="Build"/>
-/// / <see cref="Dispose"/>, and lets each derived builder add its own fields
+/// / <see cref="Dispose()"/>, and lets each derived builder add its own fields
 /// and <c>With*</c> methods.
 /// </summary>
 /// <typeparam name="TParams">The native extension struct held by the buffer.</typeparam>
@@ -44,8 +44,21 @@ public abstract class ExtBuilder<TParams> : IDisposable
     /// <inheritdoc/>
     public void Dispose()
     {
-        DisposeNativeResources();
-        buffer.Dispose();
+        Dispose(disposing: true);
         GC.SuppressFinalize(this);
+    }
+
+    /// <summary>
+    /// Releases the native resources this builder owns: the derived builder's
+    /// native pointers first, then the buffer itself.
+    /// </summary>
+    /// <param name="disposing"><see langword="true"/> when called from <see cref="Dispose()"/>.</param>
+    protected virtual void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            DisposeNativeResources();
+            buffer.Dispose();
+        }
     }
 }

@@ -68,16 +68,16 @@ internal interface ITranscriptionBackend : IAsyncDisposable
 /// The model is not available and this server is not allowed to fetch it. A
 /// configuration problem, not a malformed request.
 /// </summary>
-internal sealed class ModelUnavailableException : Exception
+public sealed class ModelUnavailableException : Exception
 {
     /// <summary>Creates the exception with a message the client may read.</summary>
-    internal ModelUnavailableException(string message)
+    public ModelUnavailableException(string message)
         : base(message)
     {
     }
 
     /// <summary>Creates the exception with a message and an inner cause.</summary>
-    internal ModelUnavailableException(string message, Exception inner)
+    public ModelUnavailableException(string message, Exception inner)
         : base(message, inner)
     {
     }

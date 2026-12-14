@@ -14,6 +14,20 @@ using System;
 /// <see cref="Backends.AllowedBackends"/> reports the mask in effect after
 /// initialization.
 /// </remarks>
+// The name is singular on purpose: it mirrors the upstream C type
+// `transcribe_backend_mask` and is part of this wrapper's public API, so
+// renaming it to satisfy the naming convention would break every caller.
+// [Flags] is required: the values are the upstream bitmask constants, combined
+// with |, tested with HasFlag and rendered as "Cpu, Metal"; `All` deliberately
+// sets every bit, including ones upstream may add later.
+[System.Diagnostics.CodeAnalysis.SuppressMessage(
+    "Major Code Smell",
+    "S2342:Enumeration type names should comply with a naming convention",
+    Justification = "Name mirrors the upstream C type transcribe_backend_mask and is public API.")]
+[System.Diagnostics.CodeAnalysis.SuppressMessage(
+    "Major Code Smell",
+    "S4070:Non-flag enums should not be marked with the FlagsAttribute",
+    Justification = "Bitmask of upstream TRANSCRIBE_BACKEND_MASK_* constants; All sets every bit by design.")]
 [Flags]
 public enum BackendMask : uint
 {

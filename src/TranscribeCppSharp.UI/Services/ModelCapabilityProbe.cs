@@ -1,3 +1,4 @@
+using System.Linq;
 using TranscribeCppSharp.Interop;
 
 namespace TranscribeCppSharp.UI.Services;
@@ -52,14 +53,7 @@ public static class ModelCapabilityProbe
             ? model.GetCapabilities()
             : null;
 
-        var features = new HashSet<Feature>();
-        foreach (Feature feature in Enum.GetValues<Feature>())
-        {
-            if (model.Supports(feature))
-            {
-                features.Add(feature);
-            }
-        }
+        HashSet<Feature> features = Enum.GetValues<Feature>().Where(model.Supports).ToHashSet();
 
         return new ModelCapabilitySnapshot(
             Architecture: model.Architecture,

@@ -43,10 +43,14 @@ public sealed class FfmpegPcmSource : PcmSource
     }
 
     /// <inheritdoc />
-    public override void Dispose()
+    protected override void Dispose(bool disposing)
     {
-        stream.Dispose();
-        StagingFile.Release(tempFile);
-        base.Dispose();
+        if (disposing)
+        {
+            stream.Dispose();
+            StagingFile.Release(tempFile);
+        }
+
+        base.Dispose(disposing);
     }
 }

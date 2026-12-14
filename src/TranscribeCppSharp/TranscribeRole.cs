@@ -19,6 +19,13 @@ using TranscribeCppSharp.Interop;
 /// <see cref="Model.GetCapabilities"/> throws instead of returning a zeroed
 /// struct. Use <see cref="Model.CreateDiarizeSession"/> instead.
 /// </remarks>
+// Singular on purpose: a role set is a mutable [Flags] value in this wrapper's
+// public API, and the name reads as the role of a model. Renaming it for the
+// naming convention would break every caller for no gain.
+[System.Diagnostics.CodeAnalysis.SuppressMessage(
+    "Major Code Smell",
+    "S2342:Enumeration type names should comply with a naming convention",
+    Justification = "Public API: a model's role set, named after upstream transcribe_role; renaming would break callers.")]
 [Flags]
 public enum TranscribeRole
 {

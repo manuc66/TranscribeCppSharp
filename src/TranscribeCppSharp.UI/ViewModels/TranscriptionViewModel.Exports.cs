@@ -40,7 +40,8 @@ public partial class TranscriptionViewModel
         return writer.ToString();
     }
 
-    private string ExportAsJson()
+    // Uses instance state (Result) as well as the static serializer options; cannot be made static.
+    private string ExportAsJson() // NOSONAR S2325
     {
         return System.Text.Json.JsonSerializer.Serialize(Result, JsonOptions);
     }
@@ -118,48 +119,81 @@ public partial class TranscriptionViewModel
         for (int i = 0; i < Segments.Count; i++)
         {
             MergedSegment segment = Segments[i];
+            AppendPauseMarker(sb, i);
 
-            if (MarkPauses && i > 0)
-            {
-                double gapMs = (segment.Start - Segments[i - 1].End).TotalMilliseconds;
-                if (gapMs >= Math.Max(1, PauseThresholdSeconds) * 1000)
-                {
-                    int dots = Math.Clamp((int)Math.Floor(gapMs / 1000.0), 1, 10);
-                    sb.Append("*[")
-                      .Append('.', dots)
-                      .Append("]*\n\n");
-                }
-            }
-
-            double startMs = segment.Start.TotalMilliseconds;
-            bool timestamp = i == 0
-                || segment.SpeakerId != lastSpeaker
-                || (TimestampIntervalSeconds > 0 && startMs - lastStampMs >= TimestampIntervalSeconds * 1000);
+            bool timestamp = ShouldWriteTimestamp(segment, i, lastSpeaker, lastStampMs);
             if (timestamp)
             {
-                lastStampMs = startMs;
+                lastStampMs = segment.Start.TotalMilliseconds;
             }
 
             lastSpeaker = segment.SpeakerId;
-
-            string speaker = names.TryGetValue(segment.SpeakerId, out string? name)
-                ? name
-                : $"Speaker {segment.SpeakerId}";
-            sb.Append("**").Append(EscapeMarkdown(speaker)).Append("**");
-            if (timestamp)
-            {
-                sb.Append(" `[").Append(FormatClock(segment.Start)).Append("]`");
-            }
-
-            sb.Append(" — ").Append(EscapeMarkdown(segment.Text)).Append("\n\n");
+            AppendSegmentText(sb, segment, timestamp, names);
         }
 
         return sb.ToString();
     }
 
+    /// <summary>
+    /// Appends the pause marker for the gap before the segment at
+    /// <paramref name="index"/>, when pause markers are on.
+    /// </summary>
+    private void AppendPauseMarker(System.Text.StringBuilder sb, int index)
+    {
+        if (!MarkPauses || index == 0)
+        {
+            return;
+        }
+
+        MergedSegment segment = Segments[index];
+        double gapMs = (segment.Start - Segments[index - 1].End).TotalMilliseconds;
+        if (gapMs < Math.Max(1, PauseThresholdSeconds) * 1000)
+        {
+            return;
+        }
+
+        int dots = Math.Clamp((int)Math.Floor(gapMs / 1000.0), 1, 10);
+        sb.Append("*[")
+          .Append('.', dots)
+          .Append("]*\n\n");
+    }
+
+    /// <summary>
+    /// Whether the segment gets a timestamp: the first one, a speaker change, or
+    /// the interval the setting asks for.
+    /// </summary>
+    private bool ShouldWriteTimestamp(MergedSegment segment, int index, int lastSpeaker, double lastStampMs)
+        => index == 0
+        || segment.SpeakerId != lastSpeaker
+        || (TimestampIntervalSeconds > 0
+            && segment.Start.TotalMilliseconds - lastStampMs >= TimestampIntervalSeconds * 1000);
+
+    /// <summary>
+    /// Appends one segment: the speaker in bold, the timestamp in code when it
+    /// carries one, then the text.
+    /// </summary>
+    private static void AppendSegmentText(
+        System.Text.StringBuilder sb,
+        MergedSegment segment,
+        bool timestamp,
+        Dictionary<int, string> names)
+    {
+        string speaker = names.TryGetValue(segment.SpeakerId, out string? name)
+            ? name
+            : $"Speaker {segment.SpeakerId}";
+        sb.Append("**").Append(EscapeMarkdown(speaker)).Append("**");
+        if (timestamp)
+        {
+            sb.Append(" `[").Append(FormatClock(segment.Start)).Append("]`");
+        }
+
+        sb.Append(" — ").Append(EscapeMarkdown(segment.Text)).Append("\n\n");
+    }
+
     /// <summary>The language the result reports, or the requested one when it reports none.</summary>
-    private string EffectiveLanguage()
-        => string.IsNullOrEmpty(Result?.DetectedLanguage) ? Language : Result!.DetectedLanguage;
+    // Uses instance state (Result and Language); cannot be made static.
+    private string EffectiveLanguage() // NOSONAR S2325
+        => string.IsNullOrEmpty(Result?.DetectedLanguage) ? Language : Result.DetectedLanguage;
 
     /// <summary>How the run's diarization request is described in the exports.</summary>
     private string DiarizeLabel() => DiarizeLabel(this.DiarizeMode);

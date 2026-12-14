@@ -7,6 +7,8 @@ using System.Linq;
 /// <summary>Measures embedding-set quality. No identity verification, no `PersonCorrect`.</summary>
 public static class VoiceprintQualityAnalyzer
 {
+    private const string DimensionReason = "dimension";
+
     /// <summary>Analyzes finite norms, self-consistency, outliers. No audio re-reading.</summary>
     public static VoiceprintQuality Analyze(Voiceprint voiceprint, VoiceprintQualityPolicy? policy = null)
     {
@@ -18,214 +20,336 @@ public static class VoiceprintQualityAnalyzer
         int dimension = voiceprint.Dimension;
         var reasons = new List<string>();
 
-        bool finite = true;
-        bool sameDimension = true;
-        var norms = new List<double>();
-        var normalized = new List<double[]>();
+        SampleSet set = CollectSamples(samples, dimension, policy, reasons);
+        AddStructuralReasons(reasons, dimension, policy, set);
+        bool sameModel = AddModelReason(reasons, voiceprint, policy);
+        AddCountReasons(reasons, samples.Count, voiceprint.SourceSampleCount, policy);
 
+        NormSummary norms = SummarizeNorms(set.Norms);
+        AddNormReasons(reasons, set.Norms.Count, norms, policy);
+
+        // Compute pairwise + outlier over normalized valid-dimension samples.
+        List<double[]> valid = SelectValidSamples(set.Normalized, samples, dimension);
+        double meanPairwise = AddPairwiseReasons(reasons, valid, policy.MinMeanPairwiseCosine);
+        (double minSelfMatch, double maxOutlier) = AddConsistencyReasons(reasons, valid, dimension, policy);
+
+        return new VoiceprintQuality(
+            reasons.Count == 0,
+            JoinReasons(reasons),
+            dimension,
+            samples.Count,
+            voiceprint.SourceSampleCount,
+            set.Finite,
+            sameModel,
+            set.SameDimension,
+            norms.Min,
+            norms.Max,
+            norms.Mean,
+            meanPairwise,
+            minSelfMatch,
+            maxOutlier,
+            voiceprint.EmbeddingModelId);
+    }
+
+    private static SampleSet CollectSamples(
+        List<float[]> samples,
+        int dimension,
+        VoiceprintQualityPolicy policy,
+        List<string> reasons)
+    {
+        var set = new SampleSet();
         if (samples.Count == 0)
         {
             reasons.Add("no-embeddings");
-            finite = false;
-            sameDimension = false;
+            set.Finite = false;
+            set.SameDimension = false;
         }
 
         foreach (float[] sample in samples)
         {
-            if (sample.Length != dimension || (policy.RequiredDimension > 0 && sample.Length != policy.RequiredDimension))
+            if (!MatchesDimension(sample, dimension, policy))
             {
-                sameDimension = false;
-                reasons.Add("dimension");
+                set.SameDimension = false;
+                reasons.Add(DimensionReason);
                 continue;
             }
 
-            double norm = 0.0;
-            bool sampleFinite = true;
-            foreach (float value in sample)
-            {
-                if (!float.IsFinite(value))
-                {
-                    finite = false;
-                    sampleFinite = false;
-                }
-                else
-                {
-                    norm += value * value;
-                }
-            }
+            AccumulateSample(set, sample);
+        }
 
-            norm = Math.Sqrt(norm);
-            if (!sampleFinite || !double.IsFinite(norm))
+        return set;
+    }
+
+    private static bool MatchesDimension(float[] sample, int dimension, VoiceprintQualityPolicy policy)
+        => sample.Length == dimension
+            && (policy.RequiredDimension <= 0 || sample.Length == policy.RequiredDimension);
+
+    private static void AccumulateSample(SampleSet set, float[] sample)
+    {
+        double norm = Math.Sqrt(ComputeSquaredNorm(sample, out bool sampleFinite));
+        if (!sampleFinite || !double.IsFinite(norm))
+        {
+            set.Finite = false;
+        }
+
+        set.Norms.Add(norm);
+        set.Normalized.Add(NormalizeSample(sample, norm, sampleFinite));
+    }
+
+    private static double ComputeSquaredNorm(float[] sample, out bool finite)
+    {
+        double norm = 0.0;
+        finite = true;
+        foreach (float value in sample)
+        {
+            if (float.IsFinite(value))
+            {
+                norm += value * value;
+            }
+            else
             {
                 finite = false;
             }
-
-            norms.Add(norm);
-            normalized.Add(sampleFinite ? sample.Select(v => norm <= 0.0 ? 0.0 : v / norm).ToArray() : new double[sample.Length]);
         }
 
+        return norm;
+    }
+
+    private static double[] NormalizeSample(float[] sample, double norm, bool sampleFinite)
+    {
+        if (!sampleFinite)
+        {
+            return new double[sample.Length];
+        }
+
+        return sample.Select(v => norm <= 0.0 ? 0.0 : v / norm).ToArray();
+    }
+
+    private static void AddStructuralReasons(
+        List<string> reasons,
+        int dimension,
+        VoiceprintQualityPolicy policy,
+        SampleSet set)
+    {
         if (dimension <= 0)
         {
-            sameDimension = false;
-            reasons.Add("dimension");
+            reasons.Add(DimensionReason);
         }
 
         if (policy.RequiredDimension > 0 && dimension != policy.RequiredDimension)
         {
-            sameDimension = false;
-            reasons.Add("dimension");
+            reasons.Add(DimensionReason);
         }
 
-        if (policy.RequireFinite && !finite)
+        if (policy.RequireFinite && !set.Finite)
         {
             reasons.Add("non-finite");
         }
 
-        if (policy.RequireSameDimension && !sameDimension)
+        if (policy.RequireSameDimension && !set.SameDimension)
         {
-            reasons.Add("dimension");
+            reasons.Add(DimensionReason);
         }
+    }
 
+    private static bool AddModelReason(
+        List<string> reasons,
+        Voiceprint voiceprint,
+        VoiceprintQualityPolicy policy)
+    {
         bool sameModel = !string.IsNullOrWhiteSpace(voiceprint.EmbeddingModelId);
         if (policy.RequireSameModel && !sameModel)
         {
             reasons.Add("model");
         }
 
-        if (voiceprint.SourceSampleCount < policy.MinSourceSampleCount)
+        return sameModel;
+    }
+
+    private static void AddCountReasons(
+        List<string> reasons,
+        int embeddingCount,
+        int sourceSampleCount,
+        VoiceprintQualityPolicy policy)
+    {
+        if (sourceSampleCount < policy.MinSourceSampleCount)
         {
             reasons.Add("source-sample-count");
         }
 
-        if (samples.Count < policy.MinEmbeddingCount)
+        if (embeddingCount < policy.MinEmbeddingCount)
         {
             reasons.Add("embedding-count");
         }
+    }
 
-        double minNorm = norms.Count == 0 ? 0.0 : norms.Min();
-        double maxNorm = norms.Count == 0 ? 0.0 : norms.Max();
-        double meanNorm = norms.Count == 0 ? 0.0 : norms.Average();
+    private static NormSummary SummarizeNorms(List<double> norms)
+    {
+        if (norms.Count == 0)
+        {
+            return default;
+        }
 
-        if (norms.Count > 0 && minNorm + 1e-12 < policy.MinNorm)
+        return new NormSummary(norms.Min(), norms.Max(), norms.Average());
+    }
+
+    private static void AddNormReasons(
+        List<string> reasons,
+        int normCount,
+        NormSummary norms,
+        VoiceprintQualityPolicy policy)
+    {
+        if (normCount == 0)
+        {
+            return;
+        }
+
+        if (norms.Min + 1e-12 < policy.MinNorm)
         {
             reasons.Add("min-norm");
         }
 
-        if (norms.Count > 0 && maxNorm - 1e-12 > policy.MaxNorm)
+        if (norms.Max - 1e-12 > policy.MaxNorm)
         {
             reasons.Add("max-norm");
         }
+    }
 
-        // Compute pairwise + outlier over normalized valid-dimension samples.
-        var valid = normalized.Where((n, i) => i < samples.Count && samples[i].Length == dimension && samples[i].All(float.IsFinite)).ToList();
-        double meanPairwise = 1.0;
-        double minSelfMatch = 1.0;
-        double maxOutlier = 0.0;
+    private static List<double[]> SelectValidSamples(
+        List<double[]> normalized,
+        List<float[]> samples,
+        int dimension)
+        => normalized.Where((_, index) => IsValidSample(samples, index, dimension)).ToList();
 
-        if (valid.Count >= 2)
+    private static bool IsValidSample(List<float[]> samples, int index, int dimension)
+        => index < samples.Count
+            && samples[index].Length == dimension
+            && samples[index].All(float.IsFinite);
+
+    private static double AddPairwiseReasons(
+        List<string> reasons,
+        List<double[]> valid,
+        double minMeanPairwiseCosine)
+    {
+        if (valid.Count < 2)
         {
-            var pairs = new List<double>();
-            for (int i = 0; i < valid.Count; i++)
-            {
-                for (int j = i + 1; j < valid.Count; j++)
-                {
-                    pairs.Add(Cosine(valid[i], valid[j]));
-                }
-            }
-
-            meanPairwise = pairs.Count == 0 ? 1.0 : pairs.Average();
-            if (meanPairwise + 1e-12 < policy.MinMeanPairwiseCosine)
+            if (!double.IsNegativeInfinity(minMeanPairwiseCosine))
             {
                 reasons.Add("pairwise");
             }
+
+            return 1.0;
         }
-        else if (!double.IsNegativeInfinity(policy.MinMeanPairwiseCosine))
+
+        List<double> pairs = ComputePairwiseCoses(valid);
+        double meanPairwise = pairs.Count == 0 ? 1.0 : pairs.Average();
+        if (meanPairwise + 1e-12 < minMeanPairwiseCosine)
         {
             reasons.Add("pairwise");
         }
 
-        if (valid.Count >= 2)
+        return meanPairwise;
+    }
+
+    private static List<double> ComputePairwiseCoses(List<double[]> valid)
+    {
+        var pairs = new List<double>();
+        for (int i = 0; i < valid.Count; i++)
         {
-            double[] centroid = new double[dimension];
-            foreach (double[] sample in valid)
+            for (int j = i + 1; j < valid.Count; j++)
             {
-                for (int i = 0; i < dimension; i++)
-                {
-                    centroid[i] += sample[i];
-                }
+                pairs.Add(Cosine(valid[i], valid[j]));
             }
+        }
 
-            for (int i = 0; i < dimension; i++)
-            {
-                centroid[i] /= valid.Count;
-            }
+        return pairs;
+    }
 
-            var selfMatches = new List<double>();
-            var outliers = new List<double>();
-            for (int i = 0; i < valid.Count; i++)
-            {
-                double[] othersCentroid = new double[dimension];
-                if (valid.Count >= 2)
-                {
-                    for (int k = 0; k < valid.Count; k++)
-                    {
-                        if (k == i)
-                        {
-                            continue;
-                        }
-
-                        for (int d = 0; d < dimension; d++)
-                        {
-                            othersCentroid[d] += valid[k][d];
-                        }
-                    }
-
-                    for (int d = 0; d < dimension; d++)
-                    {
-                        othersCentroid[d] /= valid.Count - 1;
-                    }
-
-                    selfMatches.Add(Cosine(valid[i], othersCentroid));
-                }
-
-                outliers.Add(1.0 - Cosine(valid[i], centroid));
-            }
-
-            minSelfMatch = selfMatches.Count == 0 ? 1.0 : selfMatches.Min();
-            maxOutlier = outliers.Count == 0 ? 0.0 : outliers.Max();
-
-            if (minSelfMatch + 1e-12 < policy.MinSelfMatch)
+    private static (double MinSelfMatch, double MaxOutlier) AddConsistencyReasons(
+        List<string> reasons,
+        List<double[]> valid,
+        int dimension,
+        VoiceprintQualityPolicy policy)
+    {
+        if (valid.Count < 2)
+        {
+            if (!double.IsNegativeInfinity(policy.MinSelfMatch))
             {
                 reasons.Add("self-match");
             }
 
-            if (maxOutlier - 1e-12 > policy.MaxOutlierScore)
-            {
-                reasons.Add("outlier");
-            }
+            return (1.0, 0.0);
         }
-        else if (!double.IsNegativeInfinity(policy.MinSelfMatch))
+
+        double[] centroid = ComputeCentroid(valid, dimension);
+        var selfMatches = new List<double>();
+        var outliers = new List<double>();
+        for (int i = 0; i < valid.Count; i++)
+        {
+            selfMatches.Add(Cosine(valid[i], CentroidWithout(valid, i, dimension)));
+            outliers.Add(1.0 - Cosine(valid[i], centroid));
+        }
+
+        double minSelfMatch = selfMatches.Count == 0 ? 1.0 : selfMatches.Min();
+        double maxOutlier = outliers.Count == 0 ? 0.0 : outliers.Max();
+        if (minSelfMatch + 1e-12 < policy.MinSelfMatch)
         {
             reasons.Add("self-match");
         }
 
-        return new VoiceprintQuality(
-            reasons.Count == 0,
-            reasons.Count == 0 ? string.Empty : string.Join(',', reasons.Distinct(StringComparer.Ordinal)),
-            dimension,
-            samples.Count,
-            voiceprint.SourceSampleCount,
-            finite,
-            sameModel,
-            sameDimension,
-            minNorm,
-            maxNorm,
-            meanNorm,
-            meanPairwise,
-            minSelfMatch,
-            maxOutlier,
-            voiceprint.EmbeddingModelId);
+        if (maxOutlier - 1e-12 > policy.MaxOutlierScore)
+        {
+            reasons.Add("outlier");
+        }
+
+        return (minSelfMatch, maxOutlier);
     }
+
+    private static double[] ComputeCentroid(List<double[]> valid, int dimension)
+    {
+        double[] centroid = new double[dimension];
+        foreach (double[] sample in valid)
+        {
+            for (int i = 0; i < dimension; i++)
+            {
+                centroid[i] += sample[i];
+            }
+        }
+
+        for (int i = 0; i < dimension; i++)
+        {
+            centroid[i] /= valid.Count;
+        }
+
+        return centroid;
+    }
+
+    private static double[] CentroidWithout(List<double[]> valid, int index, int dimension)
+    {
+        double[] others = new double[dimension];
+        for (int k = 0; k < valid.Count; k++)
+        {
+            if (k == index)
+            {
+                continue;
+            }
+
+            for (int d = 0; d < dimension; d++)
+            {
+                others[d] += valid[k][d];
+            }
+        }
+
+        for (int d = 0; d < dimension; d++)
+        {
+            others[d] /= valid.Count - 1;
+        }
+
+        return others;
+    }
+
+    private static string JoinReasons(List<string> reasons)
+        => reasons.Count == 0 ? string.Empty : string.Join(',', reasons.Distinct(StringComparer.Ordinal));
 
     private static double Cosine(double[] a, double[] b)
     {
@@ -248,4 +372,17 @@ public static class VoiceprintQualityAnalyzer
 
         return dot / (Math.Sqrt(normA) * Math.Sqrt(normB));
     }
+
+    private sealed class SampleSet
+    {
+        internal List<double> Norms { get; } = [];
+
+        internal List<double[]> Normalized { get; } = [];
+
+        internal bool Finite { get; set; } = true;
+
+        internal bool SameDimension { get; set; } = true;
+    }
+
+    private readonly record struct NormSummary(double Min, double Max, double Mean);
 }

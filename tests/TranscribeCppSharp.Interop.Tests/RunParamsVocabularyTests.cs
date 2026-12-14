@@ -67,8 +67,12 @@ public class RunParamsVocabularyTests
         var builder = new RunParamsBuilder();
         builder.WithVocabulary(["Alpha", "Bêta"]);
 
-        builder.Dispose();
-        builder.Dispose();
+        Exception? error = Record.Exception(() =>
+        {
+            builder.Dispose();
+            builder.Dispose();
+        });
+        Assert.Null(error);
     }
 
     /// <summary>

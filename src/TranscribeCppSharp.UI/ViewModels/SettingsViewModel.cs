@@ -339,13 +339,22 @@ public partial class SettingsViewModel : ObservableObject
     private void UpdateTargetHint()
     {
         BackendDevice? target = MemoryPreflight.Target(Devices, SelectedBackend, SelectedDevice);
-        BackendTargetHint = target is null
-            ? "No compute device reported, so there is nothing to say about memory."
-            : SelectedDevice is not null
-                ? $"Pinned device: {MemoryPreflight.Describe(target)}."
-                : SelectedBackend == BackendRequest.BackendAuto
-                    ? $"Auto resolves to: {MemoryPreflight.Describe(target)}."
-                    : $"{SelectedBackendOption.Label} resolves to: {MemoryPreflight.Describe(target)}.";
+        if (target is null)
+        {
+            BackendTargetHint = "No compute device reported, so there is nothing to say about memory.";
+        }
+        else if (SelectedDevice is not null)
+        {
+            BackendTargetHint = $"Pinned device: {MemoryPreflight.Describe(target)}.";
+        }
+        else if (SelectedBackend == BackendRequest.BackendAuto)
+        {
+            BackendTargetHint = $"Auto resolves to: {MemoryPreflight.Describe(target)}.";
+        }
+        else
+        {
+            BackendTargetHint = $"{SelectedBackendOption.Label} resolves to: {MemoryPreflight.Describe(target)}.";
+        }
     }
 
     partial void OnSelectedBackendChanged(BackendRequest value)
@@ -432,15 +441,13 @@ public partial class SettingsViewModel : ObservableObject
 
         DeviceOptions.Clear();
         DeviceOptions.Add(DeviceOption.Automatic);
-        foreach (BackendDevice device in Devices)
+        foreach (BackendDevice device in Devices.Where(device =>
+            MemoryPreflight.Accepts(SelectedBackend, device)))
         {
             // The picker offers only devices the selected backend accepts. The
             // grid below still shows every device the machine reports, because
             // that is an inventory, not a set of choices.
-            if (MemoryPreflight.Accepts(SelectedBackend, device))
-            {
-                DeviceOptions.Add(new DeviceOption(device));
-            }
+            DeviceOptions.Add(new DeviceOption(device));
         }
 
         SelectedDeviceOption = keep is null

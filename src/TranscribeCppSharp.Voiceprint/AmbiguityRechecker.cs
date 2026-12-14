@@ -68,6 +68,11 @@ public sealed class AmbiguityRechecker
         ArgumentNullException.ThrowIfNull(pcm16kMono);
         ArgumentOutOfRangeException.ThrowIfNegative(maxRechecks);
 
+        return AlternativeCropsIterator(pcm16kMono, maxRechecks);
+    }
+
+    private static IEnumerable<float[]> AlternativeCropsIterator(float[] pcm16kMono, int maxRechecks)
+    {
         if (pcm16kMono.Length < 2 || maxRechecks == 0)
         {
             yield break;

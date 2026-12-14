@@ -29,6 +29,7 @@ var baseUrl = $"https://github.com/handy-computer/transcribe.cpp/releases/downlo
 var dest = Path.Combine(repoRoot, "native-packages");
 var hashesPath = Path.Combine(repoRoot, "build", "native-sha256.json");
 var libsHashesPath = Path.Combine(repoRoot, "build", "native-libs-sha256.json");
+const string Sha256Prefix = "sha256:";
 
 var archives = new Dictionary<string, string>
 {
@@ -45,13 +46,8 @@ if (verify)
 {
     // Offline on purpose: verification is what a build runs after restoring a
     // cache, and a missing library must fail instead of being fetched silently.
-    return VerifyInstalled(
-        dest,
-        version,
-        libsHashesPath,
-        fetchAll ? [.. archives.Keys] : null)
-        ? 0
-        : 1;
+    IReadOnlyCollection<string>? required = fetchAll ? [.. archives.Keys] : null;
+    return VerifyInstalled(dest, version, libsHashesPath, required) ? 0 : 1;
 }
 
 var currentRid = GetCurrentRid();
@@ -69,7 +65,7 @@ using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
 
 foreach (var (rid, archive) in toFetch)
 {
-    await FetchOneAsync(http, rid, archive, baseUrl, dest, version, expectedHashes, updateHashes);
+    await FetchOneAsync(http, new ReleaseTarget(rid, archive, baseUrl, dest, version), expectedHashes, updateHashes);
 }
 
 Console.WriteLine("Done.");
@@ -89,14 +85,15 @@ return 0;
 
 static async Task FetchOneAsync(
     HttpClient http,
-    string rid,
-    string archive,
-    string baseUrl,
-    string dest,
-    string version,
+    ReleaseTarget release,
     Dictionary<string, string> expectedHashes,
     bool updateHashes)
 {
+    var rid = release.Rid;
+    var archive = release.Archive;
+    var baseUrl = release.BaseUrl;
+    var dest = release.Dest;
+    var version = release.Version;
     // Confined to native-packages/: the tree is deleted recursively when the
     // pin moves, so the RID and the version may name it but may not escape it.
     var target = BuildPath.Contain(dest, Path.Combine(dest, rid, "runtimes", rid, "native"));
@@ -275,7 +272,7 @@ static SortedDictionary<string, string> HashInstalledFiles(string root)
         }
 
         using var stream = File.OpenRead(path);
-        files[relative] = "sha256:" + Convert.ToHexString(SHA256.HashData(stream)).ToLowerInvariant();
+        files[relative] = Sha256Prefix + Convert.ToHexString(SHA256.HashData(stream)).ToLowerInvariant();
     }
 
     return files;
@@ -368,49 +365,21 @@ static bool VerifyInstalled(
     }
 
     var problems = new List<string>();
-    var verified = 0;
 
     // --all means every platform, not "whatever happens to be here": a release
     // packs all five, and a missing one would otherwise publish an empty package.
-    foreach (var rid in required ?? [])
+    foreach (var rid in (required ?? []).Where(rid => !Directory.Exists(InstalledRoot(dest, rid))))
     {
-        if (!Directory.Exists(InstalledRoot(dest, rid)))
-        {
-            problems.Add($"{rid}: not installed, and --all was requested");
-        }
+        problems.Add($"{rid}: not installed, and --all was requested");
     }
+
+    int verified = 0;
     foreach (var rid in Directory.GetDirectories(dest).Select(Path.GetFileName).OrderBy(x => x, StringComparer.Ordinal))
     {
-        if (rid is null || !Directory.Exists(InstalledRoot(dest, rid)))
+        if (VerifyRid(dest, rid, expected, problems))
         {
-            continue;
+            verified++;
         }
-
-        if (!expected.TryGetValue(rid, out var expectedFiles))
-        {
-            problems.Add($"{rid}: installed but has no recorded hashes");
-            continue;
-        }
-
-        var actualFiles = HashInstalledFiles(InstalledRoot(dest, rid));
-        foreach (var (relative, expectedHash) in expectedFiles)
-        {
-            if (!actualFiles.TryGetValue(relative, out var actualHash))
-            {
-                problems.Add($"{rid}/{relative}: missing");
-            }
-            else if (!string.Equals(actualHash, expectedHash, StringComparison.OrdinalIgnoreCase))
-            {
-                problems.Add($"{rid}/{relative}: expected {expectedHash}, got {actualHash}");
-            }
-        }
-
-        foreach (var relative in actualFiles.Keys.Except(expectedFiles.Keys, StringComparer.Ordinal))
-        {
-            problems.Add($"{rid}/{relative}: present but not recorded");
-        }
-
-        verified++;
     }
 
     if (verified == 0)
@@ -433,6 +402,44 @@ static bool VerifyInstalled(
 
     Console.WriteLine($"Verified {verified} RID(s) against {path}.");
     return true;
+
+    static bool VerifyRid(
+        string dest,
+        string? rid,
+        Dictionary<string, SortedDictionary<string, string>> expected,
+        List<string> problems)
+    {
+        if (rid is null || !Directory.Exists(InstalledRoot(dest, rid)))
+        {
+            return false;
+        }
+
+        if (!expected.TryGetValue(rid, out var expectedFiles))
+        {
+            problems.Add($"{rid}: installed but has no recorded hashes");
+            return false;
+        }
+
+        var actualFiles = HashInstalledFiles(InstalledRoot(dest, rid));
+        foreach (var (relative, expectedHash) in expectedFiles)
+        {
+            if (!actualFiles.TryGetValue(relative, out var actualHash))
+            {
+                problems.Add($"{rid}/{relative}: missing");
+            }
+            else if (!string.Equals(actualHash, expectedHash, StringComparison.OrdinalIgnoreCase))
+            {
+                problems.Add($"{rid}/{relative}: expected {expectedHash}, got {actualHash}");
+            }
+        }
+
+        foreach (var relative in actualFiles.Keys.Except(expectedFiles.Keys, StringComparer.Ordinal))
+        {
+            problems.Add($"{rid}/{relative}: present but not recorded");
+        }
+
+        return true;
+    }
 }
 
 static Dictionary<string, string> LoadExpectedHashes(string path, string version)
@@ -453,9 +460,9 @@ static Dictionary<string, string> LoadExpectedHashes(string path, string version
     {
         // Stored as "sha256:<hex>"; normalize to just the hex for comparison.
         var value = prop.Value.GetString() ?? string.Empty;
-        if (value.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase))
+        if (value.StartsWith(Sha256Prefix, StringComparison.OrdinalIgnoreCase))
         {
-            value = value.Substring("sha256:".Length);
+            value = value.Substring(Sha256Prefix.Length);
         }
 
         result[prop.Name] = value;
@@ -482,7 +489,7 @@ static void SaveHashes(string path, string version, Dictionary<string, string> h
     }
 
     byVersion[version] = hashes.OrderBy(kv => kv.Key, StringComparer.Ordinal)
-        .ToDictionary(kv => kv.Key, kv => "sha256:" + kv.Value);
+        .ToDictionary(kv => kv.Key, kv => Sha256Prefix + kv.Value);
 
     var ordered = byVersion
         .OrderBy(kv => Version.TryParse(kv.Key, out var parsed) ? parsed : new Version(0, 0))
@@ -512,6 +519,9 @@ static string GetCurrentRid()
         return RuntimeInformation.OSArchitecture == Architecture.Arm64 ? "osx-arm64" : "osx-x64";
     throw new PlatformNotSupportedException($"Unsupported OS: {RuntimeInformation.OSDescription}");
 }
+
+/// <summary>Where one native archive comes from and where it is unpacked.</summary>
+internal sealed record ReleaseTarget(string Rid, string Archive, string BaseUrl, string Dest, string Version);
 
 namespace FetchNative
 {

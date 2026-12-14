@@ -205,6 +205,95 @@ public partial class TranscriptionService
         if (!HasWhisperExtension(options))
             return;
 
+        builder.WithWhisperExt(BuildWhisperExtension(options));
+    }
+
+    private static void Configure(StreamParamsBuilder builder, StreamOptions options)
+    {
+        builder.WithCommitPolicy(options.CommitPolicy);
+
+        if (options.StablePrefixAgreement.HasValue)
+            builder.WithStablePrefixAgreement(options.StablePrefixAgreement.Value);
+
+        AddMoonshineExtension(builder, options);
+        AddParakeetStreamExtension(builder, options);
+        AddParakeetBufferedStreamExtension(builder, options);
+        AddVoxtralExtension(builder, options);
+    }
+
+    /// <summary>
+    /// Attaches the Moonshine extension when its field is set.
+    /// </summary>
+    private static void AddMoonshineExtension(StreamParamsBuilder builder, StreamOptions options)
+    {
+        if (!options.MoonshineMinDecodeIntervalMs.HasValue)
+            return;
+
+        var moonshineExt = new MoonshineExtBuilder();
+        moonshineExt.WithMinDecodeIntervalMs(options.MoonshineMinDecodeIntervalMs.Value);
+        builder.WithMoonshineExt(moonshineExt);
+    }
+
+    /// <summary>
+    /// Attaches the Parakeet streaming extension when its field is set.
+    /// </summary>
+    private static void AddParakeetStreamExtension(StreamParamsBuilder builder, StreamOptions options)
+    {
+        if (!options.ParakeetAttContextRight.HasValue)
+            return;
+
+        var parakeetExt = new ParakeetStreamExtBuilder();
+        parakeetExt.WithAttContextRight(options.ParakeetAttContextRight.Value);
+        builder.WithParakeetStreamExt(parakeetExt);
+    }
+
+    /// <summary>
+    /// Attaches the buffered Parakeet extension when any of its three fields is
+    /// set.
+    /// </summary>
+    private static void AddParakeetBufferedStreamExtension(StreamParamsBuilder builder, StreamOptions options)
+    {
+        if (!options.ParakeetLeftMs.HasValue
+            && !options.ParakeetChunkMs.HasValue
+            && !options.ParakeetRightMs.HasValue)
+        {
+            return;
+        }
+
+        var parakeetBuffered = new ParakeetBufferedStreamExtBuilder();
+        if (options.ParakeetLeftMs.HasValue)
+            parakeetBuffered.WithLeftMs(options.ParakeetLeftMs.Value);
+        if (options.ParakeetChunkMs.HasValue)
+            parakeetBuffered.WithChunkMs(options.ParakeetChunkMs.Value);
+        if (options.ParakeetRightMs.HasValue)
+            parakeetBuffered.WithRightMs(options.ParakeetRightMs.Value);
+        builder.WithParakeetBufferedStreamExt(parakeetBuffered);
+    }
+
+    /// <summary>
+    /// Attaches the Voxtral extension when either of its fields is set.
+    /// </summary>
+    private static void AddVoxtralExtension(StreamParamsBuilder builder, StreamOptions options)
+    {
+        if (!options.VoxtralNumDelayTokens.HasValue
+            && !options.VoxtralMinDecodeIntervalMs.HasValue)
+        {
+            return;
+        }
+
+        var voxtralExt = new VoxtralExtBuilder();
+        if (options.VoxtralNumDelayTokens.HasValue)
+            voxtralExt.WithNumDelayTokens(options.VoxtralNumDelayTokens.Value);
+        if (options.VoxtralMinDecodeIntervalMs.HasValue)
+            voxtralExt.WithMinDecodeIntervalMs(options.VoxtralMinDecodeIntervalMs.Value);
+        builder.WithVoxtralExt(voxtralExt);
+    }
+
+    /// <summary>
+    /// Builds the Whisper extension from the set fields of <paramref name="options"/>.
+    /// </summary>
+    private static WhisperExtBuilder BuildWhisperExtension(TranscriptionOptions options)
+    {
         var whisperExt = new WhisperExtBuilder();
         if (options.WhisperInitialPrompt != null)
             whisperExt.WithInitialPrompt(options.WhisperInitialPrompt);
@@ -226,8 +315,7 @@ public partial class TranscriptionService
             whisperExt.WithConditionOnPrevTokens(options.WhisperConditionOnPrevTokens);
         if (options.WhisperMaxPrevContextTokens.HasValue)
             whisperExt.WithMaxPrevContextTokens(options.WhisperMaxPrevContextTokens.Value);
-
-        builder.WithWhisperExt(whisperExt);
+        return whisperExt;
     }
 
     private static bool HasWhisperExtension(TranscriptionOptions options)
@@ -241,50 +329,6 @@ public partial class TranscriptionService
         || options.WhisperMaxInitialTimestamp.HasValue
         || options.WhisperConditionOnPrevTokens
         || options.WhisperMaxPrevContextTokens.HasValue;
-
-    private static void Configure(StreamParamsBuilder builder, StreamOptions options)
-    {
-        builder.WithCommitPolicy(options.CommitPolicy);
-
-        if (options.StablePrefixAgreement.HasValue)
-            builder.WithStablePrefixAgreement(options.StablePrefixAgreement.Value);
-
-        if (options.MoonshineMinDecodeIntervalMs.HasValue)
-        {
-            var moonshineExt = new MoonshineExtBuilder();
-            moonshineExt.WithMinDecodeIntervalMs(options.MoonshineMinDecodeIntervalMs.Value);
-            builder.WithMoonshineExt(moonshineExt);
-        }
-
-        if (options.ParakeetAttContextRight.HasValue)
-        {
-            var parakeetExt = new ParakeetStreamExtBuilder();
-            parakeetExt.WithAttContextRight(options.ParakeetAttContextRight.Value);
-            builder.WithParakeetStreamExt(parakeetExt);
-        }
-
-        if (options.ParakeetLeftMs.HasValue || options.ParakeetChunkMs.HasValue || options.ParakeetRightMs.HasValue)
-        {
-            var parakeetBuffered = new ParakeetBufferedStreamExtBuilder();
-            if (options.ParakeetLeftMs.HasValue)
-                parakeetBuffered.WithLeftMs(options.ParakeetLeftMs.Value);
-            if (options.ParakeetChunkMs.HasValue)
-                parakeetBuffered.WithChunkMs(options.ParakeetChunkMs.Value);
-            if (options.ParakeetRightMs.HasValue)
-                parakeetBuffered.WithRightMs(options.ParakeetRightMs.Value);
-            builder.WithParakeetBufferedStreamExt(parakeetBuffered);
-        }
-
-        if (options.VoxtralNumDelayTokens.HasValue || options.VoxtralMinDecodeIntervalMs.HasValue)
-        {
-            var voxtralExt = new VoxtralExtBuilder();
-            if (options.VoxtralNumDelayTokens.HasValue)
-                voxtralExt.WithNumDelayTokens(options.VoxtralNumDelayTokens.Value);
-            if (options.VoxtralMinDecodeIntervalMs.HasValue)
-                voxtralExt.WithMinDecodeIntervalMs(options.VoxtralMinDecodeIntervalMs.Value);
-            builder.WithVoxtralExt(voxtralExt);
-        }
-    }
 
     /// <summary>
     /// Folds one window's transcript into the run.

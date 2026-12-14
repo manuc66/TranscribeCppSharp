@@ -20,6 +20,7 @@ using TranscribeCppSharp.SharedSource;
 internal static class ServerApp
 {
     private const string DefaultResponseFormat = "json";
+    private const string ModelField = "model";
 
     /// <summary>The two spellings OpenAI clients use for the granularity field.</summary>
     private static readonly string[] GranularityFields =
@@ -140,7 +141,7 @@ internal static class ServerApp
             Json));
 
         app.MapGet("/v1/models", () => Results.Json(
-            new ModelList("list", [new ModelCard(backend.ModelId, "model", "transcribe.cpp")]),
+            new ModelList("list", [new ModelCard(backend.ModelId, ModelField, "transcribe.cpp")]),
             Json));
 
         // The native library allows one run at a time, so every accepted request
@@ -227,6 +228,84 @@ internal static class ServerApp
                 param: null);
         }
 
+        IResult? rejection = ValidateRequest(form, options, backend, out RequestFields fields);
+        if (rejection is not null)
+        {
+            return rejection;
+        }
+
+        string audioPath = Path.Combine(
+            Path.GetTempPath(),
+            $"transcribe-server-{Guid.NewGuid():N}{SafeExtension(fields.File.FileName)}");
+
+        TranscriptionOutput output;
+        try
+        {
+            await using (FileStream stream = PrivateTempFile.Create(audioPath))
+            {
+                await fields.File.CopyToAsync(stream, context.RequestAborted);
+            }
+
+            output = await backend.TranscribeAsync(new TranscriptionRequest(
+                audioPath,
+                fields.Language,
+                task,
+                fields.Diarize,
+                fields.WantWords,
+                context.RequestAborted));
+        }
+        catch (ModelUnavailableException ex)
+        {
+            return Error(StatusCodes.Status503ServiceUnavailable, ex.Message, param: ModelField, code: "model_unavailable");
+        }
+        catch (TranscribeException ex)
+        {
+            // The native detail can carry paths and internal state; it goes to
+            // the log, and the client gets a sentence it can act on.
+            await Console.Error.WriteLineAsync($"transcribe-server: native error: {ex.Message}");
+            return Error(
+                StatusCodes.Status500InternalServerError,
+                "the native transcription failed; the server log has the detail",
+                param: null,
+                code: "native_error");
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Error(StatusCodes.Status422UnprocessableEntity, ex.Message, param: "file", code: "unprocessable_audio");
+        }
+        catch (AudioLoadException ex)
+        {
+            return Error(StatusCodes.Status422UnprocessableEntity, ex.Message, param: "file", code: "undecodable_audio");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            await Console.Error.WriteLineAsync($"transcribe-server: audio i/o error: {ex}");
+            return Error(
+                StatusCodes.Status500InternalServerError,
+                "the uploaded audio could not be read; the server log has the detail",
+                param: null,
+                code: "audio_io");
+        }
+        finally
+        {
+            TryDelete(audioPath);
+        }
+
+        return ShapeResponse(output, fields, task);
+    }
+
+    /// <summary>
+    /// Rejects what this server does not implement, then reads the fields it does.
+    /// Returns the error to send, or null when the request can be transcribed.
+    /// </summary>
+    private static IResult? ValidateRequest(
+        IFormCollection form,
+        ServerOptions options,
+        ITranscriptionBackend backend,
+        out RequestFields fields)
+    {
+        fields = default;
+
         if (IsPresent(form, "prompt"))
         {
             return Error(
@@ -254,7 +333,7 @@ internal static class ServerApp
                 param: "file");
         }
 
-        string? requestedModel = form["model"].ToString();
+        string? requestedModel = form[ModelField].ToString();
         if (!string.IsNullOrWhiteSpace(requestedModel)
             && !string.Equals(requestedModel, backend.ModelId, StringComparison.Ordinal))
         {
@@ -262,7 +341,7 @@ internal static class ServerApp
                 StatusCodes.Status404NotFound,
                 $"this server serves '{backend.ModelId}', not '{requestedModel}'; "
                 + "start another instance for another model",
-                param: "model",
+                param: ModelField,
                 code: "model_not_found");
         }
 
@@ -290,75 +369,22 @@ internal static class ServerApp
                 param: "diarize");
         }
 
-        bool wantWords = WantsWords(form);
-
         string? language = form["language"].ToString().Trim();
         if (string.IsNullOrEmpty(language))
         {
             language = null;
         }
 
-        string audioPath = Path.Combine(
-            Path.GetTempPath(),
-            $"transcribe-server-{Guid.NewGuid():N}{SafeExtension(file.FileName)}");
+        fields = new RequestFields(file, language, responseFormat, diarize, WantsWords(form));
+        return null;
+    }
 
-        TranscriptionOutput output;
-        try
-        {
-            await using (FileStream stream = PrivateTempFile.Create(audioPath))
-            {
-                await file.CopyToAsync(stream, context.RequestAborted);
-            }
-
-            output = await backend.TranscribeAsync(new TranscriptionRequest(
-                audioPath,
-                language,
-                task,
-                diarize,
-                wantWords,
-                context.RequestAborted));
-        }
-        catch (ModelUnavailableException ex)
-        {
-            return Error(StatusCodes.Status503ServiceUnavailable, ex.Message, param: "model", code: "model_unavailable");
-        }
-        catch (TranscribeException ex)
-        {
-            // The native detail can carry paths and internal state; it goes to
-            // the log, and the client gets a sentence it can act on.
-            Console.Error.WriteLine($"transcribe-server: native error: {ex.Message}");
-            return Error(
-                StatusCodes.Status500InternalServerError,
-                "the native transcription failed; the server log has the detail",
-                param: null,
-                code: "native_error");
-        }
-        catch (InvalidOperationException ex)
-        {
-            return Error(StatusCodes.Status422UnprocessableEntity, ex.Message, param: "file", code: "unprocessable_audio");
-        }
-        catch (AudioLoadException ex)
-        {
-            return Error(StatusCodes.Status422UnprocessableEntity, ex.Message, param: "file", code: "undecodable_audio");
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            Console.Error.WriteLine($"transcribe-server: audio i/o error: {ex}");
-            return Error(
-                StatusCodes.Status500InternalServerError,
-                "the uploaded audio could not be read; the server log has the detail",
-                param: null,
-                code: "audio_io");
-        }
-        finally
-        {
-            TryDelete(audioPath);
-        }
-
-        return responseFormat switch
+    /// <summary>Shapes the transcript as the response format the request asked for.</summary>
+    private static IResult ShapeResponse(TranscriptionOutput output, RequestFields fields, TranscriptionTask task)
+        => fields.ResponseFormat switch
         {
             "text" => Results.Text(output.Text, "text/plain; charset=utf-8"),
-            "srt" or "vtt" => Subtitles(output, responseFormat, diarize),
+            "srt" or "vtt" => Subtitles(output, fields.ResponseFormat, fields.Diarize),
             "verbose_json" => Results.Json(
                 new VerboseResponse(
                     task == TranscriptionTask.Translate ? "translate" : "transcribe",
@@ -374,7 +400,14 @@ internal static class ServerApp
                 Json),
             _ => Results.Json(new TextResponse(output.Text), Json),
         };
-    }
+
+    /// <summary>What one request asked for, once validated.</summary>
+    private readonly record struct RequestFields(
+        IFormFile File,
+        string? Language,
+        string ResponseFormat,
+        bool Diarize,
+        bool WantWords);
 
     /// <summary>Renders the merged segments as SubRip or WebVTT.</summary>
     private static IResult Subtitles(TranscriptionOutput output, string format, bool diarize)
@@ -438,23 +471,9 @@ internal static class ServerApp
     {
         // OpenAI clients send either repetitions of 'timestamp_granularities[]'
         // or the bare name; both are accepted.
-        foreach (string name in GranularityFields)
-        {
-            if (!form.TryGetValue(name, out StringValues values))
-            {
-                continue;
-            }
-
-            foreach (string? value in values)
-            {
-                if (string.Equals(value, "word", StringComparison.OrdinalIgnoreCase))
-                {
-                    return true;
-                }
-            }
-        }
-
-        return false;
+        return GranularityFields.Any(name =>
+            form.TryGetValue(name, out StringValues values)
+            && values.Any(value => string.Equals(value, "word", StringComparison.OrdinalIgnoreCase)));
     }
 
     private static string SafeExtension(string fileName)
@@ -465,15 +484,9 @@ internal static class ServerApp
             return string.Empty;
         }
 
-        foreach (char c in extension)
-        {
-            if (c != '.' && !char.IsAsciiLetterOrDigit(c))
-            {
-                return string.Empty;
-            }
-        }
-
-        return extension.ToLowerInvariant();
+        return extension.Any(c => c != '.' && !char.IsAsciiLetterOrDigit(c))
+            ? string.Empty
+            : extension.ToLowerInvariant();
     }
 
     private static void TryDelete(string path)

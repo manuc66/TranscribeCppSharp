@@ -20,7 +20,8 @@ public partial class VoiceprintProfileViewModel : ObservableObject
     public DateTimeOffset CreatedAt { get; }
     public string SampleText => SampleCount == 1 ? "1 sample" : $"{SampleCount} samples";
     public string CreatedText => CreatedAt.ToLocalTime().ToString("d", System.Globalization.CultureInfo.CurrentCulture);
-    public string RemoveLabel => ConfirmRemove ? "Confirm removal" : "Remove";
+    // Bound from VoicesView.axaml; a static member is not reachable through the DataContext.
+    public string RemoveLabel => ConfirmRemove ? "Confirm removal" : "Remove"; // NOSONAR S2325
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(RemoveLabel))]

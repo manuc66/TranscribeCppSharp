@@ -99,127 +99,217 @@ internal sealed record CliOptions
     internal static bool TryParse(string[] args, [NotNullWhen(true)] out CliOptions? options, out string? error)
     {
         options = null;
-        error = null;
-
-        string? model = null, quant = null, language = null, chunk = null, outPath = null,
-                format = null, backendName = null, device = null, allowed = null, vad = null;
-        bool noDiarize = false;
-        var positional = new List<string>();
+        var pending = new PendingArguments();
 
         for (int i = 0; i < args.Length; i++)
         {
-            switch (args[i])
+            if (!TryTakeArgument(args, ref i, pending, out error))
             {
-                case "--model":
-                    if (!TakeValue(args, ref i, "--model", out model, out error)) { return false; }
-                    break;
-                case "--quant":
-                    if (!TakeValue(args, ref i, "--quant", out quant, out error)) { return false; }
-                    break;
-                case "--lang":
-                    if (!TakeValue(args, ref i, "--lang", out language, out error)) { return false; }
-                    break;
-                case "--chunk":
-                    if (!TakeValue(args, ref i, "--chunk", out chunk, out error)) { return false; }
-                    break;
-                case "--out":
-                    if (!TakeValue(args, ref i, "--out", out outPath, out error)) { return false; }
-                    break;
-                case "--format":
-                    if (!TakeValue(args, ref i, "--format", out format, out error)) { return false; }
-                    break;
-                case "--allowed":
-                    if (!TakeValue(args, ref i, "--allowed", out allowed, out error)) { return false; }
-                    break;
-                case "--backend":
-                    if (!TakeValue(args, ref i, "--backend", out backendName, out error)) { return false; }
-                    break;
-                case "--device":
-                    if (!TakeValue(args, ref i, "--device", out device, out error)) { return false; }
-                    break;
-                case "--no-diarize":
-                    noDiarize = true;
-                    break;
-                case "--vad":
-                    if (!TakeValue(args, ref i, "--vad", out vad, out error)) { return false; }
-                    break;
-                case "--help" or "-h" or "--version" or "--list-models" or "--list-devices"
-                    or "--cache-size" or "--doctor" or "--json" or "--verify-cache":
-                    // Answered before parsing; accepted here so a stray one is
-                    // never reported as an unknown option.
-                    break;
-                case "--model-info":
-                case "--remove-model":
-                    // Also answered before parsing, but they take a value that
-                    // must not be mistaken for a positional argument.
-                    if (!TakeValue(args, ref i, args[i], out _, out error)) { return false; }
-                    break;
-                default:
-                    if (args[i].Length > 1 && args[i][0] == '-')
-                    {
-                        // An unknown flag used to be ignored, so a typo silently
-                        // ran with a different setting (e.g. --formt json wrote
-                        // the plain format). It is reported instead.
-                        error = $"unknown option: {args[i]} (see '{TranscribeCommand.ToolName} --help').";
-                        return false;
-                    }
-
-                    positional.Add(args[i]);
-                    break;
+                return false;
             }
         }
 
-        if (positional.Count == 0)
+        return TryBuild(pending, out options, out error);
+    }
+
+    /// <summary>Reads the argument at <paramref name="i"/>, consuming its value when it has one.</summary>
+    private static bool TryTakeArgument(string[] args, ref int i, PendingArguments pending, out string? error)
+    {
+        bool? valueTaken = TryTakeValueArgument(args, ref i, pending, out error);
+        if (valueTaken is not null)
+        {
+            return valueTaken.Value;
+        }
+
+        return TryTakeOtherArgument(args, ref i, pending, out error);
+    }
+
+    /// <summary>
+    /// Takes the flag and the value that follows it; null when <c>args[i]</c> is
+    /// not one of the flags that take a value.
+    /// </summary>
+    private static bool? TryTakeValueArgument(string[] args, ref int i, PendingArguments pending, out string? error)
+    {
+        error = null;
+
+        switch (args[i])
+        {
+            case "--model":
+                return TakeValue(args, ref i, args[i], out pending.model, out error);
+            case "--quant":
+                return TakeValue(args, ref i, args[i], out pending.quant, out error);
+            case "--lang":
+                return TakeValue(args, ref i, args[i], out pending.languageArg, out error);
+            case "--chunk":
+                return TakeValue(args, ref i, args[i], out pending.chunkArg, out error);
+            case "--out":
+                return TakeValue(args, ref i, args[i], out pending.outArg, out error);
+            case "--format":
+                return TakeValue(args, ref i, args[i], out pending.formatArg, out error);
+            case "--allowed":
+                return TakeValue(args, ref i, args[i], out pending.allowedArg, out error);
+            case "--backend":
+                return TakeValue(args, ref i, args[i], out pending.backendArg, out error);
+            case "--device":
+                return TakeValue(args, ref i, args[i], out pending.deviceArg, out error);
+            case "--vad":
+                return TakeValue(args, ref i, args[i], out pending.vadArg, out error);
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>Takes the flags that carry no value, and records a positional argument.</summary>
+    private static bool TryTakeOtherArgument(string[] args, ref int i, PendingArguments pending, out string? error)
+    {
+        error = null;
+
+        switch (args[i])
+        {
+            case "--no-diarize":
+                pending.noDiarize = true;
+                return true;
+            case "--help" or "-h" or "--version" or "--list-models" or "--list-devices"
+                or "--cache-size" or "--doctor" or "--json" or "--verify-cache":
+                // Answered before parsing; accepted here so a stray one is
+                // never reported as an unknown option.
+                return true;
+            case "--model-info":
+            case "--remove-model":
+                // Also answered before parsing, but they take a value that
+                // must not be mistaken for a positional argument.
+                return TakeValue(args, ref i, args[i], out _, out error);
+            default:
+                return AddPositional(args[i], pending, out error);
+        }
+    }
+
+    /// <summary>Records a positional argument; an unknown flag is reported instead.</summary>
+    private static bool AddPositional(string argument, PendingArguments pending, out string? error)
+    {
+        if (argument.Length > 1 && argument[0] == '-')
+        {
+            // An unknown flag used to be ignored, so a typo silently ran with a
+            // different setting (e.g. --formt json wrote the plain format). It is
+            // reported instead.
+            error = $"unknown option: {argument} (see '{TranscribeCommand.ToolName} --help').";
+            return false;
+        }
+
+        pending.positional.Add(argument);
+        error = null;
+        return true;
+    }
+
+    /// <summary>
+    /// Validates what was read, in the order the flags are documented, and builds
+    /// the options.
+    /// </summary>
+    private static bool TryBuild(PendingArguments pending, [NotNullWhen(true)] out CliOptions? options, out string? error)
+    {
+        options = null;
+
+        if (!TryResolveInput(pending, out string audioPath, out error))
+        {
+            return false;
+        }
+
+        if (!TryParseFormat(pending.formatArg, out TranscriptFormat format, out error))
+        {
+            return false;
+        }
+
+        if (!TryResolveCompute(
+            pending.backendArg, pending.deviceArg, out BackendRequest backend, out int? deviceIndex, out error))
+        {
+            return false;
+        }
+
+        if (!TryParseChunk(pending.chunkArg, out int chunkSeconds, out error))
+        {
+            return false;
+        }
+
+        if (!TryParseLanguage(pending.languageArg, out string language, out error))
+        {
+            return false;
+        }
+
+        if (!TryParseAllowed(pending.allowedArg, out string[]? allowedCodes, out error))
+        {
+            return false;
+        }
+
+        if (!TryResolveOutput(pending.outArg, out string? outFile, out error))
+        {
+            return false;
+        }
+
+        options = new CliOptions
+        {
+            AudioPath = audioPath,
+            ModelSpec = pending.model ?? (pending.positional.Count > 1 ? pending.positional[1] : DefaultModel),
+            Quant = pending.quant,
+            Language = language,
+            ChunkSeconds = chunkSeconds,
+            Diarize = pending.noDiarize ? DiarizeMode.DiarizeModeOff : DiarizeMode.DiarizeModeOn,
+            VadSpec = string.IsNullOrWhiteSpace(pending.vadArg) ? null : pending.vadArg,
+            OutPath = outFile,
+            Format = format,
+            Allowed = allowedCodes,
+            Backend = backend,
+            BackendName = DeviceSelection.Name(backend),
+            DeviceIndex = deviceIndex,
+        };
+
+        return true;
+    }
+
+    /// <summary>Checks the positional arguments and the input file.</summary>
+    private static bool TryResolveInput(PendingArguments pending, out string audioPath, out string? error)
+    {
+        audioPath = string.Empty;
+
+        if (pending.positional.Count == 0)
         {
             error = $"no audio file given (see '{TranscribeCommand.ToolName} --help').";
             return false;
         }
 
-        if (positional.Count > 2)
+        if (pending.positional.Count > 2)
         {
-            error = $"unexpected argument: {positional[2]} (the usage is <audio> [model] [options], "
+            error = $"unexpected argument: {pending.positional[2]} (the usage is <audio> [model] [options], "
                 + $"see '{TranscribeCommand.ToolName} --help').";
             return false;
         }
 
-        string audioPath = Path.GetFullPath(positional[0]);
-        if (!TryCheckInput(audioPath, out error))
-        {
-            return false;
-        }
+        audioPath = Path.GetFullPath(pending.positional[0]);
+        return TryCheckInput(audioPath, out error);
+    }
 
-        if (!TryParseFormat(format, out var transcriptFormat, out error))
+    /// <summary>Resolves --backend and --device, which name one compute device.</summary>
+    private static bool TryResolveCompute(
+        string? backendName,
+        string? device,
+        out BackendRequest backend,
+        out int? deviceIndex,
+        out string? error)
+    {
+        if (!DeviceSelection.TryParseBackend(backendName, out backend, out var backendError))
         {
-            return false;
-        }
-
-        if (!DeviceSelection.TryParseBackend(backendName, out var backend, out var backendError))
-        {
+            deviceIndex = null;
             error = backendError;
             return false;
         }
 
-        if (!TryParseDevice(device, out var deviceIndex, out error))
-        {
-            return false;
-        }
+        return TryParseDevice(device, out deviceIndex, out error);
+    }
 
-        if (!TryParseChunk(chunk, out var chunkSeconds, out error))
-        {
-            return false;
-        }
-
-        if (!TryParseLanguage(language, out var lang, out error))
-        {
-            return false;
-        }
-
-        if (!TryParseAllowed(allowed, out var allowedCodes, out error))
-        {
-            return false;
-        }
-
-        string? outFile = outPath is null ? null : Path.GetFullPath(outPath);
+    /// <summary>Resolves --out, rejecting a directory that does not exist.</summary>
+    private static bool TryResolveOutput(string? outPath, out string? outFile, out string? error)
+    {
+        error = null;
+        outFile = outPath is null ? null : Path.GetFullPath(outPath);
         if (outFile is not null && !Directory.Exists(Path.GetDirectoryName(outFile)!))
         {
             // Checked here, not when the file is opened: this is the last thing
@@ -227,23 +317,6 @@ internal sealed record CliOptions
             error = $"--out: no such directory: {Path.GetDirectoryName(outFile)}";
             return false;
         }
-
-        options = new CliOptions
-        {
-            AudioPath = audioPath,
-            ModelSpec = model ?? (positional.Count > 1 ? positional[1] : DefaultModel),
-            Quant = quant,
-            Language = lang,
-            ChunkSeconds = chunkSeconds,
-            Diarize = noDiarize ? DiarizeMode.DiarizeModeOff : DiarizeMode.DiarizeModeOn,
-            VadSpec = string.IsNullOrWhiteSpace(vad) ? null : vad,
-            OutPath = outFile,
-            Format = transcriptFormat,
-            Allowed = allowedCodes,
-            Backend = backend,
-            BackendName = DeviceSelection.Name(backend),
-            DeviceIndex = deviceIndex,
-        };
 
         return true;
     }
@@ -426,5 +499,26 @@ internal sealed record CliOptions
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// What the command line held, as it was read. A mutable buffer rather than a
+    /// dozen out parameters: the flags are collected in one pass and validated
+    /// once the whole line has been seen.
+    /// </summary>
+    private sealed class PendingArguments
+    {
+        internal string? model;
+        internal string? quant;
+        internal string? languageArg;
+        internal string? chunkArg;
+        internal string? outArg;
+        internal string? formatArg;
+        internal string? allowedArg;
+        internal string? backendArg;
+        internal string? deviceArg;
+        internal string? vadArg;
+        internal bool noDiarize;
+        internal List<string> positional = [];
     }
 }

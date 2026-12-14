@@ -2,6 +2,7 @@ namespace TranscribeCppSharp;
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.InteropServices;
 using TranscribeCppSharp.Interop;
 
@@ -134,12 +135,9 @@ public sealed class RunParamsBuilder : IDisposable
         ArgumentNullException.ThrowIfNull(terms);
         FreeVocabulary();
 
-        foreach (string term in terms)
+        foreach (string term in terms.Where(t => !string.IsNullOrWhiteSpace(t)))
         {
-            if (!string.IsNullOrWhiteSpace(term))
-            {
-                vocabularyStrings.Add(Marshal.StringToCoTaskMemUTF8(term.Trim()));
-            }
+            vocabularyStrings.Add(Marshal.StringToCoTaskMemUTF8(term.Trim()));
         }
 
         if (vocabularyStrings.Count > 0)

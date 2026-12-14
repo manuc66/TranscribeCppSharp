@@ -29,9 +29,12 @@ public sealed class RowIdConverter : IValueConverter
     public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
     {
         string name = value?.ToString() ?? string.Empty;
-        return name.Length == 0
-            ? Prefix
-            : Prefix.Length == 0 ? name : string.Concat(Prefix, Separator, name);
+        if (name.Length == 0)
+        {
+            return Prefix;
+        }
+
+        return Prefix.Length == 0 ? name : string.Concat(Prefix, Separator, name);
     }
 
     /// <inheritdoc/>

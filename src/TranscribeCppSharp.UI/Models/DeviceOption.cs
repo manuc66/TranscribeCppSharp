@@ -17,9 +17,18 @@ public sealed record DeviceOption(BackendDevice? Device)
     public static DeviceOption Automatic { get; } = new((BackendDevice?)null);
 
     /// <summary>What the picker shows for this choice.</summary>
-    public string Label => Device is null
-        ? "Auto — let the backend choose"
-        : string.IsNullOrWhiteSpace(Device.Kind)
-            ? Device.Name
-            : $"{Device.Name} ({Device.Kind})";
+    public string Label
+    {
+        get
+        {
+            if (Device is null)
+            {
+                return "Auto — let the backend choose";
+            }
+
+            return string.IsNullOrWhiteSpace(Device.Kind)
+                ? Device.Name
+                : $"{Device.Name} ({Device.Kind})";
+        }
+    }
 }

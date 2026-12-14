@@ -177,9 +177,10 @@ internal static partial class TranscribeCommand
         {
             string version = Backends.Version;
             string commit = Backends.VersionCommit;
+            string commitSuffix = string.IsNullOrEmpty(commit) ? string.Empty : $" ({commit})";
             stdout.WriteLine(string.IsNullOrEmpty(version)
                 ? "transcribe.cpp: version not reported by the library"
-                : $"transcribe.cpp {version}{(string.IsNullOrEmpty(commit) ? string.Empty : $" ({commit})")}");
+                : $"transcribe.cpp {version}{commitSuffix}");
         }
         catch (Exception ex) when (ex is DllNotFoundException or BadImageFormatException or EntryPointNotFoundException)
         {
@@ -213,74 +214,137 @@ internal static partial class TranscribeCommand
         }
 
         bool wroteHeader = false;
-        void Line(string label, string value)
-        {
-            if (string.IsNullOrEmpty(value))
-            {
-                return;
-            }
-
-            if (!wroteHeader)
-            {
-                stdout.WriteLine();
-                stdout.WriteLine("upstream catalog (transcribe.cpp, their measurements):");
-                wroteHeader = true;
-            }
-
-            stdout.WriteLine($"    {label,-14}: {value}");
-        }
-
-        List<UpstreamCatalog.Download>? downloads = record.Downloads;
-        if (downloads is { Count: > 0 })
-        {
-            Line("quantizations", string.Join(" \u00b7 ", downloads.Select(d =>
-                $"{d.Quant} {ModelSizeFormat.Format(d.SizeBytes)}")));
-        }
-
-        Dictionary<string, UpstreamCatalog.Capability>? caps = record.Capabilities;
-        if (caps is not null)
-        {
-            List<string> supported = caps.Where(kv => kv.Value.Supported).Select(kv => kv.Key).ToList();
-            if (supported.Count > 0)
-            {
-                bool anyVerified = caps.Any(kv => kv.Value.Supported && kv.Value.Verified);
-                Line("capabilities", string.Join(", ", supported)
-                    + (anyVerified ? string.Empty : " (unverified upstream)"));
-            }
-        }
-
-        UpstreamCatalog.Headline? headline = record.HeadlineBenchmark;
-        if (headline is not null)
-        {
-            // The headline dataset, and the quantization this manifest pins — the one
-            // the reader would actually download. Falling back to any quantization
-            // rather than reporting nothing: upstream measures several, and the row
-            // still says which one it is.
-            List<UpstreamCatalog.Accuracy> rows = record.AccuracyBenchmarks ?? new List<UpstreamCatalog.Accuracy>();
-            UpstreamCatalog.Accuracy? row = rows
-                .FirstOrDefault(a => Same(a, headline) && a.Quant == PinnedQuant(alias))
-                ?? rows.FirstOrDefault(a => Same(a, headline));
-
-            // The headline is an error rate (WER/CER/DER) for a recognizer and an
-            // accuracy for a language model; both are shown, each with its metric.
-            string? figure = row?.ErrPct is { } err ? $"{err:0.##} %"
-                : row?.AccPct is { } acc ? $"{acc:0.##} %"
-                : null;
-            if (row is not null && figure is not null)
-            {
-                string provenance = row.MeasurementProvenance ?? "engine build not recorded upstream";
-                Line("accuracy", $"{row.Metric?.ToUpperInvariant()} {figure} on {headline.Dataset} {headline.Split}, "
-                    + $"{headline.Language}, {row.Quant} \u2014 {provenance}");
-            }
-        }
-
-        static bool Same(UpstreamCatalog.Accuracy a, UpstreamCatalog.Headline h)
-            => string.Equals(a.Dataset, h.Dataset, StringComparison.OrdinalIgnoreCase)
-            && string.Equals(a.Language, h.Language, StringComparison.OrdinalIgnoreCase)
-            && string.Equals(a.Metric, h.Metric, StringComparison.OrdinalIgnoreCase);
-
-        static string? PinnedQuant(string alias) => ModelStore.Find(alias)?.Quant;
+        WriteUpstreamQuantizations(record, stdout, ref wroteHeader);
+        WriteUpstreamCapabilities(record, stdout, ref wroteHeader);
+        WriteUpstreamAccuracy(alias, record, stdout, ref wroteHeader);
     }
+
+    /// <summary>Writes upstream's published quantizations, when it has any.</summary>
+    private static void WriteUpstreamQuantizations(
+        UpstreamCatalog.Record record,
+        TextWriter stdout,
+        ref bool wroteHeader)
+    {
+        if (record.Downloads is { Count: > 0 } downloads)
+        {
+            WriteUpstreamLine(
+                stdout,
+                ref wroteHeader,
+                "quantizations",
+                string.Join(" \u00b7 ", downloads.Select(d => $"{d.Quant} {ModelSizeFormat.Format(d.SizeBytes)}")));
+        }
+    }
+
+    /// <summary>Writes upstream's capability flags, when it lists supported ones.</summary>
+    private static void WriteUpstreamCapabilities(
+        UpstreamCatalog.Record record,
+        TextWriter stdout,
+        ref bool wroteHeader)
+    {
+        if (record.Capabilities is not { } caps)
+        {
+            return;
+        }
+
+        List<string> supported = caps.Where(kv => kv.Value.Supported).Select(kv => kv.Key).ToList();
+        if (supported.Count == 0)
+        {
+            return;
+        }
+
+        bool anyVerified = caps.Any(kv => kv.Value.Supported && kv.Value.Verified);
+        WriteUpstreamLine(
+            stdout,
+            ref wroteHeader,
+            "capabilities",
+            string.Join(", ", supported) + (anyVerified ? string.Empty : " (unverified upstream)"));
+    }
+
+    /// <summary>Writes the headline benchmark, matched to the quantization the manifest pins.</summary>
+    private static void WriteUpstreamAccuracy(
+        string alias,
+        UpstreamCatalog.Record record,
+        TextWriter stdout,
+        ref bool wroteHeader)
+    {
+        UpstreamCatalog.Headline? headline = record.HeadlineBenchmark;
+        if (headline is null)
+        {
+            return;
+        }
+
+        // The headline dataset, and the quantization this manifest pins — the one
+        // the reader would actually download. Falling back to any quantization
+        // rather than reporting nothing: upstream measures several, and the row
+        // still says which one it is.
+        UpstreamCatalog.Accuracy? row = FindHeadlineRow(alias, record, headline);
+
+        // The headline is an error rate (WER/CER/DER) for a recognizer and an
+        // accuracy for a language model; both are shown, each with its metric.
+        string? figure = HeadlineFigure(row);
+        if (row is null || figure is null)
+        {
+            return;
+        }
+
+        string provenance = row.MeasurementProvenance ?? "engine build not recorded upstream";
+        WriteUpstreamLine(
+            stdout,
+            ref wroteHeader,
+            "accuracy",
+            $"{row.Metric?.ToUpperInvariant()} {figure} on {headline.Dataset} {headline.Split}, "
+                + $"{headline.Language}, {row.Quant} \u2014 {provenance}");
+    }
+
+    /// <summary>The benchmark row for the headline, preferring the pinned quantization.</summary>
+    private static UpstreamCatalog.Accuracy? FindHeadlineRow(
+        string alias,
+        UpstreamCatalog.Record record,
+        UpstreamCatalog.Headline headline)
+    {
+        List<UpstreamCatalog.Accuracy> rows = record.AccuracyBenchmarks ?? new List<UpstreamCatalog.Accuracy>();
+        return rows.FirstOrDefault(a => Same(a, headline) && a.Quant == PinnedQuant(alias))
+            ?? rows.FirstOrDefault(a => Same(a, headline));
+    }
+
+    /// <summary>The headline figure, as an error rate when upstream reports one.</summary>
+    private static string? HeadlineFigure(UpstreamCatalog.Accuracy? row)
+    {
+        if (row?.ErrPct is { } err)
+        {
+            return $"{err:0.##} %";
+        }
+
+        return row?.AccPct is { } acc ? $"{acc:0.##} %" : null;
+    }
+
+    /// <summary>
+    /// Writes one upstream line, printing the section header before the first
+    /// non-empty one.
+    /// </summary>
+    private static void WriteUpstreamLine(TextWriter stdout, ref bool wroteHeader, string label, string value)
+    {
+        if (string.IsNullOrEmpty(value))
+        {
+            return;
+        }
+
+        if (!wroteHeader)
+        {
+            stdout.WriteLine();
+            stdout.WriteLine("upstream catalog (transcribe.cpp, their measurements):");
+            wroteHeader = true;
+        }
+
+        stdout.WriteLine($"    {label,-14}: {value}");
+    }
+
+    private static bool Same(UpstreamCatalog.Accuracy a, UpstreamCatalog.Headline h)
+        => string.Equals(a.Dataset, h.Dataset, StringComparison.OrdinalIgnoreCase)
+        && string.Equals(a.Language, h.Language, StringComparison.OrdinalIgnoreCase)
+        && string.Equals(a.Metric, h.Metric, StringComparison.OrdinalIgnoreCase);
+
+    private static string? PinnedQuant(string alias) => ModelStore.Find(alias)?.Quant;
 
     /// <summary>
     /// Runs one command. Returns the process exit code: 0 on success, 1 on a
@@ -308,68 +372,9 @@ internal static partial class TranscribeCommand
 
     private static int RunCore(string[] args, TextWriter stdout, TextWriter stderr)
     {
-        // First, because it must work even when the native library is missing or
-        // a backend fails to initialise: a bug report needs both versions.
-        if (Has(args, "--version"))
+        if (TryRunImmediateCommand(args, stdout, stderr, out int immediateCode))
         {
-            WriteVersion(stdout);
-            return 0;
-        }
-
-        if (Has(args, "--doctor"))
-        {
-            return Doctor.Run(
-                stdout,
-                stderr,
-                json: Has(args, "--json"),
-                verifyCache: Has(args, "--verify-cache"));
-        }
-
-        // Flags answered without touching the model or the network.
-        if (Has(args, "--list-models"))
-        {
-            ModelStore.List(stdout);
-            return 0;
-        }
-
-        if (Has(args, "--model-info"))
-        {
-            string alias = CliOptions.ValueAfter(args, "--model-info") ?? string.Empty;
-            if (!ModelStore.Info(alias, stdout, stderr))
-            {
-                return 1;
-            }
-
-            PrintUpstreamCatalog(alias, stdout);
-            return 0;
-        }
-
-        if (Has(args, "--cache-size"))
-        {
-            PrintCacheSize(stdout);
-            return 0;
-        }
-
-        if (Has(args, "--remove-model"))
-        {
-            string alias = CliOptions.ValueAfter(args, "--remove-model") ?? string.Empty;
-            return RemoveCachedModel(alias, stdout, stderr);
-        }
-
-        if (Has(args, "--list-devices"))
-        {
-            // Needs the backends registered, so it cannot be answered from the
-            // manifest like --list-models. Handled before any model resolution so
-            // it never triggers a download.
-            Backends.InitDefault();
-            stdout.WriteLine(DeviceSelection.FormatDevices(Backends.EnumerateDevices()));
-            return 0;
-        }
-
-        if (args.Length == 0 || Has(args, "--help") || Has(args, "-h"))
-        {
-            stdout.WriteLine(HelpText);
-            return args.Length == 0 ? 1 : 0;
+            return immediateCode;
         }
 
         if (!CliOptions.TryParse(args, out CliOptions? options, out string? parseError))
@@ -392,38 +397,20 @@ internal static partial class TranscribeCommand
             return 1;
         }
 
-        // A forced backend that this build/machine does not have fails here rather
-        // than silently landing on another one: the upstream returns ERR_BACKEND, and
-        // quietly using the CPU would misreport what actually ran.
-        if (choice.Device is null && options.Backend != BackendRequest.BackendAuto && !Backends.BackendAvailable(options.Backend))
+        if (!TryCheckCompute(devices, options, choice, stderr))
         {
-            stderr.WriteLine($"--backend {options.BackendName} is not available in this build or on this machine.");
-            stderr.WriteLine(devices.Count == 0 ? "No compute device is registered." : DeviceSelection.FormatDevices(devices));
             return 1;
         }
 
-        string modelPath;
-        try
+        string? modelPath = ResolveModelPath(options, stderr);
+        if (modelPath is null)
         {
-            modelPath = ModelStore.Resolve(options.ModelSpec, options.Quant, stderr);
-        }
-        catch (Exception ex) when (ex is IOException or HttpRequestException)
-        {
-            // Unknown alias/spec, download failure, checksum mismatch: report and stop.
-            stderr.WriteLine(ex.Message);
             return 1;
         }
 
-        PcmSource pcmSource;
-        try
+        PcmSource? pcmSource = OpenAudio(options.AudioPath, stderr);
+        if (pcmSource is null)
         {
-            pcmSource = AudioLoader.Open(options.AudioPath);
-        }
-        catch (Exception ex) when (ex is AudioLoadException or IOException or UnauthorizedAccessException)
-        {
-            // A file that is neither a readable WAV nor decodable by ffmpeg, or
-            // no ffmpeg at all: one line, not a .NET stack trace.
-            stderr.WriteLine(ex.Message);
             return 1;
         }
 
@@ -434,6 +421,152 @@ internal static partial class TranscribeCommand
         using (pcmSource)
         {
             return RunWithAudio(stdout, stderr, options, modelPath, choice, pcmSource);
+        }
+    }
+
+    /// <summary>
+    /// Runs the commands answered before the options are parsed: version, doctor,
+    /// the model catalog and the device list. Returns true when one ran, with its
+    /// exit code.
+    /// </summary>
+    private static bool TryRunImmediateCommand(string[] args, TextWriter stdout, TextWriter stderr, out int exitCode)
+    {
+        // --version comes first, because it must work even when the native library
+        // is missing or a backend fails to initialise: a bug report needs both
+        // versions.
+        if (Has(args, "--version"))
+        {
+            WriteVersion(stdout);
+            exitCode = 0;
+            return true;
+        }
+
+        if (Has(args, "--doctor"))
+        {
+            exitCode = Doctor.Run(
+                stdout,
+                stderr,
+                json: Has(args, "--json"),
+                verifyCache: Has(args, "--verify-cache"));
+            return true;
+        }
+
+        // Flags answered without touching the model or the network.
+        if (Has(args, "--list-models"))
+        {
+            ModelStore.List(stdout);
+            exitCode = 0;
+            return true;
+        }
+
+        if (Has(args, "--model-info"))
+        {
+            exitCode = PrintModelInfo(args, stdout, stderr);
+            return true;
+        }
+
+        if (Has(args, "--cache-size"))
+        {
+            PrintCacheSize(stdout);
+            exitCode = 0;
+            return true;
+        }
+
+        if (Has(args, "--remove-model"))
+        {
+            string alias = CliOptions.ValueAfter(args, "--remove-model") ?? string.Empty;
+            exitCode = RemoveCachedModel(alias, stdout, stderr);
+            return true;
+        }
+
+        if (Has(args, "--list-devices"))
+        {
+            // Needs the backends registered, so it cannot be answered from the
+            // manifest like --list-models. Handled before any model resolution so
+            // it never triggers a download.
+            Backends.InitDefault();
+            stdout.WriteLine(DeviceSelection.FormatDevices(Backends.EnumerateDevices()));
+            exitCode = 0;
+            return true;
+        }
+
+        if (args.Length == 0 || Has(args, "--help") || Has(args, "-h"))
+        {
+            stdout.WriteLine(HelpText);
+            exitCode = args.Length == 0 ? 1 : 0;
+            return true;
+        }
+
+        exitCode = 0;
+        return false;
+    }
+
+    /// <summary>Prints one alias' manifest entry, then what upstream's catalog adds.</summary>
+    private static int PrintModelInfo(string[] args, TextWriter stdout, TextWriter stderr)
+    {
+        string alias = CliOptions.ValueAfter(args, "--model-info") ?? string.Empty;
+        if (!ModelStore.Info(alias, stdout, stderr))
+        {
+            return 1;
+        }
+
+        PrintUpstreamCatalog(alias, stdout);
+        return 0;
+    }
+
+    /// <summary>
+    /// Rejects a forced backend this build or machine does not have, rather than
+    /// silently landing on another one.
+    /// </summary>
+    private static bool TryCheckCompute(
+        IReadOnlyList<BackendDevice> devices,
+        CliOptions options,
+        DeviceChoice choice,
+        TextWriter stderr)
+    {
+        // A forced backend that this build/machine does not have fails here rather
+        // than silently landing on another one: the upstream returns ERR_BACKEND, and
+        // quietly using the CPU would misreport what actually ran.
+        if (choice.Device is not null
+            || options.Backend == BackendRequest.BackendAuto
+            || Backends.BackendAvailable(options.Backend))
+        {
+            return true;
+        }
+
+        stderr.WriteLine($"--backend {options.BackendName} is not available in this build or on this machine.");
+        stderr.WriteLine(devices.Count == 0 ? "No compute device is registered." : DeviceSelection.FormatDevices(devices));
+        return false;
+    }
+
+    /// <summary>Resolves the model, reporting a download or checksum failure.</summary>
+    private static string? ResolveModelPath(CliOptions options, TextWriter stderr)
+    {
+        try
+        {
+            return ModelStore.Resolve(options.ModelSpec, options.Quant, stderr);
+        }
+        catch (Exception ex) when (ex is IOException or HttpRequestException)
+        {
+            // Unknown alias/spec, download failure, checksum mismatch: report and stop.
+            stderr.WriteLine(ex.Message);
+            return null;
+        }
+    }
+
+    /// <summary>Opens the input, reporting an undecodable file or a missing ffmpeg.</summary>
+    private static PcmSource? OpenAudio(string audioPath, TextWriter stderr)
+    {
+        try
+        {
+            return AudioLoader.Open(audioPath);
+        }
+        catch (Exception ex) when (ex is AudioLoadException or IOException or UnauthorizedAccessException)
+        {
+            // A file that is neither a readable WAV nor decodable by ffmpeg, or
+            // no ffmpeg at all: one line, not a .NET stack trace.
+            stderr.WriteLine(ex.Message);
+            return null;
         }
     }
 
@@ -603,8 +736,11 @@ internal static partial class TranscribeCommand
         }
 
         WriteRoleReport(options, stdout, w => RoleReportWriter.WriteVad(
-            w, options.Format, options.AudioPath, modelLabel,
-            TimeSpan.FromSeconds(audioSec), result.Segments, result.FrameCount, info.SampleRate, DateTime.Now));
+            w, options.Format,
+            new RoleReportWriter.VadRun(
+                options.AudioPath, modelLabel, TimeSpan.FromSeconds(audioSec),
+                result.Segments, result.FrameCount, info.SampleRate),
+            DateTime.Now));
 
         stdout.WriteLine($"\n  total : {Fmt.Dur(sw.Elapsed.TotalSeconds)} for {Fmt.Dur(audioSec)} audio");
         return 0;
@@ -682,17 +818,7 @@ internal static partial class TranscribeCommand
             : new StreamWriter(path, append: false, new UTF8Encoding(false)) { AutoFlush = true };
 
     private static bool Has(string[] args, string name)
-    {
-        foreach (string arg in args)
-        {
-            if (string.Equals(arg, name, StringComparison.Ordinal))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
+        => args.Any(arg => string.Equals(arg, name, StringComparison.Ordinal));
 
     // Reports the backend the model ACTUALLY landed on (transcribe_model_backend
     // plus the resolved device), not the one that was requested, so "GPU active"

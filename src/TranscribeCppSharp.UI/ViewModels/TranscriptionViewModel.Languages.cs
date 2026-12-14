@@ -20,33 +20,14 @@ public partial class TranscriptionViewModel
     /// from the selected model: the language is chosen first and filters the
     /// models, so it must stand on its own.
     /// </summary>
+    private static readonly string[] FallbackLanguageCodes =
+        ["en", "fr", "de", "es", "it", "pt", "ru", "zh", "ja", "ko"];
+
     private void RebuildGlobalLanguages()
     {
-        var codes = new HashSet<string>(StringComparer.Ordinal);
-        foreach (string alias in DownloadedModelCatalog.Aliases())
-        {
-            var langs = UpstreamCatalog.Read(alias)?.Languages;
-            if (langs is not null)
-            {
-                foreach (string l in langs)
-                {
-                    if (!string.IsNullOrWhiteSpace(l))
-                    {
-                        codes.Add(l);
-                    }
-                }
-            }
-        }
-
-        bool anyLangDetect = DownloadedModelCatalog.Aliases().Any(a =>
-        {
-            var rec = UpstreamCatalog.Read(a);
-            return rec?.Capabilities is not null
-                && rec.Capabilities.TryGetValue("lang_detect", out var cap)
-                && cap.Supported;
-        });
-
-        foreach (string f in new[] { "en", "fr", "de", "es", "it", "pt", "ru", "zh", "ja", "ko" })
+        HashSet<string> codes = CollectDownloadedLanguageCodes();
+        bool anyLangDetect = AnyDownloadedModelDetectsLanguage();
+        foreach (string f in FallbackLanguageCodes)
         {
             codes.Add(f);
         }
@@ -54,32 +35,7 @@ public partial class TranscriptionViewModel
         _syncingLanguage = true;
         try
         {
-            AvailableLanguages.Clear();
-            if (anyLangDetect)
-            {
-                AvailableLanguages.Add("auto");
-            }
-            // Keep the familiar fallback order first (en, fr, ...), so the default
-            // language stays the first entry and existing selections survive.
-            foreach (string f in new[] { "en", "fr", "de", "es", "it", "pt", "ru", "zh", "ja", "ko" })
-            {
-                if (codes.Contains(f))
-                {
-                    AvailableLanguages.Add(f);
-                }
-            }
-            foreach (string c in codes)
-            {
-                if (!string.Equals(c, "auto", StringComparison.Ordinal)
-                    && !new[] { "en", "fr", "de", "es", "it", "pt", "ru", "zh", "ja", "ko" }.Contains(c))
-                {
-                    AvailableLanguages.Add(c);
-                }
-            }
-            if (AvailableLanguages.Count == 0)
-            {
-                AvailableLanguages.Add("en");
-            }
+            FillAvailableLanguages(anyLangDetect, codes);
             // "auto" is allowed to stay even when no downloaded model declares
             // language detection: the warning logic and the run treat it as a
             // distinct choice, and resetting it here would silently change the
@@ -87,7 +43,7 @@ public partial class TranscriptionViewModel
             if (!string.Equals(Language, "auto", StringComparison.Ordinal)
                 && !AvailableLanguages.Contains(Language))
             {
-                Language = AvailableLanguages.First();
+                Language = AvailableLanguages[0];
             }
 
             // Re-push the selection: rebuilding the list drops the ComboBox's
@@ -101,6 +57,63 @@ public partial class TranscriptionViewModel
         }
     }
 
+    /// <summary>The languages declared by downloaded models, blank entries dropped.</summary>
+    private static HashSet<string> CollectDownloadedLanguageCodes()
+    {
+        var codes = new HashSet<string>(StringComparer.Ordinal);
+        foreach (string alias in DownloadedModelCatalog.Aliases())
+        {
+            var langs = UpstreamCatalog.Read(alias)?.Languages;
+            if (langs is not null)
+            {
+                foreach (string l in langs.Where(l => !string.IsNullOrWhiteSpace(l)))
+                {
+                    codes.Add(l);
+                }
+            }
+        }
+        return codes;
+    }
+
+    /// <summary>Whether any downloaded model reports language detection.</summary>
+    private static bool AnyDownloadedModelDetectsLanguage()
+        => DownloadedModelCatalog.Aliases().Any(a =>
+        {
+            var rec = UpstreamCatalog.Read(a);
+            return rec?.Capabilities is not null
+                && rec.Capabilities.TryGetValue("lang_detect", out var cap)
+                && cap.Supported;
+        });
+
+    /// <summary>
+    /// Rebuilds the picker items: "auto" first when supported, then the familiar
+    /// fallback order, then the rest of what the catalogue declared.
+    /// </summary>
+    private void FillAvailableLanguages(bool anyLangDetect, HashSet<string> codes)
+    {
+        AvailableLanguages.Clear();
+        if (anyLangDetect)
+        {
+            AvailableLanguages.Add("auto");
+        }
+        // Keep the familiar fallback order first (en, fr, ...), so the default
+        // language stays the first entry and existing selections survive.
+        foreach (string f in FallbackLanguageCodes.Where(codes.Contains))
+        {
+            AvailableLanguages.Add(f);
+        }
+        foreach (string c in codes.Where(c =>
+            !string.Equals(c, "auto", StringComparison.Ordinal)
+            && !FallbackLanguageCodes.Contains(c)))
+        {
+            AvailableLanguages.Add(c);
+        }
+        if (AvailableLanguages.Count == 0)
+        {
+            AvailableLanguages.Add("en");
+        }
+    }
+
     private void UpdateAvailableLanguages(ModelCapabilitySnapshot? capabilities)
     {
         // The language list is now global (chosen first). The probe only
@@ -111,12 +124,10 @@ public partial class TranscriptionViewModel
             return;
         }
 
-        foreach (string lang in capabilities.Languages)
+        foreach (string lang in capabilities.Languages
+            .Where(lang => !string.IsNullOrWhiteSpace(lang) && !AvailableLanguages.Contains(lang)))
         {
-            if (!string.IsNullOrWhiteSpace(lang) && !AvailableLanguages.Contains(lang))
-            {
-                AvailableLanguages.Add(lang);
-            }
+            AvailableLanguages.Add(lang);
         }
         if (capabilities.SupportsLanguageDetect && !AvailableLanguages.Contains("auto"))
         {
@@ -130,8 +141,17 @@ public partial class TranscriptionViewModel
             AvailableLanguages.Add("en");
         }
 
-        // If the model does not accept the chosen language, fall back to the
-        // first one it does accept (or "en" when it declares nothing).
+        RepairLanguageSelection(capabilities);
+
+        OnPropertyChanged(nameof(Language));
+    }
+
+    /// <summary>
+    /// Re-seats the chosen language when the model does not accept it: the first
+    /// one it does accept, or "en" when it declares nothing.
+    /// </summary>
+    private void RepairLanguageSelection(ModelCapabilitySnapshot capabilities)
+    {
         if (capabilities.Languages.Count > 0
             && !capabilities.Languages.Contains(Language)
             && !string.Equals(Language, "auto", StringComparison.Ordinal))
@@ -141,12 +161,15 @@ public partial class TranscriptionViewModel
         else if (string.Equals(Language, "auto", StringComparison.Ordinal)
                  && !capabilities.SupportsLanguageDetect)
         {
-            Language = capabilities.Languages.Count > 0
-                ? capabilities.Languages[0]
-                : (AvailableLanguages.Contains("en") ? "en" : AvailableLanguages[0]);
+            if (capabilities.Languages.Count > 0)
+            {
+                Language = capabilities.Languages[0];
+            }
+            else
+            {
+                Language = AvailableLanguages.Contains("en") ? "en" : AvailableLanguages[0];
+            }
         }
-
-        OnPropertyChanged(nameof(Language));
     }
 
     /// <summary>
@@ -174,12 +197,10 @@ public partial class TranscriptionViewModel
         TargetOptions.Add(DefaultTargetOption);
         if (capabilities is not null)
         {
-            foreach (string code in capabilities.TranslateTargetLanguages)
+            foreach (string code in capabilities.TranslateTargetLanguages
+                .Where(code => !string.IsNullOrEmpty(code)))
             {
-                if (!string.IsNullOrEmpty(code))
-                {
-                    TargetOptions.Add(new TargetOption(code, code));
-                }
+                TargetOptions.Add(new TargetOption(code, code));
             }
         }
 

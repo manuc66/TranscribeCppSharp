@@ -102,9 +102,11 @@ public partial class VoicesViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(RemoveAllLabel))]
     private bool _confirmClearAll;
 
-    public bool ShowStatus => StatusMessage.Length > 0;
+    // Bound from VoicesView.axaml; a static member is not reachable through the DataContext.
+    public bool ShowStatus => StatusMessage.Length > 0; // NOSONAR S2325
     public bool HasProfiles => Profiles.Count > 0;
-    public bool HasVoiceModel => !string.IsNullOrWhiteSpace(ModelPath);
+    // Reads the generated ModelPath instance property; it cannot be static.
+    public bool HasVoiceModel => !string.IsNullOrWhiteSpace(ModelPath); // NOSONAR S2325
     public bool NeedsVoiceModel => !HasVoiceModel;
     public bool HasCurrentResult => _currentResult is { } result
         && (result.SpeakerSegments.Any(turn => turn.SpeakerId != 0)
@@ -120,8 +122,10 @@ public partial class VoicesViewModel : ObservableObject
     public string CurrentAudioName => string.IsNullOrEmpty(_currentAudioPath)
         ? "No transcript open"
         : Path.GetFileName(_currentAudioPath);
-    public string RemoveAllLabel => ConfirmClearAll ? "Confirm delete all" : "Delete all voices";
-    public VoiceprintSettings CurrentSettings => new(Backend, ModelPath.Trim(), ModelId.Trim(), NullIfBlank(ModelSha256));
+    // Bound from VoicesView.axaml; a static member is not reachable through the DataContext.
+    public string RemoveAllLabel => ConfirmClearAll ? "Confirm delete all" : "Delete all voices"; // NOSONAR S2325
+    // Reads the generated Backend/ModelPath/ModelId instance properties; it cannot be static.
+    public VoiceprintSettings CurrentSettings => new(Backend, ModelPath.Trim(), ModelId.Trim(), NullIfBlank(ModelSha256)); // NOSONAR S2325
 
     public string SettingsProblem
     {
@@ -146,7 +150,8 @@ public partial class VoicesViewModel : ObservableObject
         }
     }
 
-    public bool CanEnroll => !IsBusy
+    // Bound from VoicesView.axaml; a static member is not reachable through the DataContext.
+    public bool CanEnroll => !IsBusy // NOSONAR S2325
         && !string.IsNullOrWhiteSpace(EnrollmentName)
         && !string.IsNullOrWhiteSpace(EnrollmentAudioPath)
         && !string.IsNullOrWhiteSpace(ModelPath)

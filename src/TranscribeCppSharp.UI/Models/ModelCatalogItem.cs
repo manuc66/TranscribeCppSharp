@@ -15,6 +15,9 @@ namespace TranscribeCppSharp.UI.Models;
 /// </remarks>
 public class ModelCatalogItem : System.ComponentModel.INotifyPropertyChanged
 {
+    private const string DiarizeRoleKey = "diarize";
+    private const string LoadedRoleCaveat = "The loaded model reports its own role.";
+
     public ModelCatalogItem(ModelDescriptor descriptor)
     {
         Descriptor = descriptor ?? throw new ArgumentNullException(nameof(descriptor));
@@ -200,7 +203,7 @@ public class ModelCatalogItem : System.ComponentModel.INotifyPropertyChanged
     public string RoleText => RoleKey switch
     {
         "asr" => "ASR",
-        "diarize" => "Diarization",
+        DiarizeRoleKey => "Diarization",
         "langid" => "Language ID",
         "vad" => "Speech detection",
         null => "unknown",
@@ -219,15 +222,15 @@ public class ModelCatalogItem : System.ComponentModel.INotifyPropertyChanged
     {
         "asr" => "Role: speech recognition (ASR) — per transcribe.cpp's catalog, "
             + "which leaves the role implicit for ASR models. The loaded model reports its own role.",
-        "diarize" => "Role: speaker diarization — per transcribe.cpp's catalog. "
-            + "The loaded model reports its own role.",
+        DiarizeRoleKey => "Role: speaker diarization — per transcribe.cpp's catalog. "
+            + LoadedRoleCaveat,
         "langid" => "Role: language identification — per transcribe.cpp's catalog. "
-            + "The loaded model reports its own role.",
+            + LoadedRoleCaveat,
         "vad" => "Role: speech detection — per transcribe.cpp's catalog. "
-            + "The loaded model reports its own role.",
+            + LoadedRoleCaveat,
         null => "Role: unknown — no catalog record for this model.",
         _ => $"Role: {RoleKey} — per transcribe.cpp's catalog. "
-            + "The loaded model reports its own role.",
+            + LoadedRoleCaveat,
     };
 
     /// <summary>
@@ -355,8 +358,9 @@ public class ModelCatalogItem : System.ComponentModel.INotifyPropertyChanged
                 return string.Empty;
             }
 
+            ArgumentNullException.ThrowIfNull(headline);
             string measured = row.MeasurementProvenance ?? "engine build not recorded upstream";
-            return $"{row.Metric?.ToUpperInvariant()} {row.ErrPct:0.##} % on {headline!.Dataset} " +
+            return $"{row.Metric?.ToUpperInvariant()} {row.ErrPct:0.##} % on {headline.Dataset} " +
                 $"{headline.Split}, {headline.Language}, {row.Quant ?? Descriptor.Quant} — " +
                 $"measured by transcribe.cpp ({measured}). Useful for narrowing the field, " +
                 "but not a measurement of your audio.";
@@ -387,19 +391,31 @@ public class ModelCatalogItem : System.ComponentModel.INotifyPropertyChanged
             // The headline is an error rate (WER/CER/DER) for a recognizer and an
             // accuracy for a language model; both are "the one figure upstream says
             // to quote", so both are shown, each with its own metric named.
-            string? figure = row.ErrPct is { } err ? $"{err:0.##} %"
-                : row.AccPct is { } acc ? $"{acc:0.##} %"
-                : null;
+            string? figure;
+            if (row.ErrPct is { } err)
+            {
+                figure = $"{err:0.##} %";
+            }
+            else if (row.AccPct is { } acc)
+            {
+                figure = $"{acc:0.##} %";
+            }
+            else
+            {
+                figure = null;
+            }
+
             if (figure is null)
             {
                 return string.Empty;
             }
 
+            ArgumentNullException.ThrowIfNull(headline);
             string measured = row.MeasurementProvenance is null
                 ? "engine build not recorded upstream"
                 : row.MeasurementProvenance;
             return $"{row.Metric?.ToUpperInvariant()} {figure} — upstream, " +
-                $"{headline!.Dataset} {headline.Split}, {headline.Language}, " +
+                $"{headline.Dataset} {headline.Split}, {headline.Language}, " +
                 $"{row.Quant ?? Descriptor.Quant} · {measured}";
         }
     }
@@ -417,7 +433,7 @@ public class ModelCatalogItem : System.ComponentModel.INotifyPropertyChanged
     /// capabilities line is legitimately empty.
     /// </summary>
     internal bool HasSupportedCapability
-        => Upstream?.Capabilities?.Values.Any(c => c.Supported) == true;
+        => Upstream?.Capabilities?.Values.Any(c => c.Supported) ?? false;
 
     /// <summary>
     /// Whether upstream records this capability as supported for this model.
@@ -429,8 +445,12 @@ public class ModelCatalogItem : System.ComponentModel.INotifyPropertyChanged
     /// that has the feature.
     /// </returns>
     public bool Supports(string capability)
-        => Upstream?.Capabilities?.TryGetValue(capability, out UpstreamCatalog.Capability? cap) == true
-        && cap.Supported;
+    {
+        Dictionary<string, UpstreamCatalog.Capability>? caps = Upstream?.Capabilities;
+        return caps is not null
+            && caps.TryGetValue(capability, out UpstreamCatalog.Capability? cap)
+            && cap.Supported;
+    }
 
     /// <summary>True when the weights are on disk and verified.</summary>
     public bool IsCached { get; private set; }
@@ -562,7 +582,7 @@ public class ModelCatalogItem : System.ComponentModel.INotifyPropertyChanged
         get
         {
             Dictionary<string, UpstreamCatalog.Capability>? caps = Upstream?.Capabilities;
-            if (caps is null || !caps.TryGetValue("diarize", out UpstreamCatalog.Capability? cap))
+            if (caps is null || !caps.TryGetValue(DiarizeRoleKey, out UpstreamCatalog.Capability? cap))
             {
                 return null;
             }
@@ -598,8 +618,15 @@ public class ModelCatalogItem : System.ComponentModel.INotifyPropertyChanged
 
     /// <summary>True when upstream records the capability as checked, not merely claimed.</summary>
     private bool UpstreamDiarizationVerified
-        => Upstream?.Capabilities?.TryGetValue("diarize", out UpstreamCatalog.Capability? cap) == true
-        && cap.Verified;
+    {
+        get
+        {
+            Dictionary<string, UpstreamCatalog.Capability>? caps = Upstream?.Capabilities;
+            return caps is not null
+                && caps.TryGetValue(DiarizeRoleKey, out UpstreamCatalog.Capability? cap)
+                && cap.Verified;
+        }
+    }
 
     public string DiarizationText => Diarization switch
     {

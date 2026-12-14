@@ -67,181 +67,31 @@ public sealed class MeetingSpeakerResolver
             options.MaxSnippetMs,
             options.AudioQuality);
 
-        UnknownSpeakerTracker? tracker = unknownSpeakerStore is not null && options.PersistUnknownSpeakers
-            ? new UnknownSpeakerTracker(
-                unknownSpeakerStore,
-                embedder.ModelId,
-                options.IdentityPolicy,
-                voiceprintStore,
-                options: null,
-                modelSha256: options.ModelSha256)
-            : null;
+        UnknownSpeakerTracker? tracker = CreateTracker();
 
         var states = new List<SpeakerResolutionState>();
         var diagnostics = new List<MeetingSpeakerSnippetDiagnostic>();
-
         foreach (SpeakerTalkStats speaker in analytics.Speakers)
         {
-            List<SpeakerSnippet> candidates = snippets
-                .Where(s => s.RunSpeakerId == speaker.SpeakerId)
-                .OrderByDescending(s => s.Pcm16kMono.Length)
-                .ThenBy(s => s.Start)
-                .Take(options.MaxSnippetsPerSpeaker)
-                .ToList();
-            double[] overlapRatios = candidates.Select(snippet => OverlapRatio(snippet, turns)).ToArray();
-            List<int> eligibleIndices = Enumerable.Range(0, candidates.Count)
-                .Where(index => options.MaxSnippetOverlapRatio is not { } maximum || overlapRatios[index] <= maximum)
-                .ToList();
-
-            SpeakerMatch match;
-            SpeakerSnippet? primary = null;
-            float[]? primaryEmbedding = null;
-            double evidenceScore = double.NaN;
-            VoiceprintMatchDetail? detail = null;
-
-            if (eligibleIndices.Count == 0)
-            {
-                match = SpeakerMatch.Unknown();
-            }
-            else
-            {
-                List<SpeakerSnippet> eligibleSnippets = eligibleIndices.Select(index => candidates[index]).ToList();
-                int embeddingCount = Math.Min(eligibleSnippets.Count, 1 + options.IdentityPolicy.MaxRechecks);
-                var embeddings = new List<float[]>(embeddingCount);
-                for (int i = 0; i < embeddingCount; i++)
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    embeddings.Add(await embedder.EmbedAsync(eligibleSnippets[i].Pcm16kMono, cancellationToken).ConfigureAwait(false));
-                }
-
-                primary = eligibleSnippets[0];
-                primaryEmbedding = embeddings[0];
-                detail = VoiceprintMatcher.MatchWithRechecksDetailed(
-                    primaryEmbedding,
-                    embedder.ModelId,
-                    voiceprints,
-                    options.IdentityPolicy,
-                    embeddings.Skip(1).ToArray(),
-                    options.EnrollmentAggregation,
-                    options.ScoreNormalization);
-                match = detail.Best;
-                if (options.QueryAggregation == SpeakerQueryAggregation.Best)
-                {
-                    double[] scores = detail.SnippetMatches
-                        .Where(item => item.Match.Decision == SpeakerIdentityDecision.Known
-                            && string.Equals(item.Match.PersonId, match.PersonId, StringComparison.Ordinal))
-                        .Select(item => item.Match.EffectiveScore)
-                        .Where(double.IsFinite)
-                        .ToArray();
-                    evidenceScore = scores.Length > 0 ? scores.Average() : double.NaN;
-                }
-                else
-                {
-                    float[] aggregate = AggregateEmbeddings(embeddings, options.QueryAggregation);
-                    match = VoiceprintMatcher.Match(aggregate, embedder.ModelId, voiceprints, options.IdentityPolicy, options.EnrollmentAggregation, options.ScoreNormalization)
-                        with { ReverifiedCount = detail.Best.ReverifiedCount };
-                    evidenceScore = double.IsFinite(match.EffectiveScore) ? match.EffectiveScore : double.NaN;
-                }
-            }
-
-            for (int i = 0; i < candidates.Count; i++)
-            {
-                SpeakerSnippet snippet = candidates[i];
-                int eligiblePosition = eligibleIndices.IndexOf(i);
-                bool eligible = eligiblePosition >= 0;
-                int embeddingCount = Math.Min(eligibleIndices.Count, 1 + options.IdentityPolicy.MaxRechecks);
-                bool embedded = eligible && eligiblePosition < embeddingCount;
-                VoiceprintSnippetMatch? snippetMatch = embedded
-                    ? detail!.SnippetMatches.FirstOrDefault(item => item.SnippetIndex == eligiblePosition)
-                    : null;
-                diagnostics.Add(new MeetingSpeakerSnippetDiagnostic(
-                    speaker.SpeakerId,
-                    i,
-                    candidates.Count,
-                    embedded,
-                    snippet.Start,
-                    snippet.End,
-                    snippet.Pcm16kMono.Length,
-                    snippet.Pcm16kMono.Length * 1000.0 / embedder.SampleRate,
-                    overlapRatios[i],
-                    snippet.DiarizationProbability,
-                    snippet.Quality,
-                    snippetMatch?.Match,
-                    embedded && options.QueryAggregation == SpeakerQueryAggregation.Best && detail!.WinningSnippetIndex == eligiblePosition,
-                    !eligible ? "overlap" : embedded ? null : "recheck-budget",
-                    snippet.ExtractedStart,
-                    snippet.ExtractedEnd));
-            }
-
-            states.Add(new SpeakerResolutionState(speaker, match, primary, primaryEmbedding, evidenceScore));
+            states.Add(await ResolveSpeakerAsync(speaker, snippets, turns, voiceprints, diagnostics, cancellationToken)
+                .ConfigureAwait(false));
         }
 
-        var policyRejectedSpeakerIds = new HashSet<int>();
-        if (options.RejectDuplicatePersonMatches)
-        {
-            foreach (IGrouping<string?, SpeakerResolutionState> group in states
-                .Where(state => state.Match.Decision == SpeakerIdentityDecision.Known && state.Match.PersonId is not null)
-                .GroupBy(state => state.Match.PersonId, StringComparer.Ordinal))
-            {
-                if (group.Count() < 2)
-                {
-                    continue;
-                }
-
-                SpeakerResolutionState keeper = group
-                    .OrderByDescending(state => state.EvidenceScore)
-                    .ThenByDescending(state => state.Match.Margin)
-                    .ThenBy(state => state.Speaker.SpeakerId)
-                    .First();
-                foreach (SpeakerResolutionState duplicate in group.Where(state => !ReferenceEquals(state, keeper)))
-                {
-                    int index = states.IndexOf(duplicate);
-                    states[index] = duplicate with { Match = duplicate.Match with { Decision = SpeakerIdentityDecision.Ambiguous } };
-                    policyRejectedSpeakerIds.Add(duplicate.Speaker.SpeakerId);
-                }
-            }
-        }
+        HashSet<int> policyRejectedSpeakerIds = ApplyDuplicatePersonPolicy(states);
 
         var identities = new List<SpeakerIdentity>();
         var labels = new List<MeetingSpeakerLabel>();
         var unknowns = new List<UnknownSpeaker>();
         foreach (SpeakerResolutionState state in states)
         {
-            SpeakerMatch match = state.Match;
-            identities.Add(new SpeakerIdentity(state.Speaker.SpeakerId, match));
-
-            if (match.Decision == SpeakerIdentityDecision.Known)
+            IdentityOutcome outcome = await ResolveIdentityAsync(
+                state, tracker, transcriptId, language, condition, cancellationToken).ConfigureAwait(false);
+            identities.Add(outcome.Identity);
+            labels.Add(outcome.Label);
+            if (outcome.Unknown is not null)
             {
-                labels.Add(new MeetingSpeakerLabel(
-                    state.Speaker.SpeakerId,
-                    match.PersonId,
-                    match.DisplayName,
-                    MeetingSpeakerIdentityStatus.Known));
-                continue;
+                unknowns.Add(outcome.Unknown);
             }
-
-            UnknownSpeaker? unknown = null;
-            if (tracker is not null && state.Primary is not null && state.PrimaryEmbedding is not null)
-            {
-                unknown = await tracker.RecordUnknownAsync(
-                    transcriptId,
-                    state.Primary,
-                    state.PrimaryEmbedding,
-                    language,
-                    condition,
-                    cancellationToken).ConfigureAwait(false);
-                unknowns.Add(unknown);
-            }
-
-            MeetingSpeakerIdentityStatus status = match.Decision == SpeakerIdentityDecision.Ambiguous
-                ? MeetingSpeakerIdentityStatus.Ambiguous
-                : MeetingSpeakerIdentityStatus.Unknown;
-            labels.Add(new MeetingSpeakerLabel(
-                state.Speaker.SpeakerId,
-                PersonId: null,
-                unknown?.DisplayName,
-                status,
-                unknown?.UnknownId));
         }
 
         Dictionary<int, string> names = SpeakerNameMapper.KnownSpeakerNames(identities);
@@ -254,6 +104,297 @@ public sealed class MeetingSpeakerResolver
             SnippetDiagnostics = diagnostics,
             AcceptancePolicyRejectedSpeakerIds = policyRejectedSpeakerIds,
         };
+    }
+
+    /// <summary>The unknown-speaker tracker, or null when persistence is off.</summary>
+    private UnknownSpeakerTracker? CreateTracker()
+    {
+        if (unknownSpeakerStore is null || !options.PersistUnknownSpeakers)
+        {
+            return null;
+        }
+
+        return new UnknownSpeakerTracker(
+            unknownSpeakerStore,
+            embedder.ModelId,
+            options.IdentityPolicy,
+            voiceprintStore,
+            options: null,
+            modelSha256: options.ModelSha256);
+    }
+
+    /// <summary>Resolves one speaker's snippets into a match, and records their diagnostics.</summary>
+    private async ValueTask<SpeakerResolutionState> ResolveSpeakerAsync(
+        SpeakerTalkStats speaker,
+        IReadOnlyList<SpeakerSnippet> snippets,
+        IReadOnlyList<SpeakerSegmentResult> turns,
+        IReadOnlyList<Voiceprint> voiceprints,
+        List<MeetingSpeakerSnippetDiagnostic> diagnostics,
+        CancellationToken cancellationToken)
+    {
+        List<SpeakerSnippet> candidates = SelectCandidates(snippets, speaker.SpeakerId);
+        double[] overlapRatios = candidates.Select(snippet => OverlapRatio(snippet, turns)).ToArray();
+        List<int> eligibleIndices = EligibleIndices(overlapRatios);
+        SpeakerEvidence evidence = await MatchAsync(candidates, eligibleIndices, voiceprints, cancellationToken)
+            .ConfigureAwait(false);
+
+        int embeddingCount = Math.Min(eligibleIndices.Count, 1 + options.IdentityPolicy.MaxRechecks);
+        for (int i = 0; i < candidates.Count; i++)
+        {
+            diagnostics.Add(BuildDiagnostic(
+                speaker.SpeakerId, candidates, i, eligibleIndices, embeddingCount, overlapRatios[i], evidence));
+        }
+
+        return new SpeakerResolutionState(
+            speaker, evidence.Match, evidence.Primary, evidence.PrimaryEmbedding, evidence.EvidenceScore);
+    }
+
+    /// <summary>The speaker's snippets, longest first, up to the configured count.</summary>
+    private List<SpeakerSnippet> SelectCandidates(IReadOnlyList<SpeakerSnippet> snippets, int speakerId)
+        => snippets
+            .Where(s => s.RunSpeakerId == speakerId)
+            .OrderByDescending(s => s.Pcm16kMono.Length)
+            .ThenBy(s => s.Start)
+            .Take(options.MaxSnippetsPerSpeaker)
+            .ToList();
+
+    /// <summary>The candidates whose overlap with another speaker stays within the limit.</summary>
+    private List<int> EligibleIndices(double[] overlapRatios)
+        => Enumerable.Range(0, overlapRatios.Length)
+            .Where(index => options.MaxSnippetOverlapRatio is not { } maximum || overlapRatios[index] <= maximum)
+            .ToList();
+
+    /// <summary>Embeds the eligible snippets and matches them, keeping the evidence behind the decision.</summary>
+    private async ValueTask<SpeakerEvidence> MatchAsync(
+        List<SpeakerSnippet> candidates,
+        List<int> eligibleIndices,
+        IReadOnlyList<Voiceprint> voiceprints,
+        CancellationToken cancellationToken)
+    {
+        if (eligibleIndices.Count == 0)
+        {
+            return new SpeakerEvidence(
+                SpeakerMatch.Unknown(),
+                Primary: null,
+                PrimaryEmbedding: null,
+                EvidenceScore: double.NaN,
+                Detail: null);
+        }
+
+        List<SpeakerSnippet> eligibleSnippets = eligibleIndices.Select(index => candidates[index]).ToList();
+        int embeddingCount = Math.Min(eligibleSnippets.Count, 1 + options.IdentityPolicy.MaxRechecks);
+        var embeddings = new List<float[]>(embeddingCount);
+        for (int i = 0; i < embeddingCount; i++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            embeddings.Add(await embedder.EmbedAsync(eligibleSnippets[i].Pcm16kMono, cancellationToken).ConfigureAwait(false));
+        }
+
+        VoiceprintMatchDetail detail = VoiceprintMatcher.MatchWithRechecksDetailed(
+            embeddings[0],
+            embedder.ModelId,
+            voiceprints,
+            options.IdentityPolicy,
+            embeddings.Skip(1).ToArray(),
+            options.EnrollmentAggregation,
+            options.ScoreNormalization);
+        (SpeakerMatch match, double evidenceScore) = SelectMatch(detail, embeddings, voiceprints);
+        return new SpeakerEvidence(match, eligibleSnippets[0], embeddings[0], evidenceScore, detail);
+    }
+
+    /// <summary>
+    /// The match, and the evidence score behind it: the mean of the winning
+    /// person's snippet scores under the Best policy, the aggregate's score
+    /// otherwise.
+    /// </summary>
+    private (SpeakerMatch Match, double EvidenceScore) SelectMatch(
+        VoiceprintMatchDetail detail,
+        List<float[]> embeddings,
+        IReadOnlyList<Voiceprint> voiceprints)
+    {
+        if (options.QueryAggregation != SpeakerQueryAggregation.Best)
+        {
+            float[] aggregate = AggregateEmbeddings(embeddings, options.QueryAggregation);
+            SpeakerMatch aggregated = VoiceprintMatcher.Match(
+                aggregate,
+                embedder.ModelId,
+                voiceprints,
+                options.IdentityPolicy,
+                options.EnrollmentAggregation,
+                options.ScoreNormalization)
+                with { ReverifiedCount = detail.Best.ReverifiedCount };
+            return (aggregated, double.IsFinite(aggregated.EffectiveScore) ? aggregated.EffectiveScore : double.NaN);
+        }
+
+        double[] scores = detail.SnippetMatches
+            .Where(item => item.Match.Decision == SpeakerIdentityDecision.Known
+                && string.Equals(item.Match.PersonId, detail.Best.PersonId, StringComparison.Ordinal))
+            .Select(item => item.Match.EffectiveScore)
+            .Where(double.IsFinite)
+            .ToArray();
+        return (detail.Best, scores.Length > 0 ? scores.Average() : double.NaN);
+    }
+
+    /// <summary>One snippet's diagnostic row. Carries no raw PCM or embedding vector.</summary>
+    private MeetingSpeakerSnippetDiagnostic BuildDiagnostic(
+        int speakerId,
+        List<SpeakerSnippet> candidates,
+        int index,
+        List<int> eligibleIndices,
+        int embeddingCount,
+        double overlapRatio,
+        SpeakerEvidence evidence)
+    {
+        SpeakerSnippet snippet = candidates[index];
+        int eligiblePosition = eligibleIndices.IndexOf(index);
+        bool eligible = eligiblePosition >= 0;
+        bool embedded = eligible && eligiblePosition < embeddingCount;
+        VoiceprintSnippetMatch? snippetMatch = embedded
+            ? evidence.Detail!.SnippetMatches.FirstOrDefault(item => item.SnippetIndex == eligiblePosition)
+            : null;
+        bool winning = embedded
+            && options.QueryAggregation == SpeakerQueryAggregation.Best
+            && evidence.Detail!.WinningSnippetIndex == eligiblePosition;
+
+        return new MeetingSpeakerSnippetDiagnostic(
+            speakerId,
+            index,
+            candidates.Count,
+            embedded,
+            snippet.Start,
+            snippet.End,
+            snippet.Pcm16kMono.Length,
+            snippet.Pcm16kMono.Length * 1000.0 / embedder.SampleRate,
+            overlapRatio,
+            snippet.DiarizationProbability,
+            snippet.Quality,
+            snippetMatch?.Match,
+            winning,
+            SkipReason(eligible, embedded),
+            snippet.ExtractedStart,
+            snippet.ExtractedEnd);
+    }
+
+    /// <summary>Why a snippet was not embedded: overlap rejected it, or the recheck budget ran out.</summary>
+    private static string? SkipReason(bool eligible, bool embedded)
+    {
+        if (!eligible)
+        {
+            return "overlap";
+        }
+
+        return embedded ? null : "recheck-budget";
+    }
+
+    /// <summary>
+    /// Downgrades duplicate claims on one person to Ambiguous, keeping the
+    /// strongest evidence. Returns the speaker ids the policy rejected.
+    /// </summary>
+    private HashSet<int> ApplyDuplicatePersonPolicy(List<SpeakerResolutionState> states)
+    {
+        var rejected = new HashSet<int>();
+        if (!options.RejectDuplicatePersonMatches)
+        {
+            return rejected;
+        }
+
+        foreach (IGrouping<string?, SpeakerResolutionState> group in KnownPersonGroups(states))
+        {
+            if (group.Count() < 2)
+            {
+                continue;
+            }
+
+            RejectDuplicates(group, states, rejected);
+        }
+
+        return rejected;
+    }
+
+    private static IEnumerable<IGrouping<string?, SpeakerResolutionState>> KnownPersonGroups(
+        List<SpeakerResolutionState> states)
+        => states
+            .Where(state => state.Match.Decision == SpeakerIdentityDecision.Known && state.Match.PersonId is not null)
+            .GroupBy(state => state.Match.PersonId, StringComparer.Ordinal);
+
+    private static void RejectDuplicates(
+        IGrouping<string?, SpeakerResolutionState> group,
+        List<SpeakerResolutionState> states,
+        HashSet<int> rejected)
+    {
+        SpeakerResolutionState keeper = group
+            .OrderByDescending(state => state.EvidenceScore)
+            .ThenByDescending(state => state.Match.Margin)
+            .ThenBy(state => state.Speaker.SpeakerId)
+            .First();
+        foreach (SpeakerResolutionState duplicate in group.Where(state => !ReferenceEquals(state, keeper)))
+        {
+            int index = states.IndexOf(duplicate);
+            states[index] = duplicate with { Match = duplicate.Match with { Decision = SpeakerIdentityDecision.Ambiguous } };
+            rejected.Add(duplicate.Speaker.SpeakerId);
+        }
+    }
+
+    /// <summary>One speaker's identity, its label, and the unknown it created when it is not known.</summary>
+    private static async ValueTask<IdentityOutcome> ResolveIdentityAsync(
+        SpeakerResolutionState state,
+        UnknownSpeakerTracker? tracker,
+        string transcriptId,
+        string language,
+        string condition,
+        CancellationToken cancellationToken)
+    {
+        SpeakerMatch match = state.Match;
+        var identity = new SpeakerIdentity(state.Speaker.SpeakerId, match);
+
+        if (match.Decision == SpeakerIdentityDecision.Known)
+        {
+            return new IdentityOutcome(
+                identity,
+                new MeetingSpeakerLabel(
+                    state.Speaker.SpeakerId,
+                    match.PersonId,
+                    match.DisplayName,
+                    MeetingSpeakerIdentityStatus.Known),
+                Unknown: null);
+        }
+
+        UnknownSpeaker? unknown = await RecordUnknownAsync(
+            state, tracker, transcriptId, language, condition, cancellationToken).ConfigureAwait(false);
+        MeetingSpeakerIdentityStatus status = match.Decision == SpeakerIdentityDecision.Ambiguous
+            ? MeetingSpeakerIdentityStatus.Ambiguous
+            : MeetingSpeakerIdentityStatus.Unknown;
+        return new IdentityOutcome(
+            identity,
+            new MeetingSpeakerLabel(
+                state.Speaker.SpeakerId,
+                PersonId: null,
+                unknown?.DisplayName,
+                status,
+                unknown?.UnknownId),
+            unknown);
+    }
+
+    private static async ValueTask<UnknownSpeaker?> RecordUnknownAsync(
+        SpeakerResolutionState state,
+        UnknownSpeakerTracker? tracker,
+        string transcriptId,
+        string language,
+        string condition,
+        CancellationToken cancellationToken)
+    {
+        if (tracker is null || state.Primary is null || state.PrimaryEmbedding is null)
+        {
+            return null;
+        }
+
+        return await tracker.RecordUnknownAsync(
+            transcriptId,
+            state.Primary,
+            state.PrimaryEmbedding,
+            language,
+            condition,
+            cancellationToken).ConfigureAwait(false);
     }
 
     private static float[] AggregateEmbeddings(List<float[]> embeddings, SpeakerQueryAggregation aggregation)
@@ -345,4 +486,16 @@ public sealed class MeetingSpeakerResolver
         SpeakerSnippet? Primary,
         float[]? PrimaryEmbedding,
         double EvidenceScore);
+
+    private sealed record SpeakerEvidence(
+        SpeakerMatch Match,
+        SpeakerSnippet? Primary,
+        float[]? PrimaryEmbedding,
+        double EvidenceScore,
+        VoiceprintMatchDetail? Detail);
+
+    private sealed record IdentityOutcome(
+        SpeakerIdentity Identity,
+        MeetingSpeakerLabel Label,
+        UnknownSpeaker? Unknown);
 }

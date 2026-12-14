@@ -71,12 +71,9 @@ public static class UnknownSpeakerMatcher
 
     private static void ValidateFinite(float[] values)
     {
-        foreach (float value in values)
+        if (values.Any(v => !float.IsFinite(v)))
         {
-            if (!float.IsFinite(value))
-            {
-                throw new ArgumentException("Embedding contains NaN or infinity.", nameof(values));
-            }
+            throw new ArgumentException("Embedding contains NaN or infinity.", nameof(values));
         }
     }
 }

@@ -24,45 +24,8 @@ internal static class ReDimNet2MelFrontend
 
     public static float[] ComputeMel(ReadOnlySpan<float> pcm)
     {
-        if (pcm.Length < SampleRate || pcm.Length > 30 * SampleRate)
-        {
-            throw new ArgumentException("ReDimNet2 requires 1-30 seconds of 16 kHz PCM.", nameof(pcm));
-        }
-
-        double sum = 0;
-        foreach (float sample in pcm)
-        {
-            if (!float.IsFinite(sample))
-            {
-                throw new ArgumentException("PCM contains NaN or infinity.", nameof(pcm));
-            }
-
-            sum += sample;
-        }
-
-        double mean = sum / pcm.Length;
-        double squaredDeviation = 0;
-        foreach (float sample in pcm)
-        {
-            double deviation = sample - mean;
-            squaredDeviation += deviation * deviation;
-        }
-
-        double standardDeviation = Math.Sqrt(squaredDeviation / pcm.Length);
-        float normalizedMean = (float)mean;
-        float normalizedDenominator = (float)standardDeviation + (float)Epsilon;
-        var normalized = new float[pcm.Length];
-        for (int i = 0; i < normalized.Length; i++)
-        {
-            normalized[i] = (pcm[i] - normalizedMean) / normalizedDenominator;
-        }
-
-        var preemphasized = new float[pcm.Length];
-        preemphasized[0] = (-0.97f * normalized[1]) + normalized[0];
-        for (int i = 1; i < preemphasized.Length; i++)
-        {
-            preemphasized[i] = (-0.97f * normalized[i - 1]) + normalized[i];
-        }
+        ValidatePcm(pcm);
+        float[] preemphasized = Preemphasize(Normalize(pcm));
 
         int padding = FrameStep / 2;
         int paddedLength = pcm.Length + (2 * padding);
@@ -75,37 +38,128 @@ internal static class ReDimNet2MelFrontend
 
         for (int frame = 0; frame < frameCount; frame++)
         {
-            int paddedStart = (frame * FrameStep) - padding;
-            Array.Clear(imaginary);
-            for (int sample = 0; sample < FftLength; sample++)
-            {
-                int preemphasizedIndex = paddedStart + sample;
-                float value = 0;
-                if (sample < FrameLength && preemphasizedIndex >= 0 && preemphasizedIndex < preemphasized.Length)
-                {
-                    value = preemphasized[preemphasizedIndex] * Hamming[sample];
-                }
-
-                real[BitReversal[sample]] = value;
-            }
-
-            Fft(real, imaginary);
-            for (int mel = 0; mel < MelBins; mel++)
-            {
-                float energy = 0;
-                for (int bin = 1; bin < FftLength / 2; bin++)
-                {
-                    float power = Math.Clamp((real[bin] * real[bin]) + (imaginary[bin] * imaginary[bin]), (float)Epsilon, (float)(1.0 / Epsilon));
-                    energy += power * Filterbank[bin, mel];
-                }
-
-                energy = Math.Clamp(energy, (float)Epsilon, (float)(1.0 / Epsilon));
-                float value = MathF.Log(energy + (float)Epsilon);
-                melValues[(mel * frameCount) + frame] = value;
-                sums[mel] += value;
-            }
+            FillFrame(real, imaginary, preemphasized, (frame * FrameStep) - padding);
+            AccumulateMelBands(real, imaginary, melValues, sums, frame, frameCount);
         }
 
+        return NormalizeFeatures(melValues, sums, frameCount, alignedFrames);
+    }
+
+    private static void ValidatePcm(ReadOnlySpan<float> pcm)
+    {
+        if (pcm.Length < SampleRate || pcm.Length > 30 * SampleRate)
+        {
+            throw new ArgumentException("ReDimNet2 requires 1-30 seconds of 16 kHz PCM.", nameof(pcm));
+        }
+
+        foreach (float sample in pcm)
+        {
+            if (!float.IsFinite(sample))
+            {
+                throw new ArgumentException("PCM contains NaN or infinity.", nameof(pcm));
+            }
+        }
+    }
+
+    private static float[] Normalize(ReadOnlySpan<float> pcm)
+    {
+        double mean = ComputeMean(pcm);
+        double standardDeviation = ComputeStandardDeviation(pcm, mean);
+        float normalizedMean = (float)mean;
+        float normalizedDenominator = (float)standardDeviation + (float)Epsilon;
+        var normalized = new float[pcm.Length];
+        for (int i = 0; i < normalized.Length; i++)
+        {
+            normalized[i] = (pcm[i] - normalizedMean) / normalizedDenominator;
+        }
+
+        return normalized;
+    }
+
+    private static double ComputeMean(ReadOnlySpan<float> pcm)
+    {
+        double sum = 0;
+        foreach (float sample in pcm)
+        {
+            sum += sample;
+        }
+
+        return sum / pcm.Length;
+    }
+
+    private static double ComputeStandardDeviation(ReadOnlySpan<float> pcm, double mean)
+    {
+        double squaredDeviation = 0;
+        foreach (float sample in pcm)
+        {
+            double deviation = sample - mean;
+            squaredDeviation += deviation * deviation;
+        }
+
+        return Math.Sqrt(squaredDeviation / pcm.Length);
+    }
+
+    private static float[] Preemphasize(float[] normalized)
+    {
+        var preemphasized = new float[normalized.Length];
+        preemphasized[0] = (-0.97f * normalized[1]) + normalized[0];
+        for (int i = 1; i < preemphasized.Length; i++)
+        {
+            preemphasized[i] = (-0.97f * normalized[i - 1]) + normalized[i];
+        }
+
+        return preemphasized;
+    }
+
+    private static void FillFrame(float[] real, float[] imaginary, float[] preemphasized, int paddedStart)
+    {
+        Array.Clear(imaginary);
+        for (int sample = 0; sample < FftLength; sample++)
+        {
+            int preemphasizedIndex = paddedStart + sample;
+            real[BitReversal[sample]] = IsWithinFrame(sample, preemphasizedIndex, preemphasized.Length)
+                ? preemphasized[preemphasizedIndex] * Hamming[sample]
+                : 0f;
+        }
+
+        Fft(real, imaginary);
+    }
+
+    private static bool IsWithinFrame(int sample, int preemphasizedIndex, int preemphasizedLength)
+        => sample < FrameLength && preemphasizedIndex >= 0 && preemphasizedIndex < preemphasizedLength;
+
+    private static void AccumulateMelBands(
+        float[] real,
+        float[] imaginary,
+        float[] melValues,
+        double[] sums,
+        int frame,
+        int frameCount)
+    {
+        for (int mel = 0; mel < MelBins; mel++)
+        {
+            float energy = AccumulateBandEnergy(real, imaginary, mel);
+            energy = Math.Clamp(energy, (float)Epsilon, (float)(1.0 / Epsilon));
+            float value = MathF.Log(energy + (float)Epsilon);
+            melValues[(mel * frameCount) + frame] = value;
+            sums[mel] += value;
+        }
+    }
+
+    private static float AccumulateBandEnergy(float[] real, float[] imaginary, int mel)
+    {
+        float energy = 0;
+        for (int bin = 1; bin < FftLength / 2; bin++)
+        {
+            float power = Math.Clamp((real[bin] * real[bin]) + (imaginary[bin] * imaginary[bin]), (float)Epsilon, (float)(1.0 / Epsilon));
+            energy += power * Filterbank[bin, mel];
+        }
+
+        return energy;
+    }
+
+    private static float[] NormalizeFeatures(float[] melValues, double[] sums, int frameCount, int alignedFrames)
+    {
         var features = new float[MelBins * alignedFrames];
         for (int mel = 0; mel < MelBins; mel++)
         {

@@ -56,7 +56,8 @@ public partial class HistoryViewModel : ObservableObject
     public string HistoryPath { get; } = TranscriptionHistory.DirectoryPath;
 
     /// <summary>Raised when the reader asks to open the selected run.</summary>
-    public event Action<HistoryEntry>? OpenRequested;
+    // Invoked by Open() and subscribed by MainWindowViewModel; a static event cannot carry the instance's selection.
+    public event Action<HistoryEntry>? OpenRequested; // NOSONAR S3264
 
     public HistoryViewModel() => Refresh();
 
@@ -146,9 +147,19 @@ public partial class HistoryViewModel : ObservableObject
     [RelayCommand]
     private void DeleteSelected()
     {
-        HistoryEntry[] selected = SelectedEntries.Count > 0
-            ? [.. SelectedEntries]
-            : SelectedEntry is { } single ? [single] : [];
+        HistoryEntry[] selected;
+        if (SelectedEntries.Count > 0)
+        {
+            selected = [.. SelectedEntries];
+        }
+        else if (SelectedEntry is { } single)
+        {
+            selected = [single];
+        }
+        else
+        {
+            selected = [];
+        }
 
         if (selected.Length == 0)
         {

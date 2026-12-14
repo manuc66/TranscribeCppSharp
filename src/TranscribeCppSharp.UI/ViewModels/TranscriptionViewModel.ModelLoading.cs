@@ -157,12 +157,10 @@ public partial class TranscriptionViewModel
         VadOption? keep = SelectedVadModel;
 
         VadOptions.Clear();
-        foreach (string alias in DownloadedModelCatalog.Aliases())
+        foreach (string alias in DownloadedModelCatalog.Aliases()
+            .Where(alias => string.Equals(ModelRole.KeyOf(alias), ModelRole.Vad, StringComparison.Ordinal)))
         {
-            if (string.Equals(ModelRole.KeyOf(alias), ModelRole.Vad, StringComparison.Ordinal))
-            {
-                VadOptions.Add(new VadOption(alias, alias));
-            }
+            VadOptions.Add(new VadOption(alias, alias));
         }
 
         SelectedVadModel = keep is not null

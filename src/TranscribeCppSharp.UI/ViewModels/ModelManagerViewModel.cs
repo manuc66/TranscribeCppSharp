@@ -28,7 +28,8 @@ public partial class ModelManagerViewModel : ObservableObject
         "Performance",
         "CA1822:Mark members as static",
         Justification = "Bound from ModelManagerView.axaml; a static would not be reachable through the DataContext.")]
-    public string CacheRoot => ModelStore.CacheRoot();
+    // Bound from ModelManagerView.axaml; a static member is not reachable through the DataContext.
+    public string CacheRoot => ModelStore.CacheRoot(); // NOSONAR S2325
 
     public ModelManagerViewModel()
     {
@@ -90,7 +91,8 @@ public partial class ModelManagerViewModel : ObservableObject
     private bool _sortAscending = true;
 
     /// <summary>How the current order reads out, for the header.</summary>
-    public string SortDescription => Sort switch
+    // Bound from ModelManagerView.axaml; a static member is not reachable through the DataContext.
+    public string SortDescription => Sort switch // NOSONAR S2325
     {
         ModelSort.Size => "by size, smallest first",
         ModelSort.Speed => SortAscending ? "by measured speed, fastest first" : "by measured speed, slowest first",
@@ -98,17 +100,29 @@ public partial class ModelManagerViewModel : ObservableObject
     };
 
     /// <summary>Label of the name-sort button, marked when it is the active order.</summary>
-    public string NameSortText => Sort == ModelSort.Alias ? "• By name" : "By name";
+    // Bound from ModelManagerView.axaml; a static member is not reachable through the DataContext.
+    public string NameSortText => Sort == ModelSort.Alias ? "• By name" : "By name"; // NOSONAR S2325
 
     /// <summary>Label of the size-sort button, marked when it is the active order.</summary>
-    public string SizeSortText => Sort == ModelSort.Size ? "• By size" : "By size";
+    // Bound from ModelManagerView.axaml; a static member is not reachable through the DataContext.
+    public string SizeSortText => Sort == ModelSort.Size ? "• By size" : "By size"; // NOSONAR S2325
 
     /// <summary>
     /// Label of the speed-sort button, marked when active, with the direction.
     /// </summary>
-    public string SpeedSortText => Sort != ModelSort.Speed
-        ? "By speed"
-        : SortAscending ? "• Speed ↑" : "• Speed ↓";
+    // Bound from ModelManagerView.axaml; a static member is not reachable through the DataContext.
+    public string SpeedSortText // NOSONAR S2325
+    {
+        get
+        {
+            if (Sort != ModelSort.Speed)
+            {
+                return "By speed";
+            }
+
+            return SortAscending ? "• Speed ↑" : "• Speed ↓";
+        }
+    }
 
     /// <summary>Every alias in the manifest, filtered by <see cref="Filter"/>.</summary>
     public ObservableCollection<ModelCatalogItem> Models { get; } = new();
@@ -250,11 +264,13 @@ public partial class ModelManagerViewModel : ObservableObject
     private string? _benchmarkAudioPath;
 
     /// <summary>True once an audio file has been chosen.</summary>
-    public bool HasBenchmarkAudio => !string.IsNullOrWhiteSpace(BenchmarkAudioPath);
+    // Reads the generated BenchmarkAudioPath instance property; it cannot be static.
+    public bool HasBenchmarkAudio => !string.IsNullOrWhiteSpace(BenchmarkAudioPath); // NOSONAR S2325
 
     /// <summary>Name of the chosen file, for the toolbar.</summary>
-    public string BenchmarkAudioName => HasBenchmarkAudio
-        ? Path.GetFileName(BenchmarkAudioPath!)
+    public string BenchmarkAudioName => BenchmarkAudioPath is { } audioPath
+        && !string.IsNullOrWhiteSpace(audioPath)
+        ? Path.GetFileName(audioPath)
         : "no audio chosen";
 
     /// <summary>How much of the audio each timing run uses, in seconds.</summary>
@@ -364,7 +380,8 @@ public partial class ModelManagerViewModel : ObservableObject
     /// this, so with only a licence filter active it used to read as "nothing to
     /// clear" and leave a narrowed list with no way back.
     /// </remarks>
-    public bool HasAnyQuickFilter
+    // Bound from ModelManagerView.axaml; a static member is not reachable through the DataContext.
+    public bool HasAnyQuickFilter // NOSONAR S2325
         => DownloadedOnly
         || HideNonCommercial
         || SizeFilter != ModelSizeFilter.Any
@@ -432,14 +449,16 @@ public partial class ModelManagerViewModel : ObservableObject
     }
 
     /// <summary>False while a download or delete is in flight.</summary>
-    public bool IsBusy => BusyAlias is not null;
+    // Bound from ModelManagerView.axaml; a static member is not reachable through the DataContext.
+    public bool IsBusy => BusyAlias is not null; // NOSONAR S2325
 
     /// <summary>What the busy alias is doing, for the status line.</summary>
     [ObservableProperty]
     private string? _busyAction;
 
     /// <summary>True while a model is being fetched rather than timed.</summary>
-    public bool IsDownloading => string.Equals(BusyAction, "download", StringComparison.Ordinal);
+    // Bound from ModelManagerView.axaml; a static member is not reachable through the DataContext.
+    public bool IsDownloading => string.Equals(BusyAction, "download", StringComparison.Ordinal); // NOSONAR S2325
 
     /// <summary>True while a model is being timed rather than fetched.</summary>
     /// <remarks>
@@ -447,15 +466,18 @@ public partial class ModelManagerViewModel : ObservableObject
     /// the empty benchmark bar sat on top of the download bar for the whole
     /// download. Each now shows only for its own action.
     /// </remarks>
-    public bool IsBenchmarking => string.Equals(BusyAction, "benchmark", StringComparison.Ordinal);
+    // Bound from ModelManagerView.axaml; a static member is not reachable through the DataContext.
+    public bool IsBenchmarking => string.Equals(BusyAction, "benchmark", StringComparison.Ordinal); // NOSONAR S2325
 
     /// <summary>True when the alias currently downloading matches this row.</summary>
-    public bool IsBusyAlias(string? alias)
+    // Reads the generated BusyAlias instance property; it cannot be static.
+    public bool IsBusyAlias(string? alias) // NOSONAR S2325
         => alias is not null && string.Equals(alias, BusyAlias, StringComparison.Ordinal);
 
     public bool IsDownloadingAlias(string? alias) => IsBusyAlias(alias);
 
-    public bool HasFilter => !string.IsNullOrWhiteSpace(Filter);
+    // Reads the generated Filter instance property; it cannot be static.
+    public bool HasFilter => !string.IsNullOrWhiteSpace(Filter); // NOSONAR S2325
 
     /// <summary>Rows the grid binds to: the catalogue narrowed by the filter.</summary>
     public ObservableCollection<ModelCatalogItem> VisibleModels { get; } = new();
@@ -798,65 +820,8 @@ public partial class ModelManagerViewModel : ObservableObject
         ModelSizeFilterOption band = SizeFilters.First(o => o.Value == SizeFilter);
 
         VisibleModels.Clear();
-        foreach (ModelCatalogItem item in Models)
+        foreach (ModelCatalogItem item in Models.Where(item => IsVisible(item, needle, band)))
         {
-            if (DownloadedOnly && !item.IsCached)
-            {
-                continue;
-            }
-
-            if (HideNonCommercial && item.IsNonCommercialLicense)
-            {
-                continue;
-            }
-
-            if (!band.Contains(item.Descriptor.Size))
-            {
-                continue;
-            }
-
-            if (!string.IsNullOrEmpty(LicenseFilter)
-                && !string.Equals(item.License, LicenseFilter, StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            // A row that declares no languages cannot be shown to have them: with a
-            // language selected, "unknown" is hidden rather than assumed to match.
-            if (!string.IsNullOrEmpty(LanguageFilter)
-                && (item.Descriptor.Languages is null
-                    || !item.Descriptor.Languages.Contains(LanguageFilter, StringComparer.Ordinal)))
-            {
-                continue;
-            }
-
-            // A model with no record is not a model that has the feature: unknown
-            // is not yes, which is the same rule the language filter applies.
-            if (!string.IsNullOrEmpty(FeatureFilter) && !item.Supports(FeatureFilter))
-            {
-                continue;
-            }
-
-            // Role comes from upstream's catalog, which records it for the
-            // non-ASR entries and leaves it implicit for ASR. A row with no record
-            // is hidden while a role is set: unknown is not the role asked for.
-            if (RoleFilter is { } role
-                && !string.Equals(item.RoleKey, role.Key, StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            if (!string.IsNullOrEmpty(needle)
-                && !item.Alias.Contains(needle, StringComparison.OrdinalIgnoreCase)
-                && !item.Repo.Contains(needle, StringComparison.OrdinalIgnoreCase)
-                && !item.Family.Contains(needle, StringComparison.OrdinalIgnoreCase)
-                && !item.License.Contains(needle, StringComparison.OrdinalIgnoreCase)
-                && item.Descriptor.Languages is not null
-                    && !item.Descriptor.Languages.Any(l => l.Contains(needle, StringComparison.OrdinalIgnoreCase)))
-            {
-                continue;
-            }
-
             VisibleModels.Add(item);
         }
 
@@ -872,6 +837,82 @@ public partial class ModelManagerViewModel : ObservableObject
         OnPropertyChanged(nameof(HasFilter));
         OnPropertyChanged(nameof(HasAnyQuickFilter));
         OnPropertyChanged(nameof(ActiveFilterSummary));
+    }
+
+    /// <summary>
+    /// Whether one row passes every quick filter and the search term.
+    /// </summary>
+    private bool IsVisible(ModelCatalogItem item, string? needle, ModelSizeFilterOption band)
+        => band.Contains(item.Descriptor.Size)
+        && (!DownloadedOnly || item.IsCached)
+        && (!HideNonCommercial || !item.IsNonCommercialLicense)
+        && MatchesLicense(item)
+        && MatchesLanguage(item)
+        && MatchesFeature(item)
+        && MatchesRole(item)
+        && MatchesSearch(item, needle);
+
+    /// <summary>Whether the row's licence is the selected one.</summary>
+    private bool MatchesLicense(ModelCatalogItem item)
+        => string.IsNullOrEmpty(LicenseFilter)
+        || string.Equals(item.License, LicenseFilter, StringComparison.Ordinal);
+
+    /// <summary>
+    /// Whether the row declares the selected language.
+    /// </summary>
+    /// <remarks>
+    /// A row that declares no languages cannot be shown to have them: with a
+    /// language selected, "unknown" is hidden rather than assumed to match.
+    /// </remarks>
+    private bool MatchesLanguage(ModelCatalogItem item)
+        => string.IsNullOrEmpty(LanguageFilter)
+        || (item.Descriptor.Languages is not null
+            && item.Descriptor.Languages.Contains(LanguageFilter, StringComparer.Ordinal));
+
+    /// <summary>
+    /// Whether the row records the selected capability.
+    /// </summary>
+    /// <remarks>
+    /// A model with no record is not a model that has the feature: unknown is
+    /// not yes, which is the same rule the language filter applies.
+    /// </remarks>
+    private bool MatchesFeature(ModelCatalogItem item)
+        => string.IsNullOrEmpty(FeatureFilter) || item.Supports(FeatureFilter);
+
+    /// <summary>
+    /// Whether the row records the selected role.
+    /// </summary>
+    /// <remarks>
+    /// Role comes from upstream's catalog, which records it for the non-ASR
+    /// entries and leaves it implicit for ASR. A row with no record is hidden
+    /// while a role is set: unknown is not the role asked for.
+    /// </remarks>
+    private bool MatchesRole(ModelCatalogItem item)
+        => RoleFilter is not { } role
+        || string.Equals(item.RoleKey, role.Key, StringComparison.Ordinal);
+
+    /// <summary>
+    /// Whether the search term matches the row's alias, repo, family, licence or
+    /// one of its languages.
+    /// </summary>
+    /// <remarks>
+    /// A row that declares no languages is not ruled out by the term: the same
+    /// "unknown is not a no" rule the language filter applies.
+    /// </remarks>
+    private static bool MatchesSearch(ModelCatalogItem item, string? needle)
+    {
+        if (string.IsNullOrEmpty(needle))
+        {
+            return true;
+        }
+
+        string[]? languages = item.Descriptor.Languages;
+        return item.Alias.Contains(needle, StringComparison.OrdinalIgnoreCase)
+            || item.Repo.Contains(needle, StringComparison.OrdinalIgnoreCase)
+            || item.Family.Contains(needle, StringComparison.OrdinalIgnoreCase)
+            || item.License.Contains(needle, StringComparison.OrdinalIgnoreCase)
+            || languages is null
+            || languages.Any(language => language.Contains(needle, StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>Turns every quick filter off.</summary>
@@ -1070,7 +1111,7 @@ public partial class ModelManagerViewModel : ObservableObject
         try
         {
             var progress = new Progress<double>(p => BenchmarkProgress = p);
-            string audioPath = BenchmarkAudioPath!;
+            string audioPath = BenchmarkAudioPath;
             var backend = SelectedBenchmarkBackend;
             int? threads = BenchmarkThreads > 0 ? BenchmarkThreads : null;
 

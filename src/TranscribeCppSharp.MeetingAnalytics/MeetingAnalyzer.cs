@@ -29,76 +29,21 @@ public static class MeetingAnalyzer
         options ??= MeetingAnalyticsOptions.Default;
         options.Validate();
 
-        var valid = new List<TurnInterval>();
-        int ignored = 0;
-
-        foreach (SpeakerSegmentResult turn in turns)
-        {
-            if (turn is null || turn.SpeakerId == 0 || turn.Start < TimeSpan.Zero || turn.End <= turn.Start)
-            {
-                ignored++;
-                continue;
-            }
-
-            valid.Add(new TurnInterval(turn.SpeakerId, turn.Start, turn.End, turn.Probability));
-        }
+        List<TurnInterval> valid = CollectValidTurns(turns, out int ignored);
 
         TimeSpan maxTurnEnd = valid.Count == 0 ? TimeSpan.Zero : valid.Max(t => t.End);
-        TimeSpan maxWordEnd = words.Where(w => w is not null && w.End > TimeSpan.Zero).Select(w => w.End).DefaultIfEmpty().Max();
-        TimeSpan duration = options.RecordingDuration is { } requested
-            ? (requested > maxTurnEnd ? requested : maxTurnEnd)
-            : (maxTurnEnd > maxWordEnd ? maxTurnEnd : maxWordEnd);
+        TimeSpan duration = ResolveDuration(maxTurnEnd, words, options);
 
-        List<TimeInterval> allSpeech = valid.Select(t => new TimeInterval(t.Start, t.End)).ToList();
-        List<TimeInterval> union = MergeIntervals(allSpeech);
+        List<TimeInterval> union = MergeIntervals(valid.Select(t => new TimeInterval(t.Start, t.End)));
         TimeSpan totalSpeech = Sum(union);
         List<TimeInterval> overlapIntervals = BuildOverlapIntervals(valid, options.MinOverlap);
         TimeSpan totalOverlap = Sum(MergeIntervals(overlapIntervals));
 
-        List<SilenceEvent> silenceEvents = [];
-        TimeSpan totalSilence = TimeSpan.Zero;
-        TimeSpan longestSilence = TimeSpan.Zero;
-        long cursor = 0;
-
-        if (valid.Count > 0)
-        {
-            foreach (TimeInterval interval in union)
-            {
-                AddSilence(cursor, interval.Start.Ticks, options.MinSilence, silenceEvents, ref totalSilence, ref longestSilence);
-                cursor = interval.End.Ticks;
-            }
-
-            AddSilence(cursor, duration.Ticks, options.MinSilence, silenceEvents, ref totalSilence, ref longestSilence);
-        }
-        else
-        {
-            totalSilence = duration;
-            longestSilence = duration;
-        }
+        List<SilenceEvent> silenceEvents = BuildSilenceEvents(
+            union, valid.Count, duration, options.MinSilence, out TimeSpan totalSilence, out TimeSpan longestSilence);
 
         Dictionary<int, int> wordCounts = AssignWords(valid, words);
-        List<SpeakerTalkStats> speakers = valid
-            .GroupBy(t => t.SpeakerId)
-            .Select(group =>
-            {
-                List<TurnInterval> speakerTurns = group.ToList();
-                TimeSpan talkTime = Sum(MergeIntervals(speakerTurns.Select(t => new TimeInterval(t.Start, t.End))));
-                TimeSpan rawTalk = TimeSpan.FromTicks(speakerTurns.Sum(t => t.Duration.Ticks));
-                int wordCount = wordCounts.GetValueOrDefault(group.Key);
-                return new SpeakerTalkStats(
-                    group.Key,
-                    talkTime,
-                    duration > TimeSpan.Zero ? talkTime.Ticks / (double)duration.Ticks : 0.0,
-                    speakerTurns.Count,
-                    TimeSpan.FromTicks(rawTalk.Ticks / speakerTurns.Count),
-                    speakerTurns.Max(t => t.Duration),
-                    speakerTurns.Min(t => t.Start),
-                    speakerTurns.Max(t => t.End),
-                    wordCount,
-                    talkTime > TimeSpan.Zero ? wordCount / talkTime.TotalMinutes : 0.0);
-            })
-            .OrderBy(s => s.SpeakerId)
-            .ToList();
+        List<SpeakerTalkStats> speakers = BuildSpeakerStats(valid, wordCounts, duration);
 
         List<OverlapEvent> overlaps = BuildPairwiseOverlaps(valid, options.MinOverlap);
         List<SpeakerChangeEvent> changes = BuildSpeakerChanges(valid);
@@ -143,6 +88,105 @@ public static class MeetingAnalyzer
             SpeakerLabels: []);
     }
 
+    /// <summary>The turns worth counting; invalid, reversed, negative and Speaker 0 turns are ignored.</summary>
+    private static List<TurnInterval> CollectValidTurns(IReadOnlyList<SpeakerSegmentResult> turns, out int ignored)
+    {
+        var valid = new List<TurnInterval>();
+        ignored = 0;
+
+        foreach (SpeakerSegmentResult turn in turns)
+        {
+            if (turn is null || turn.SpeakerId == 0 || turn.Start < TimeSpan.Zero || turn.End <= turn.Start)
+            {
+                ignored++;
+                continue;
+            }
+
+            valid.Add(new TurnInterval(turn.SpeakerId, turn.Start, turn.End, turn.Probability));
+        }
+
+        return valid;
+    }
+
+    /// <summary>The recording length: the caller's value when set, otherwise the latest turn or word.</summary>
+    private static TimeSpan ResolveDuration(
+        TimeSpan maxTurnEnd,
+        IReadOnlyList<WordResult> words,
+        MeetingAnalyticsOptions options)
+    {
+        TimeSpan maxWordEnd = words.Where(w => w is not null && w.End > TimeSpan.Zero).Select(w => w.End).DefaultIfEmpty().Max();
+        if (options.RecordingDuration is { } requested)
+        {
+            return requested > maxTurnEnd ? requested : maxTurnEnd;
+        }
+
+        return maxTurnEnd > maxWordEnd ? maxTurnEnd : maxWordEnd;
+    }
+
+    /// <summary>The gaps longer than <paramref name="minSilence"/>, and their totals.</summary>
+    private static List<SilenceEvent> BuildSilenceEvents(
+        IReadOnlyList<TimeInterval> union,
+        int turnCount,
+        TimeSpan duration,
+        TimeSpan minSilence,
+        out TimeSpan totalSilence,
+        out TimeSpan longestSilence)
+    {
+        List<SilenceEvent> events = [];
+        totalSilence = TimeSpan.Zero;
+        longestSilence = TimeSpan.Zero;
+
+        if (turnCount == 0)
+        {
+            totalSilence = duration;
+            longestSilence = duration;
+            return events;
+        }
+
+        long cursor = 0;
+        foreach (TimeInterval interval in union)
+        {
+            AddSilence(cursor, interval.Start.Ticks, minSilence, events, ref totalSilence, ref longestSilence);
+            cursor = interval.End.Ticks;
+        }
+
+        AddSilence(cursor, duration.Ticks, minSilence, events, ref totalSilence, ref longestSilence);
+        return events;
+    }
+
+    /// <summary>One row per speaker, in speaker-id order.</summary>
+    private static List<SpeakerTalkStats> BuildSpeakerStats(
+        IReadOnlyList<TurnInterval> turns,
+        Dictionary<int, int> wordCounts,
+        TimeSpan duration)
+        => turns
+            .GroupBy(t => t.SpeakerId)
+            .Select(group => BuildSpeakerStat(group, wordCounts, duration))
+            .OrderBy(s => s.SpeakerId)
+            .ToList();
+
+    private static SpeakerTalkStats BuildSpeakerStat(
+        IGrouping<int, TurnInterval> group,
+        Dictionary<int, int> wordCounts,
+        TimeSpan duration)
+    {
+        List<TurnInterval> speakerTurns = group.ToList();
+        TimeSpan talkTime = Sum(MergeIntervals(speakerTurns.Select(t => new TimeInterval(t.Start, t.End))));
+        TimeSpan rawTalk = TimeSpan.FromTicks(speakerTurns.Sum(t => t.Duration.Ticks));
+        int wordCount = wordCounts.GetValueOrDefault(group.Key);
+        return new SpeakerTalkStats(
+            group.Key,
+            talkTime,
+            duration > TimeSpan.Zero ? talkTime.Ticks / (double)duration.Ticks : 0.0,
+            speakerTurns.Count,
+            TimeSpan.FromTicks(rawTalk.Ticks / speakerTurns.Count),
+            speakerTurns.Max(t => t.Duration),
+            speakerTurns.Min(t => t.Start),
+            speakerTurns.Max(t => t.End),
+            wordCount,
+            talkTime > TimeSpan.Zero ? wordCount / talkTime.TotalMinutes : 0.0);
+    }
+
     private static Dictionary<int, int> AssignWords(IReadOnlyList<TurnInterval> turns, IReadOnlyList<WordResult> words)
     {
         var counts = new Dictionary<int, int>();
@@ -182,26 +226,34 @@ public static class MeetingAnalyzer
         {
             for (int j = i + 1; j < turns.Count; j++)
             {
-                TurnInterval a = turns[i];
-                TurnInterval b = turns[j];
-                if (a.SpeakerId == b.SpeakerId)
+                OverlapEvent? overlap = BuildOverlapEvent(turns[i], turns[j], minOverlap);
+                if (overlap is not null)
                 {
-                    continue;
-                }
-
-                TimeSpan start = a.Start > b.Start ? a.Start : b.Start;
-                TimeSpan end = a.End < b.End ? a.End : b.End;
-                TimeSpan overlap = end - start;
-                if (overlap > TimeSpan.Zero && overlap >= minOverlap)
-                {
-                    int first = Math.Min(a.SpeakerId, b.SpeakerId);
-                    int second = Math.Max(a.SpeakerId, b.SpeakerId);
-                    events.Add(new OverlapEvent(start, end, first, second));
+                    events.Add(overlap);
                 }
             }
         }
 
         return events.OrderBy(e => e.Start).ThenBy(e => e.End).ThenBy(e => e.SpeakerA).ThenBy(e => e.SpeakerB).ToList();
+    }
+
+    /// <summary>The overlap of two turns from different speakers, or null when there is none.</summary>
+    private static OverlapEvent? BuildOverlapEvent(TurnInterval a, TurnInterval b, TimeSpan minOverlap)
+    {
+        if (a.SpeakerId == b.SpeakerId)
+        {
+            return null;
+        }
+
+        TimeSpan start = a.Start > b.Start ? a.Start : b.Start;
+        TimeSpan end = a.End < b.End ? a.End : b.End;
+        TimeSpan overlap = end - start;
+        if (overlap <= TimeSpan.Zero || overlap < minOverlap)
+        {
+            return null;
+        }
+
+        return new OverlapEvent(start, end, Math.Min(a.SpeakerId, b.SpeakerId), Math.Max(a.SpeakerId, b.SpeakerId));
     }
 
     private static List<TimeInterval> BuildOverlapIntervals(IReadOnlyList<TurnInterval> turns, TimeSpan minOverlap)
@@ -235,32 +287,58 @@ public static class MeetingAnalyzer
         {
             for (int j = i + 1; j < turns.Count; j++)
             {
-                (TurnInterval earlier, TurnInterval later) = OrderByStart(turns[i], turns[j]);
-                if (earlier.SpeakerId == later.SpeakerId)
+                InterruptionEvent? item = BuildInterruptionEvent(turns[i], turns[j], options);
+                if (item is not null)
                 {
-                    continue;
+                    AddInterruption(item, interruptions, backchannels);
                 }
-
-                TimeSpan speechBefore = later.Start - earlier.Start;
-                if (speechBefore < options.MinInterruptedSpeech)
-                {
-                    continue;
-                }
-
-                TimeSpan start = later.Start;
-                TimeSpan end = earlier.End < later.End ? earlier.End : later.End;
-                TimeSpan overlap = end - start;
-                if (overlap <= TimeSpan.Zero)
-                {
-                    continue;
-                }
-
-                bool isBackchannel = later.Duration <= options.BackchannelMaxDuration && later.End <= earlier.End;
-                InterruptionKind kind = isBackchannel ? InterruptionKind.Backchannel : InterruptionKind.Interruption;
-                var item = new InterruptionEvent(start, end, earlier.SpeakerId, later.SpeakerId, kind);
-                (isBackchannel ? backchannels : interruptions).Add(item);
             }
         }
+    }
+
+    /// <summary>One interruption between two turns, or null when they do not overlap that way.</summary>
+    private static InterruptionEvent? BuildInterruptionEvent(
+        TurnInterval a,
+        TurnInterval b,
+        MeetingAnalyticsOptions options)
+    {
+        (TurnInterval earlier, TurnInterval later) = OrderByStart(a, b);
+        if (earlier.SpeakerId == later.SpeakerId)
+        {
+            return null;
+        }
+
+        TimeSpan speechBefore = later.Start - earlier.Start;
+        if (speechBefore < options.MinInterruptedSpeech)
+        {
+            return null;
+        }
+
+        TimeSpan start = later.Start;
+        TimeSpan end = earlier.End < later.End ? earlier.End : later.End;
+        TimeSpan overlap = end - start;
+        if (overlap <= TimeSpan.Zero)
+        {
+            return null;
+        }
+
+        bool isBackchannel = later.Duration <= options.BackchannelMaxDuration && later.End <= earlier.End;
+        return new InterruptionEvent(
+            start,
+            end,
+            earlier.SpeakerId,
+            later.SpeakerId,
+            isBackchannel ? InterruptionKind.Backchannel : InterruptionKind.Interruption);
+    }
+
+    /// <summary>A backchannel goes in its own list; anything else is an interruption.</summary>
+    private static void AddInterruption(
+        InterruptionEvent item,
+        List<InterruptionEvent> interruptions,
+        List<InterruptionEvent> backchannels)
+    {
+        List<InterruptionEvent> target = item.Kind == InterruptionKind.Backchannel ? backchannels : interruptions;
+        target.Add(item);
     }
 
     private static (TurnInterval Earlier, TurnInterval Later) OrderByStart(TurnInterval a, TurnInterval b)

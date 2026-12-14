@@ -64,8 +64,8 @@ public sealed class ModelCapabilityCache
     public Task<ModelCapabilitySnapshot> GetAsync(string alias, string modelPath)
         => _loads.GetOrAdd(
             alias,
-            _ => new Lazy<Task<ModelCapabilitySnapshot>>(
-                () => Load(alias, modelPath),
+            key => new Lazy<Task<ModelCapabilitySnapshot>>(
+                () => Load(key, modelPath),
                 LazyThreadSafetyMode.ExecutionAndPublication)).Value;
 
     private async Task<ModelCapabilitySnapshot> Load(string alias, string modelPath)

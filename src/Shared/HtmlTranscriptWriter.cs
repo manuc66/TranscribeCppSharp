@@ -12,6 +12,7 @@
 // language and when, and nothing about how good the result is.
 
 using System.Globalization;
+using System.Linq;
 using System.Net;
 
 namespace TranscribeCppSharp.SharedSource;
@@ -71,12 +72,31 @@ public static class HtmlTranscriptWriter
         ArgumentNullException.ThrowIfNull(writer);
         ArgumentNullException.ThrowIfNull(segments);
 
-        string title = Path.GetFileName(info.SourcePath);
-        if (string.IsNullOrEmpty(title))
+        WriteHeader(writer, info, segments.Count, Title(info));
+
+        if (segments.Count == 0)
         {
-            title = info.SourcePath;
+            WriteLine(writer, "<p class=\"empty\">No transcript segments were produced.</p>");
+        }
+        else
+        {
+            WriteTable(writer, segments, timestampIntervalMs, pauseThresholdMs, speakerNames);
         }
 
+        WriteLine(writer, "</body>");
+        WriteLine(writer, "</html>");
+    }
+
+    /// <summary>The document title: the source file name, or the whole path when it has none.</summary>
+    private static string Title(HtmlTranscriptInfo info)
+    {
+        string title = Path.GetFileName(info.SourcePath);
+        return string.IsNullOrEmpty(title) ? info.SourcePath : title;
+    }
+
+    /// <summary>Everything up to and including the run description, from the doctype on.</summary>
+    private static void WriteHeader(TextWriter writer, HtmlTranscriptInfo info, int segmentCount, string title)
+    {
         WriteLine(writer, "<!DOCTYPE html>");
         WriteLine(writer, $"<html{LangAttribute(info.Language)}>");
         WriteLine(writer, "<head>");
@@ -104,67 +124,105 @@ public static class HtmlTranscriptWriter
         WriteLine(writer,
             $"audio: {FormatDuration(info.Duration)} · model {Encode(info.ModelLabel)} · "
             + $"language {Encode(info.Language)} · diarize {Encode(info.Diarize)} · "
-            + $"window {info.WindowSeconds}s · segments {segments.Count}<br>");
+            + $"window {info.WindowSeconds}s · segments {segmentCount}<br>");
         WriteLine(writer, $"generated: {FormatGenerated(info.Generated)}");
         WriteLine(writer, "</p>");
+    }
 
-        if (segments.Count == 0)
+    /// <summary>The table body: one numbered row per segment, with the pause markers between them.</summary>
+    private static void WriteTable(
+        TextWriter writer,
+        IReadOnlyList<HtmlTranscriptSegment> segments,
+        int timestampIntervalMs,
+        int pauseThresholdMs,
+        IReadOnlyDictionary<int, string>? speakerNames)
+    {
+        WriteLine(writer, "<table class=\"transcript\">");
+        double lastStampMs = double.NegativeInfinity;
+        int lastSpeaker = int.MinValue;
+
+        for (int i = 0; i < segments.Count; i++)
         {
-            WriteLine(writer, "<p class=\"empty\">No transcript segments were produced.</p>");
-        }
-        else
-        {
-            WriteLine(writer, "<table class=\"transcript\">");
-            double lastStampMs = double.NegativeInfinity;
-            int lastSpeaker = int.MinValue;
-            for (int i = 0; i < segments.Count; i++)
+            HtmlTranscriptSegment segment = segments[i];
+            WritePauseRow(writer, segments, i, pauseThresholdMs);
+
+            // A timestamp at the start, on a speaker change, and every interval
+            // at most. The speaker change resets the interval so the label that
+            // follows never looks like it belongs to an older turn.
+            bool timestamp = IsTimestamped(segment, i, lastSpeaker, lastStampMs, timestampIntervalMs);
+            if (timestamp)
             {
-                HtmlTranscriptSegment segment = segments[i];
-
-                // The silence between two segments gets its own unnumbered row,
-                // between them. It is not attached to either segment's number,
-                // so the numbering stays one number per segment. Only the gap
-                // between recognized segments is visible here; silence inside a
-                // segment is not.
-                if (pauseThresholdMs > 0 && i > 0)
-                {
-                    double gapMs = segment.StartMs - segments[i - 1].EndMs;
-                    if (gapMs >= pauseThresholdMs)
-                    {
-                        WriteLine(writer, PauseRow(gapMs));
-                    }
-                }
-
-                // A timestamp at the start, on a speaker change, and every
-                // interval at most. The speaker change resets the interval so the
-                // label that follows never looks like it belongs to an older turn.
-                bool timestamp = i == 0
-                    || segment.Speaker != lastSpeaker
-                    || (timestampIntervalMs > 0 && segment.StartMs - lastStampMs >= timestampIntervalMs);
-                if (timestamp)
-                {
-                    lastStampMs = segment.StartMs;
-                }
-
-                lastSpeaker = segment.Speaker;
-
-                var cell = new System.Text.StringBuilder();
-                if (timestamp)
-                {
-                    cell.Append("<span class=\"ts\">[").Append(FormatClock(segment.StartMs)).Append("]</span> ");
-                }
-
-                cell.Append("<span class=\"speaker\">").Append(Encode(SpeakerLabel(segment.Speaker, speakerNames))).Append(":</span> ");
-                cell.Append(Encode(segment.Text));
-
-                WriteLine(writer, $"<tr><td class=\"ln\">{i + 1}</td><td class=\"text\">{cell}</td></tr>");
+                lastStampMs = segment.StartMs;
             }
 
-            WriteLine(writer, "</table>");
+            lastSpeaker = segment.Speaker;
+            WriteRow(writer, segment, i + 1, timestamp, speakerNames);
         }
 
-        WriteLine(writer, "</body>");
-        WriteLine(writer, "</html>");
+        WriteLine(writer, "</table>");
+    }
+
+    /// <summary>
+    /// Whether the segment gets an inline timestamp: the first one and every
+    /// speaker change always, the rest at most once per interval.
+    /// </summary>
+    private static bool IsTimestamped(
+        HtmlTranscriptSegment segment,
+        int index,
+        int lastSpeaker,
+        double lastStampMs,
+        int timestampIntervalMs)
+    {
+        if (index == 0 || segment.Speaker != lastSpeaker)
+        {
+            return true;
+        }
+
+        return timestampIntervalMs > 0 && segment.StartMs - lastStampMs >= timestampIntervalMs;
+    }
+
+    /// <summary>
+    /// The unnumbered pause row a gap earns. It sits between the two segments
+    /// and carries neither of their numbers, so the numbering stays one number
+    /// per segment. Only the gap between recognized segments is visible here;
+    /// silence inside a segment is not.
+    /// </summary>
+    private static void WritePauseRow(
+        TextWriter writer,
+        IReadOnlyList<HtmlTranscriptSegment> segments,
+        int index,
+        int pauseThresholdMs)
+    {
+        if (pauseThresholdMs <= 0 || index == 0)
+        {
+            return;
+        }
+
+        double gapMs = segments[index].StartMs - segments[index - 1].EndMs;
+        if (gapMs >= pauseThresholdMs)
+        {
+            WriteLine(writer, PauseRow(gapMs));
+        }
+    }
+
+    /// <summary>One numbered row: the timestamp when due, the speaker label and the text.</summary>
+    private static void WriteRow(
+        TextWriter writer,
+        HtmlTranscriptSegment segment,
+        int lineNumber,
+        bool timestamp,
+        IReadOnlyDictionary<int, string>? speakerNames)
+    {
+        var cell = new System.Text.StringBuilder();
+        if (timestamp)
+        {
+            cell.Append("<span class=\"ts\">[").Append(FormatClock(segment.StartMs)).Append("]</span> ");
+        }
+
+        cell.Append("<span class=\"speaker\">").Append(Encode(SpeakerLabel(segment.Speaker, speakerNames))).Append(":</span> ");
+        cell.Append(Encode(segment.Text));
+
+        WriteLine(writer, $"<tr><td class=\"ln\">{lineNumber}</td><td class=\"text\">{cell}</td></tr>");
     }
 
     /// <summary>
@@ -220,15 +278,7 @@ public static class HtmlTranscriptWriter
             return false;
         }
 
-        foreach (char c in language)
-        {
-            if (!char.IsAsciiLetterOrDigit(c) && c != '-')
-            {
-                return false;
-            }
-        }
-
-        return true;
+        return language.All(c => char.IsAsciiLetterOrDigit(c) || c == '-');
     }
 
     /// <summary>HH:MM:SS, always with hours, so every stamp in a file aligns.</summary>

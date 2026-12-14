@@ -445,6 +445,8 @@ public sealed class ServerEndpointTests
             // disposed or the server aborted first; the point is that the task
             // completed and the backend saw the token.
         }
+
+        Assert.True(request.IsCompleted, "The in-flight request must complete when the server shuts down.");
     }
 
     [Fact]

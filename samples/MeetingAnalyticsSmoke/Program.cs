@@ -45,7 +45,7 @@ internal static class Program
         }
         catch (Exception ex)
         {
-            Console.Error.WriteLine($"MeetingAnalyticsSmoke failed: {ex.Message}");
+            await Console.Error.WriteLineAsync($"MeetingAnalyticsSmoke failed: {ex.Message}");
             return 1;
         }
     }
@@ -109,7 +109,7 @@ internal static class Program
             MinInterruptedSpeech: TimeSpan.FromMilliseconds(500),
             BackchannelMaxDuration: TimeSpan.FromMilliseconds(1500),
             MinOverlap: TimeSpan.Zero);
-        MeetingAnalytics anonymous = MeetingAnalyzer.Analyze(turns, transcript.Words, analyticsOptions);
+        MeetingAnalyzer.Analyze(turns, transcript.Words, analyticsOptions);
 
         Console.WriteLine("pass 3/3: optional voiceprint resolution");
         var voiceprintStore = new JsonVoiceprintStore(voiceprintPath);

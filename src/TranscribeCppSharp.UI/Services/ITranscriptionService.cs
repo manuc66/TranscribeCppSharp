@@ -85,8 +85,31 @@ public enum BatchFilePhase
 /// <param name="Phase">Started, completed or failed.</param>
 public sealed record BatchFileStep(int Index, int Count, string AudioPath, BatchFilePhase Phase);
 
+/// <summary>
+/// The optional channels a transcription reports through, grouped so the
+/// internal run helpers do not have to pass four separate interfaces around:
+/// the fraction of the run, the live preview text, the phase, and the
+/// per-step progress.
+/// </summary>
+/// <param name="Fraction">Fraction of the run completed, 0..1.</param>
+/// <param name="LiveText">Preview text rebuilt as segments arrive.</param>
+/// <param name="Phase">The step the run is in, for an indeterminate bar.</param>
+/// <param name="Step">Window/step progress, for the "window 1 of N" line.</param>
+internal sealed record TranscriptionProgress(
+    IProgress<double>? Fraction = null,
+    IProgress<string>? LiveText = null,
+    IProgress<TranscriptionPhase>? Phase = null,
+    IProgress<TranscriptionStep>? Step = null);
+
 public interface ITranscriptionService
 {
+    // Four optional progress channels and the token: the conventional shape for
+    // a long-running async API in .NET. Each is independently optional, and a
+    // parameter object would force every caller and test double to wrap them.
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Major Code Smell",
+        "S107:Methods should not have too many parameters",
+        Justification = "Conventional async API: four optional progress channels plus the cancellation token.")]
     Task<TranscriptionResult> TranscribeAsync(
         string audioPath,
         string modelPath,

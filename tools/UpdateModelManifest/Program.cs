@@ -16,6 +16,8 @@ using System.Text.Json.Serialization;
 using TranscribeCppSharp.SharedSource;
 using TranscribeCppSharp.Tools.UpdateModelManifest;
 
+const string GgufSuffix = "-gguf";
+
 // Every path this tool touches is a repository file: the manifest it rewrites,
 // the pinned catalog zip it reads, a mode's input. The repository root is the
 // boundary, so a mistyped or file-provided value cannot land elsewhere.
@@ -65,9 +67,9 @@ foreach (string repo in repos)
     }
 
     string alias = repo[(repo.LastIndexOf('/') + 1)..];
-    if (alias.EndsWith("-gguf", StringComparison.Ordinal))
+    if (alias.EndsWith(GgufSuffix, StringComparison.Ordinal))
     {
-        alias = alias[..^"-gguf".Length];
+        alias = alias[..^GgufSuffix.Length];
     }
 
     alias = alias.ToLowerInvariant();
@@ -87,7 +89,7 @@ static async Task<List<string>> ListGgufReposAsync(HttpClient http, string autho
     foreach (JsonElement model in doc.RootElement.EnumerateArray())
     {
         string? id = model.GetProperty("id").GetString();
-        if (id is not null && id.EndsWith("-gguf", StringComparison.OrdinalIgnoreCase))
+        if (id is not null && id.EndsWith(GgufSuffix, StringComparison.OrdinalIgnoreCase))
         {
             repos.Add(id);
         }
@@ -110,35 +112,11 @@ static async Task<ModelEntry?> BuildEntryAsync(HttpClient http, string repo, str
     string treeUrl = $"https://huggingface.co/api/models/{repo}/tree/{revision}?recursive=true&expand=true";
     using JsonDocument treeDoc = JsonDocument.Parse(await http.GetStringAsync(treeUrl));
 
-    var files = new List<HfFile>();
-    foreach (JsonElement file in treeDoc.RootElement.EnumerateArray())
-    {
-        string? path = file.GetProperty("path").GetString();
-        if (path is null || !path.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase))
-        {
-            continue;
-        }
-
-        string? sha256 = file.TryGetProperty("lfs", out JsonElement lfs) && lfs.TryGetProperty("oid", out JsonElement oid)
-            ? oid.GetString()
-            : null;
-        long size = file.TryGetProperty("lfs", out JsonElement lfs2) && lfs2.TryGetProperty("size", out JsonElement lfsSize)
-            ? lfsSize.GetInt64()
-            : file.TryGetProperty("size", out JsonElement plainSize) ? plainSize.GetInt64() : 0;
-
-        if (sha256 is not null)
-        {
-            files.Add(new HfFile(path, sha256, size));
-        }
-    }
-
+    List<HfFile> files = ReadHfFiles(treeDoc.RootElement);
     if (files.Count == 0)
     {
         return null;
     }
-
-    string modelStem = repo[(repo.LastIndexOf('/') + 1)..];
-    modelStem = modelStem.EndsWith("-gguf", StringComparison.Ordinal) ? modelStem[..^"-gguf".Length] : modelStem;
 
     HfFile? chosen = Pick(files, quant);
     if (chosen is null)
@@ -158,6 +136,39 @@ static async Task<ModelEntry?> BuildEntryAsync(HttpClient http, string repo, str
         Size = chosen.Size,
         Languages = languages.Length > 0 ? languages : null,
     };
+
+    static List<HfFile> ReadHfFiles(JsonElement tree)
+    {
+        var files = new List<HfFile>();
+        foreach (JsonElement file in tree.EnumerateArray())
+        {
+            string? path = file.GetProperty("path").GetString();
+            if (path is null || !path.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            string? sha256 = LfsProperty(file, "oid")?.GetString();
+            JsonElement? sizeValue = LfsProperty(file, "size");
+            if (sizeValue is null && file.TryGetProperty("size", out JsonElement plainSize))
+            {
+                sizeValue = plainSize;
+            }
+
+            long size = sizeValue?.GetInt64() ?? 0;
+            if (sha256 is not null)
+            {
+                files.Add(new HfFile(path, sha256, size));
+            }
+        }
+
+        return files;
+    }
+
+    static JsonElement? LfsProperty(JsonElement file, string name)
+        => file.TryGetProperty("lfs", out JsonElement lfs) && lfs.TryGetProperty(name, out JsonElement value)
+            ? value
+            : null;
 }
 
 static HfFile? Pick(List<HfFile> files, string preferredQuant)
@@ -324,12 +335,12 @@ static string ExtractLicense(JsonElement model)
 {
     if (!model.TryGetProperty("cardData", out JsonElement card) || !card.TryGetProperty("license", out JsonElement lic))
     {
-        return "unknown";
+        return ManifestConstants.Unknown;
     }
 
     if (lic.ValueKind == JsonValueKind.String)
     {
-        return lic.GetString() ?? "unknown";
+        return lic.GetString() ?? ManifestConstants.Unknown;
     }
 
     if (lic.ValueKind == JsonValueKind.Array)
@@ -337,7 +348,7 @@ static string ExtractLicense(JsonElement model)
         return string.Join(",", lic.EnumerateArray().Select(e => e.GetString()));
     }
 
-    return "unknown";
+    return ManifestConstants.Unknown;
 }
 
 static string? ArgAfter(string flag)
@@ -374,6 +385,11 @@ static string FindRepoRoot()
 // file-scoped one would have to precede the top-level statements.
 namespace TranscribeCppSharp.Tools.UpdateModelManifest
 {
+    internal static class ManifestConstants
+    {
+        internal const string Unknown = "unknown";
+    }
+
     /// <summary>Shared so neither pass allocates them per manifest write.</summary>
     internal static class ManifestJson
     {
@@ -463,7 +479,7 @@ namespace TranscribeCppSharp.Tools.UpdateModelManifest
                 int dash = Name.LastIndexOf('-');
                 return dash >= 0 && Name.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase)
                     ? Name[(dash + 1)..^".gguf".Length]
-                    : "unknown";
+                    : ManifestConstants.Unknown;
             }
         }
     }

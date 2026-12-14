@@ -23,7 +23,7 @@ public sealed class DiarizeSession : IDisposable
 {
     // Unread by design: roots the parent Model for the session's lifetime.
     // NOSONAR S4487
-    private readonly Model model;
+    private readonly Model model; // NOSONAR S4487
     private readonly IntPtr handle;
     private readonly AbortSource abort;
     private bool disposed;

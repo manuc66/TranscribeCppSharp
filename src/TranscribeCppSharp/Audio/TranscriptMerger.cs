@@ -56,8 +56,6 @@ public sealed class TranscriptMerger
 
     private readonly List<MergedSegment>? segments;
 
-    private readonly bool retain;
-
     private long lastEndMs = NothingKeptYet;
 
     /// <summary>
@@ -72,7 +70,6 @@ public sealed class TranscriptMerger
     /// </param>
     public TranscriptMerger(bool retain = true)
     {
-        this.retain = retain;
         if (retain)
         {
             segments = new List<MergedSegment>();

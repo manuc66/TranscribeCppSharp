@@ -81,16 +81,9 @@ internal static class Program
                 ScoreNormalization = scoreNormalization,
             };
             var runner = new MeetingEvalRunner(
-                asrModel,
-                diarizerModel,
-                speakerModel,
-                modelId,
-                modelSha256,
+                new MeetingEvalModels(asrModel, diarizerModel, speakerModel, modelId, modelSha256),
+                new MeetingEvalInputs(voiceprintPath, unknownPath, resolutionOptions),
                 numThreads,
-                voiceprintPath,
-                unknownPath,
-                resolutionOptions.IdentityPolicy,
-                resolutionOptions,
                 Has(args, "--oracle-identity"),
                 speakerBackend);
 
@@ -99,7 +92,7 @@ internal static class Program
         }
         catch (Exception ex)
         {
-            Console.Error.WriteLine($"MeetingAnalyticsEval failed: {ex.Message}");
+            await Console.Error.WriteLineAsync($"MeetingAnalyticsEval failed: {ex.Message}");
             return 1;
         }
     }

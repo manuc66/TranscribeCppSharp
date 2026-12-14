@@ -34,20 +34,37 @@ public static class SpeakerAssignmentWithProbability
                 .FirstOrDefault();
 
             float? probability = sourceTurn?.Probability;
-            string? state = probability is null
-                ? null
-                : float.IsNaN(probability.Value)
-                    ? "NaN"
-                    : float.IsPositiveInfinity(probability.Value)
-                        ? "Infinity"
-                        : float.IsNegativeInfinity(probability.Value)
-                            ? "-Infinity"
-                            : "value";
+            string? state = DescribeProbability(probability);
 
             result.Add(new AssignedSpeakerSegment(segment, segment.SpeakerId, probability, state));
         }
 
         return result;
+    }
+
+    private static string? DescribeProbability(float? probability)
+    {
+        if (probability is null)
+        {
+            return null;
+        }
+
+        if (float.IsNaN(probability.Value))
+        {
+            return "NaN";
+        }
+
+        if (float.IsPositiveInfinity(probability.Value))
+        {
+            return "Infinity";
+        }
+
+        if (float.IsNegativeInfinity(probability.Value))
+        {
+            return "-Infinity";
+        }
+
+        return "value";
     }
 
     private static long OverlapTicks(TimeSpan aStart, TimeSpan aEnd, TimeSpan bStart, TimeSpan bEnd)

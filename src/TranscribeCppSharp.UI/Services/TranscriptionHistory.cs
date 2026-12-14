@@ -22,7 +22,11 @@ namespace TranscribeCppSharp.UI.Services;
 /// </remarks>
 public static class TranscriptionHistory
 {
+#if NET9_0_OR_GREATER
+    private static readonly System.Threading.Lock Gate = new();
+#else
     private static readonly object Gate = new();
+#endif
 
     private static readonly JsonSerializerOptions Json = new()
     {
@@ -61,6 +65,13 @@ public static class TranscriptionHistory
     /// the whole file.
     /// </param>
     /// <exception cref="IOException">The directory or file could not be written.</exception>
+    // UI-internal helper: every parameter is one stored field, the last two are
+    // optional, and the view model plus 20-odd tests call it positionally. A
+    // parameter object would churn those call sites without changing behaviour.
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Major Code Smell",
+        "S107:Methods should not have too many parameters",
+        Justification = "UI-internal save helper: each parameter maps to one stored field; last two are optional.")]
     public static HistoryEntry Save(
         string audioPath,
         string modelAlias,
@@ -186,13 +197,19 @@ public static class TranscriptionHistory
     private static string UniquePath(DateTimeOffset stamp)
     {
         string baseName = stamp.ToLocalTime().ToString("yyyyMMdd-HHmmss-fff", System.Globalization.CultureInfo.InvariantCulture);
-        string path = Path.Combine(DirectoryPath, baseName + ".json");
-        for (int suffix = 1; Path.Exists(path); suffix++)
+        int suffix = 0;
+        while (true)
         {
-            path = Path.Combine(DirectoryPath, $"{baseName}-{suffix}.json");
-        }
+            string candidate = suffix == 0
+                ? Path.Combine(DirectoryPath, baseName + ".json")
+                : Path.Combine(DirectoryPath, $"{baseName}-{suffix}.json");
+            if (!Path.Exists(candidate))
+            {
+                return candidate;
+            }
 
-        return path;
+            suffix++;
+        }
     }
 
     private static HistoryEntry Entry(string path, SavedRun document)

@@ -108,6 +108,46 @@ public static class VoiceprintMatcher
     {
         ValidateFinite(embedding);
 
+        List<(string PersonId, string DisplayName, double Score)> scores =
+            CollectScores(voiceprints, embedding, embeddingModelId, enrollmentAggregation);
+        if (scores.Count == 0)
+        {
+            return SpeakerMatch.Unknown(reverifiedCount);
+        }
+
+        List<(string PersonId, string DisplayName, double Score)> ordered = OrderScores(scores);
+        double bestScore = ordered[0].Score;
+        double secondBest = ordered.Count > 1 ? ordered[1].Score : double.NaN;
+        double margin = ordered.Count > 1 ? bestScore - secondBest : double.PositiveInfinity;
+        NormalizationSummary normalization = ComputeNormalization(ordered, scoreNormalization);
+
+        double decisionScore = normalization.NormalizedBest ?? bestScore;
+        double decisionMargin = normalization.NormalizedMargin ?? margin;
+        SpeakerIdentityDecision decision = Decide(decisionScore, decisionMargin, policy);
+
+        return new SpeakerMatch(
+            decision,
+            ordered[0].PersonId,
+            ordered[0].DisplayName,
+            bestScore,
+            secondBest,
+            margin,
+            reverifiedCount)
+        {
+            NormalizedBestScore = normalization.NormalizedBest,
+            NormalizedSecondBestScore = normalization.NormalizedSecond,
+            NormalizedMargin = normalization.NormalizedMargin,
+            CohortMean = normalization.CohortMean,
+            CohortStdDev = normalization.CohortStdDev,
+        };
+    }
+
+    private static List<(string PersonId, string DisplayName, double Score)> CollectScores(
+        IReadOnlyList<Voiceprint> voiceprints,
+        float[] embedding,
+        string embeddingModelId,
+        SpeakerEnrollmentAggregation enrollmentAggregation)
+    {
         var scores = new List<(string PersonId, string DisplayName, double Score)>();
         foreach (Voiceprint voiceprint in voiceprints)
         {
@@ -121,105 +161,122 @@ public static class VoiceprintMatcher
                 throw new ArgumentException("Voiceprint SchemaVersion is required.", nameof(voiceprints));
             }
 
-            if (!string.Equals(voiceprint.SchemaVersion, SupportedSchemaVersion, StringComparison.Ordinal))
+            (string PersonId, string DisplayName, double Score)? score =
+                ScoreVoiceprint(voiceprint, embedding, embeddingModelId, enrollmentAggregation);
+            if (score is { } value)
             {
-                continue; // no migration; unsupported schema cannot match
-            }
-
-            if (voiceprint.Dimension != embedding.Length || voiceprint.Embeddings is null || voiceprint.Embeddings.Count == 0)
-            {
-                continue;
-            }
-
-            if (!string.Equals(voiceprint.EmbeddingModelId, embeddingModelId, StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            var personScores = new List<double>();
-            foreach (float[] sample in voiceprint.Embeddings)
-            {
-                if (sample is null || sample.Length != embedding.Length)
-                {
-                    continue;
-                }
-
-                personScores.Add(Cosine(embedding, sample));
-            }
-
-            if (personScores.Count > 0)
-            {
-                double score = enrollmentAggregation switch
-                {
-                    SpeakerEnrollmentAggregation.Mean => personScores.Average(),
-                    SpeakerEnrollmentAggregation.Median => Median(personScores),
-                    _ => personScores.Max(),
-                };
-                scores.Add((voiceprint.PersonId, voiceprint.DisplayName, score));
+                scores.Add(value);
             }
         }
 
-        if (scores.Count == 0)
+        return scores;
+    }
+
+    private static (string PersonId, string DisplayName, double Score)? ScoreVoiceprint(
+        Voiceprint voiceprint,
+        float[] embedding,
+        string embeddingModelId,
+        SpeakerEnrollmentAggregation enrollmentAggregation)
+    {
+        if (!IsSupportedVoiceprint(voiceprint, embedding, embeddingModelId))
         {
-            return SpeakerMatch.Unknown(reverifiedCount);
+            return null;
         }
 
-        List<(string PersonId, string DisplayName, double Score)> ordered = scores
+        List<double> personScores = CollectPersonScores(voiceprint.Embeddings, embedding);
+        if (personScores.Count == 0)
+        {
+            return null;
+        }
+
+        return (voiceprint.PersonId, voiceprint.DisplayName, AggregateScores(personScores, enrollmentAggregation));
+    }
+
+    private static bool IsSupportedVoiceprint(Voiceprint voiceprint, float[] embedding, string embeddingModelId)
+        => string.Equals(voiceprint.SchemaVersion, SupportedSchemaVersion, StringComparison.Ordinal)
+            && voiceprint.Dimension == embedding.Length
+            && voiceprint.Embeddings is { Count: > 0 }
+            && string.Equals(voiceprint.EmbeddingModelId, embeddingModelId, StringComparison.Ordinal);
+
+    private static List<double> CollectPersonScores(IReadOnlyList<float[]> samples, float[] embedding)
+    {
+        var personScores = new List<double>();
+        foreach (float[] sample in samples)
+        {
+            if (sample is null || sample.Length != embedding.Length)
+            {
+                continue;
+            }
+
+            personScores.Add(Cosine(embedding, sample));
+        }
+
+        return personScores;
+    }
+
+    private static double AggregateScores(List<double> personScores, SpeakerEnrollmentAggregation enrollmentAggregation)
+    {
+        if (enrollmentAggregation == SpeakerEnrollmentAggregation.Mean)
+        {
+            return personScores.Average();
+        }
+
+        if (enrollmentAggregation == SpeakerEnrollmentAggregation.Median)
+        {
+            return Median(personScores);
+        }
+
+        return personScores.Max();
+    }
+
+    private static List<(string PersonId, string DisplayName, double Score)> OrderScores(
+        List<(string PersonId, string DisplayName, double Score)> scores)
+        => scores
             .OrderByDescending(s => s.Score)
             .ThenBy(s => s.PersonId, StringComparer.Ordinal)
             .ToList();
 
-        double bestScore = ordered[0].Score;
-        double secondBest = ordered.Count > 1 ? ordered[1].Score : double.NaN;
-        double margin = ordered.Count > 1 ? bestScore - secondBest : double.PositiveInfinity;
-        double? normalizedBest = null;
-        double? normalizedSecond = null;
-        double? normalizedMargin = null;
-        double? cohortMean = null;
-        double? cohortStdDev = null;
-
-        if (scoreNormalization == VoiceprintScoreNormalization.ASNorm && ordered.Count >= 4)
+    private static NormalizationSummary ComputeNormalization(
+        List<(string PersonId, string DisplayName, double Score)> ordered,
+        VoiceprintScoreNormalization scoreNormalization)
+    {
+        if (scoreNormalization != VoiceprintScoreNormalization.ASNorm || ordered.Count < 4)
         {
-            List<(string PersonId, string DisplayName, double Score)> cohort = ordered.Skip(1).ToList();
-            cohortMean = cohort.Average(item => item.Score);
-            double variance = cohort.Sum(item => (item.Score - cohortMean.Value) * (item.Score - cohortMean.Value)) / cohort.Count;
-            cohortStdDev = Math.Sqrt(variance);
-            if (cohortStdDev > 1e-6)
-            {
-                normalizedBest = Logistic((bestScore - cohortMean.Value) / cohortStdDev.Value);
-                normalizedMargin = double.PositiveInfinity;
-                if (ordered.Count > 1)
-                {
-                    normalizedSecond = Logistic((secondBest - cohortMean.Value) / cohortStdDev.Value);
-                    normalizedMargin = normalizedBest.Value - normalizedSecond.Value;
-                }
-            }
+            return default;
         }
 
-        double decisionScore = normalizedBest ?? bestScore;
-        double decisionMargin = normalizedMargin ?? margin;
-        bool known = decisionScore >= policy.MinScore && decisionMargin >= policy.MinMargin;
-        SpeakerIdentityDecision decision = known
-            ? SpeakerIdentityDecision.Known
-            : decisionScore >= policy.MinScore
-                ? SpeakerIdentityDecision.Ambiguous
-                : SpeakerIdentityDecision.Unknown;
-
-        return new SpeakerMatch(
-            decision,
-            ordered[0].PersonId,
-            ordered[0].DisplayName,
-            bestScore,
-            secondBest,
-            margin,
-            reverifiedCount)
+        List<(string PersonId, string DisplayName, double Score)> cohort = ordered.Skip(1).ToList();
+        double cohortMean = cohort.Average(item => item.Score);
+        double variance = cohort.Sum(item => (item.Score - cohortMean) * (item.Score - cohortMean)) / cohort.Count;
+        double cohortStdDev = Math.Sqrt(variance);
+        if (cohortStdDev <= 1e-6)
         {
-            NormalizedBestScore = normalizedBest,
-            NormalizedSecondBestScore = normalizedSecond,
-            NormalizedMargin = normalizedMargin,
-            CohortMean = cohortMean,
-            CohortStdDev = cohortStdDev,
-        };
+            return new NormalizationSummary(null, null, null, cohortMean, cohortStdDev);
+        }
+
+        double normalizedBest = Logistic((ordered[0].Score - cohortMean) / cohortStdDev);
+        double normalizedSecond = Logistic((ordered[1].Score - cohortMean) / cohortStdDev);
+        return new NormalizationSummary(
+            normalizedBest,
+            normalizedSecond,
+            normalizedBest - normalizedSecond,
+            cohortMean,
+            cohortStdDev);
+    }
+
+    private static SpeakerIdentityDecision Decide(double decisionScore, double decisionMargin, AmbiguityPolicy policy)
+    {
+        if (decisionScore >= policy.MinScore && decisionMargin >= policy.MinMargin)
+        {
+            return SpeakerIdentityDecision.Known;
+        }
+
+        if (decisionScore >= policy.MinScore)
+        {
+            return SpeakerIdentityDecision.Ambiguous;
+        }
+
+        return SpeakerIdentityDecision.Unknown;
     }
 
     private static bool IsBetter(SpeakerMatch current, SpeakerMatch best)
@@ -312,12 +369,16 @@ public static class VoiceprintMatcher
 
     private static void ValidateFinite(float[] values)
     {
-        foreach (float value in values)
+        if (values.Any(v => !float.IsFinite(v)))
         {
-            if (!float.IsFinite(value))
-            {
-                throw new ArgumentException("Embedding contains NaN or infinity.", nameof(values));
-            }
+            throw new ArgumentException("Embedding contains NaN or infinity.", nameof(values));
         }
     }
+
+    private readonly record struct NormalizationSummary(
+        double? NormalizedBest,
+        double? NormalizedSecond,
+        double? NormalizedMargin,
+        double? CohortMean,
+        double? CohortStdDev);
 }

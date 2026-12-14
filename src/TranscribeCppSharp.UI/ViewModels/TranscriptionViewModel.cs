@@ -163,14 +163,16 @@ public partial class TranscriptionViewModel : ObservableObject
     private string _remainingText = string.Empty;
 
     /// <summary>Whether a measured fraction is on screen.</summary>
-    public bool ShowProgressPercent => IsTranscribing && !ProgressIsIndeterminate;
+    // Bound from TranscriptionView.axaml; a static member is not reachable through the DataContext.
+    public bool ShowProgressPercent => IsTranscribing && !ProgressIsIndeterminate; // NOSONAR S2325
 
     /// <summary>
     /// Whether the status line is shown. The progress block already says what is
     /// happening during a run; the status is for the completion or the failure,
     /// and an empty one is not laid out at all.
     /// </summary>
-    public bool ShowStatus => !IsTranscribing && StatusMessage.Length > 0;
+    // Bound from TranscriptionView.axaml; a static member is not reachable through the DataContext.
+    public bool ShowStatus => !IsTranscribing && StatusMessage.Length > 0; // NOSONAR S2325
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowStatus))]
@@ -243,7 +245,8 @@ public partial class TranscriptionViewModel : ObservableObject
     /// checkbox is clear. The speaker controls describe the next run; a restored
     /// diarized history entry would otherwise look as if its speakers were gone.
     /// </summary>
-    public string ResultSpeakersNote
+    // Bound from TranscriptionView.axaml; a static member is not reachable through the DataContext.
+    public string ResultSpeakersNote // NOSONAR S2325
         => HasResult && !LabelSpeakers && Result?.SpeakerSegments.Count > 0
             ? "The result on screen already has its speaker turns; choose Speech to text + speakers "
                 + "to include them in the next run."
@@ -262,7 +265,8 @@ public partial class TranscriptionViewModel : ObservableObject
     private string _liveText = string.Empty;
 
     /// <summary>Whether the live preview has something to show.</summary>
-    public bool ShowLiveText => IsTranscribing && LiveText.Length > 0;
+    // Bound from TranscriptionView.axaml; a static member is not reachable through the DataContext.
+    public bool ShowLiveText => IsTranscribing && LiveText.Length > 0; // NOSONAR S2325
 
     /// <summary>
     /// The last failure in full, ready to copy: type, message, native status,
@@ -272,7 +276,8 @@ public partial class TranscriptionViewModel : ObservableObject
     private string? _lastError;
 
     /// <summary>Whether there is an error report to copy.</summary>
-    public bool CanCopyError => !string.IsNullOrEmpty(LastError);
+    // Bound from TranscriptionView.axaml; a static member is not reachable through the DataContext.
+    public bool CanCopyError => !string.IsNullOrEmpty(LastError); // NOSONAR S2325
 
     partial void OnLastErrorChanged(string? value) => OnPropertyChanged(nameof(CanCopyError));
 
@@ -285,14 +290,14 @@ public partial class TranscriptionViewModel : ObservableObject
 
     /// <summary>Shortest silence that counts as a pause, in seconds.</summary>
     [ObservableProperty]
-    private int _pauseThresholdSeconds = 1;
+    private int _pauseThresholdSeconds;
 
     /// <summary>
     /// Longest gap between two inline timestamps in the HTML export. Zero leaves
     /// only the first segment and each speaker change stamped.
     /// </summary>
     [ObservableProperty]
-    private int _timestampIntervalSeconds = 60;
+    private int _timestampIntervalSeconds;
 
     /// <summary>
     /// The speakers in the current result, with the name the reader may give
@@ -340,7 +345,7 @@ public partial class TranscriptionViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(CanProbeMemory))]
     [NotifyPropertyChangedFor(nameof(RunBlockedReason))]
     [NotifyPropertyChangedFor(nameof(HasRunBlockedReason))]
-    private TranscriptionGoal _goal = TranscriptionGoal.Transcribe;
+    private TranscriptionGoal _goal;
 
     /// <summary>The goals the picker offers, with the words each shows.</summary>
     public IReadOnlyList<TranscriptionGoalOption> Goals { get; } = new[]
@@ -387,11 +392,13 @@ public partial class TranscriptionViewModel : ObservableObject
     public string GoalRoleLabel => SelectedGoal.RoleLabel;
 
     /// <summary>Whether the goal is one of the two ASR outcomes.</summary>
-    public bool GoalIsAsr
+    // Depends on this instance's Goal; cannot be made static.
+    public bool GoalIsAsr // NOSONAR S2325
         => Goal is TranscriptionGoal.Transcribe or TranscriptionGoal.TranscribeWithSpeakers;
 
     /// <summary>The native role a model must serve for the chosen goal.</summary>
-    public TranscribeRole GoalRole => Goal switch
+    // Depends on this instance's Goal; cannot be made static.
+    public TranscribeRole GoalRole => Goal switch // NOSONAR S2325
     {
         TranscriptionGoal.SpeakersOnly => TranscribeRole.Diarize,
         TranscriptionGoal.IdentifyLanguage => TranscribeRole.Langid,
@@ -409,15 +416,16 @@ public partial class TranscriptionViewModel : ObservableObject
         get
         {
             string window = $"windows of {WindowSeconds} s";
+            string withDiarizer = SelectedDiarizer?.Alias is { } diarizer
+                ? $"speech to text ({window}) → speaker labels with {diarizer} (second pass) → text + speakers."
+                : "speech to text → speaker labels need a diarizer on disk.";
             string steps = Goal switch
             {
                 TranscriptionGoal.Transcribe =>
                     $"speech to text ({window}) → text.",
                 TranscriptionGoal.TranscribeWithSpeakers => CanModelDiarize
                     ? "speech to text with speaker labels (same pass) → text + speakers."
-                    : SelectedDiarizer?.Alias is { } diarizer
-                        ? $"speech to text ({window}) → speaker labels with {diarizer} (second pass) → text + speakers."
-                        : "speech to text → speaker labels need a diarizer on disk.",
+                    : withDiarizer,
                 TranscriptionGoal.SpeakersOnly =>
                     "speaker diarization (whole file) → speaker turns.",
                 TranscriptionGoal.IdentifyLanguage =>
@@ -550,7 +558,7 @@ public partial class TranscriptionViewModel : ObservableObject
     /// and the run lowers it again if it has to.
     /// </remarks>
     [ObservableProperty]
-    private bool _autoAdjustWindow = true;
+    private bool _autoAdjustWindow;
 
     public ObservableCollection<TranscriptionTask> AvailableTasks { get; } = new()
     {
@@ -888,7 +896,8 @@ public partial class TranscriptionViewModel : ObservableObject
         => ShowSpeakerSection && !CanModelDiarize && !HasSegmentTimings;
 
     /// <summary>Why speaker labels are not available, in the reader's terms.</summary>
-    public string DiarizerUnavailableHint
+    // Bound from TranscriptionView.axaml; a static member is not reachable through the DataContext.
+    public string DiarizerUnavailableHint // NOSONAR S2325
     {
         get
         {
@@ -948,13 +957,22 @@ public partial class TranscriptionViewModel : ObservableObject
             string task = SelectedTask == TranscriptionTask.Translate
                 ? $"translate to {TargetLanguage ?? "the model default"}"
                 : "transcribe";
-            string speakers = LabelSpeakers
-                ? CanModelDiarize
-                    ? ", speakers labelled by the model"
-                    : SelectedDiarizer?.Alias is { } diarizer
-                        ? $", speakers labelled by {diarizer} in a second pass"
-                        : ", speaker labels not yet available"
-                : string.Empty;
+            string speakers = string.Empty;
+            if (LabelSpeakers)
+            {
+                if (CanModelDiarize)
+                {
+                    speakers = ", speakers labelled by the model";
+                }
+                else if (SelectedDiarizer?.Alias is { } diarizer)
+                {
+                    speakers = $", speakers labelled by {diarizer} in a second pass";
+                }
+                else
+                {
+                    speakers = ", speaker labels not yet available";
+                }
+            }
 
             return $"Will {task}, {language}{speakers}, windows of {WindowSeconds} s.";
         }
@@ -1092,10 +1110,12 @@ public partial class TranscriptionViewModel : ObservableObject
     }
 
     /// <summary>Whether the selected model's roles include language identification.</summary>
-    public bool ShowLangIdTab => Result?.Roles.HasFlag(TranscribeRole.Langid) == true;
+    // Bound from TranscriptionView.axaml; a static member is not reachable through the DataContext.
+    public bool ShowLangIdTab => Result?.Roles.HasFlag(TranscribeRole.Langid) ?? false; // NOSONAR S2325
 
     /// <summary>Whether the selected model's roles include voice activity detection.</summary>
-    public bool ShowVadTab => Result?.Roles.HasFlag(TranscribeRole.Vad) == true;
+    // Bound from TranscriptionView.axaml; a static member is not reachable through the DataContext.
+    public bool ShowVadTab => Result?.Roles.HasFlag(TranscribeRole.Vad) ?? false; // NOSONAR S2325
 
     /// <summary>
     /// Whether the allowed-languages field applies: only when the run will actually
@@ -1112,7 +1132,8 @@ public partial class TranscriptionViewModel : ObservableObject
     /// Whether a file is selected and still on disk. The run command checks this
     /// again; the button is disabled rather than left to fail after a click.
     /// </summary>
-    public bool HasAudioFile
+    // Depends on this instance's AudioPath; cannot be made static.
+    public bool HasAudioFile // NOSONAR S2325
         => !string.IsNullOrWhiteSpace(AudioPath) && File.Exists(AudioPath);
 
     /// <summary>A sentence about the selected path, or empty when it is usable.</summary>
@@ -1224,7 +1245,8 @@ public partial class TranscriptionViewModel : ObservableObject
     public bool HasRunBlockedReason => RunBlockedReason.Length > 0;
 
     /// <summary>True while a run is in flight and can still be stopped.</summary>
-    public bool CanCancelTranscription => IsTranscribing;
+    // Bound from TranscriptionView.axaml; a static member is not reachable through the DataContext.
+    public bool CanCancelTranscription => IsTranscribing; // NOSONAR S2325
 
     /// <summary>
     /// What can be said about memory before a run: the weights do not fit, or a
@@ -1236,7 +1258,8 @@ public partial class TranscriptionViewModel : ObservableObject
     private string _memoryWarning = string.Empty;
 
     /// <summary>Whether <see cref="MemoryWarning"/> has something to say.</summary>
-    public bool HasMemoryWarning => MemoryWarning.Length > 0;
+    // Bound from TranscriptionView.axaml; a static member is not reachable through the DataContext.
+    public bool HasMemoryWarning => MemoryWarning.Length > 0; // NOSONAR S2325
 
     /// <summary>True while the one-window memory probe is running.</summary>
     [ObservableProperty]
@@ -1255,7 +1278,8 @@ public partial class TranscriptionViewModel : ObservableObject
     private string _memoryProbeStatus = string.Empty;
 
     /// <summary>Whether <see cref="MemoryProbeStatus"/> has something to say.</summary>
-    public bool HasMemoryProbeStatus => MemoryProbeStatus.Length > 0;
+    // Bound from TranscriptionView.axaml; a static member is not reachable through the DataContext.
+    public bool HasMemoryProbeStatus => MemoryProbeStatus.Length > 0; // NOSONAR S2325
 
     /// <summary>
     /// Whether the memory probe applies. It runs one ASR window through
@@ -1276,7 +1300,8 @@ public partial class TranscriptionViewModel : ObservableObject
     /// edit made while it runs would change nothing it does but would change what
     /// the reader believes it did — and the report would describe the wrong run.
     /// </summary>
-    public bool CanEditSettings => !IsTranscribing && !IsProbingMemory;
+    // Bound from TranscriptionView.axaml; a static member is not reachable through the DataContext.
+    public bool CanEditSettings => !IsTranscribing && !IsProbingMemory; // NOSONAR S2325
 
     /// <summary>Whether any model is on disk, which is what the picker offers.</summary>
     public bool HasDownloadedModels => AvailableModels.Count > 0;
@@ -1336,6 +1361,8 @@ public partial class TranscriptionViewModel : ObservableObject
     /// <summary>The button shown when Skip silence needs a VAD model on disk.</summary>
     [RelayCommand]
     private void OpenVadModels() => OpenModelsForRoleRequested?.Invoke(ModelRole.Vad);
+
+    private const string TranscriptionRunContext = "transcription run";
 
     private static readonly System.Text.Json.JsonSerializerOptions JsonOptions = new()
     {
@@ -1594,7 +1621,8 @@ public partial class TranscriptionViewModel : ObservableObject
     /// only when the run starts. Returning false lets the caller leave the drop
     /// unhandled instead of silently swallowing something it cannot use.
     /// </remarks>
-    public bool TryAcceptDroppedFile(string? path)
+    // Called on the view-model instance from TranscriptionView.axaml.cs; depends on instance state.
+    public bool TryAcceptDroppedFile(string? path) // NOSONAR S2325
     {
         if (!CanAcceptDroppedFile(path))
         {
@@ -1643,31 +1671,7 @@ public partial class TranscriptionViewModel : ObservableObject
         // field is null outside a run, so the view model itself owns nothing.
         using var cancellation = new CancellationTokenSource();
         _cancelTranscription = cancellation.Cancel;
-        IsTranscribing = true;
-        Progress = 0;
-        _runStartedAt = DateTime.UtcNow;
-        _firstWindowFinishedAt = null;
-        _windowsCompleted = 0;
-        _windowsTotal = 0;
-        _windowAdjustmentNote = string.Empty;
-        _phase = TranscriptionPhase.Preparing;
-        ProgressIsIndeterminate = true;
-        ProgressNote = "Starting. The model load and the audio read come first; neither reports a fraction.";
-        // The first phase replaces this within milliseconds; it exists so the bar
-        // has an honest label even if the service's first callback is delayed.
-        ProgressStage = "Starting…";
-        ElapsedText = string.Empty;
-        RemainingText = string.Empty;
-        LiveText = string.Empty;
-        LastError = null;
-        StatusMessage = "Starting…";
-        HasResult = false;
-        SpeakerNames.Clear();
-        OnPropertyChanged(nameof(HasSpeakerNames));
-        Voices.SetCurrentResult(null, AudioPath);
-        UiSettings.SetLastModel(UiSettings.TranscriptionTab, ModelAlias);
-        UiSettings.SetGoalModel(Goal, ModelAlias);
-        _elapsedTimer.Start();
+        StartRunState();
 
         try
         {
@@ -1679,134 +1683,19 @@ public partial class TranscriptionViewModel : ObservableObject
             // worker thread that runs the windows, and from a continuation that
             // used ConfigureAwait(false), so updating the bindings inline would be
             // a cross-thread mutation.
-            var progress = new Progress<double>(p =>
-            {
-                Progress = p;
-
-                // A role whose capabilities could not be read starts indeterminate;
-                // the first measured fraction is proof that this run can fill the
-                // bar, so it stops pretending it cannot.
-                if (p > 0 && _phase == TranscriptionPhase.Transcribing)
-                {
-                    ProgressIsIndeterminate = false;
-                    ProgressNote = _windowAdjustmentNote;
-                }
-            });
+            var progress = new Progress<double>(ApplyProgress);
             var liveText = new Progress<string>(text => LiveText = text);
             var phase = new Progress<TranscriptionPhase>(ApplyPhase);
 
             // The same windows the bar is filled from, named. Completed is 0 on
             // the announcement made before the first window runs, so the text
             // says "window 1" then rather than "window 0".
-            var stepProgress = new Progress<TranscriptionStep>(s =>
-            {
-                _phase = s.Phase;
-                if (s.Phase == TranscriptionPhase.Diarizing)
-                {
-                    ProgressIsIndeterminate = true;
-                    ProgressNote = "The diarizer runs the whole file in one native call and reports no progress.";
-                    ProgressStage = "Diarizing — attributing speakers";
-                }
-                else
-                {
-                    // The service lowers the window only after the first attempt
-                    // failed to fit; say so while the retry runs, not only at the end.
-                    if (s.WindowSeconds is int usedWindow
-                        && _runOptions is { } requested
-                        && usedWindow < requested.WindowSeconds)
-                    {
-                        _windowAdjustmentNote =
-                            $"The first attempt did not fit in memory; the window was lowered to {usedWindow} s.";
-                    }
+            var stepProgress = new Progress<TranscriptionStep>(ApplyStepProgress);
 
-                    _windowsTotal = Math.Max(1, s.Total);
-                    _windowsCompleted = Math.Clamp(s.Completed, 0, _windowsTotal);
-                    if (s.Completed > 0 && _firstWindowFinishedAt is null)
-                    {
-                        _firstWindowFinishedAt = DateTime.UtcNow;
-                    }
-
-                    // A file that fits in one window has no fraction to show until
-                    // the native call returns: a determinate bar at 0% would look
-                    // frozen for the whole transcription. Say that instead.
-                    bool singleWindow = _windowsTotal == 1 && _windowsCompleted == 0;
-                    ProgressIsIndeterminate = singleWindow;
-                    ProgressNote = _windowAdjustmentNote.Length > 0
-                        ? _windowAdjustmentNote
-                            + (singleWindow
-                                ? " This file fits in one window; the native run reports no progress inside a window."
-                                : string.Empty)
-                        : singleWindow
-                            ? "This file fits in one window; the native run reports no progress inside a window."
-                            : string.Empty;
-                    ProgressStage = $"Transcribing — window "
-                        + $"{Math.Clamp(s.Completed == 0 ? 1 : s.Completed, 1, _windowsTotal)} of {_windowsTotal}";
-                }
-
-                UpdateProgressTiming();
-            });
-
-            Result = await _transcriptionService.TranscribeAsync(
+            TranscriptionResult result = await _transcriptionService.TranscribeAsync(
                 AudioPath, ModelAlias, options, progress, liveText, phase, stepProgress, cancellation.Token);
-
-            // The window the run actually used. A service that had to lower it
-            // after an out-of-memory failure reports the smaller one, and that is
-            // what the result, the history and the field must name.
-            int usedWindow = Result.EffectiveWindowSeconds ?? options.WindowSeconds;
-            bool adjusted = usedWindow != options.WindowSeconds;
-
-            ShowResult(
-                Result,
-                new ResultProvenance(
-                    _runModelAlias,
-                    EffectiveLanguage(),
-                    DiarizeLabel(options.DiarizeMode),
-                    usedWindow,
-                    options.VadModel));
-
-            if (adjusted)
-            {
-                WindowSeconds = usedWindow;
-            }
-
-            // The field follows the combination, not the process: the next run of
-            // this model on this device starts at the value that worked. A role
-            // that does not use the window does not record one.
-            if (Result.Roles.HasFlag(TranscribeRole.Asr) || Result.Roles.HasFlag(TranscribeRole.Vad))
-            {
-                RememberWindow(options, usedWindow, Result.Memory?.DeviceName);
-            }
-
-            // A result-bearing stop is not a failure: the partial transcript is
-            // valid and already in the result. Say why it ends early instead of
-            // calling it complete, which would overstate what the model produced.
-            string outcome = Result.StopStatus switch
-            {
-                Status.ErrOutputRepetition =>
-                    "Transcription stopped when the decoder's output began repeating; "
-                    + "the transcript may be incomplete.",
-                Status.ErrOutputTruncated =>
-                    "Transcription stopped at the decoder's output limit; "
-                    + "the transcript may be incomplete.",
-                _ => CompletionMessage,
-            };
-
-            StatusMessage = adjusted
-                ? $"{outcome} The window was lowered from {options.WindowSeconds} s "
-                    + $"to {usedWindow} s to fit memory; that value is remembered for this model and device."
-                : outcome;
-            if (options.VadModel is { } vad)
-            {
-                StatusMessage += $" Silence was skipped with {vad}.";
-            }
-
-            TrySaveHistory();
-            if (Result.Memory is { } observation)
-            {
-                SaveMemoryObservation(observation);
-            }
-
-            UpdateMemoryWarning();
+            Result = result;
+            ApplyCompletedRun(result, options);
         }
         catch (OperationCanceledException)
         {
@@ -1823,44 +1712,263 @@ public partial class TranscriptionViewModel : ObservableObject
         }
         catch (TranscribeException ex)
         {
-            // A native status is more useful than a sentence, and an out-of-memory
-            // run has a next step worth naming. The details stay copyable.
-            LastError = BuildErrorReport(ex, "transcription run");
-            UiLog.Failure("transcription run", ex);
-            string model = string.IsNullOrEmpty(_runModelAlias) ? "the selected model" : _runModelAlias;
-            int window = _runOptions?.WindowSeconds ?? WindowSeconds;
-            string attempts = ex.Data["window attempts"] is string tried
-                ? $" Automatic adjustment tried {tried} and none fit."
-                : string.Empty;
-            StatusMessage = ex.StatusCode == Status.ErrOom
-                ? $"Out of memory (ErrOom) while running {model}: lower Window (now {window} s), "
-                    + "or use a smaller quantization or a lower context size. "
-                    + "The CPU backend needs its own memory and is not a guaranteed fallback."
-                    + attempts
-                    + $" (logged to {UiLog.FilePath})"
-                : $"Error: {ex.Message} (logged to {UiLog.FilePath})";
+            ReportTranscribeFailure(ex);
         }
         catch (Exception ex)
         {
-            LastError = BuildErrorReport(ex, "transcription run");
-            UiLog.Failure("transcription run", ex);
-            StatusMessage = $"Error: {ex.Message} (logged to {UiLog.FilePath})";
+            ReportUnexpectedFailure(ex);
         }
         finally
         {
-            _elapsedTimer.Stop();
-            _cancelTranscription = null;
-            _runOptions = null;
-            _runModelAlias = string.Empty;
-            LiveText = string.Empty;
-            ProgressNote = string.Empty;
-            ProgressIsIndeterminate = false;
-            ElapsedText = string.Empty;
-            RemainingText = string.Empty;
-            IsTranscribing = false;
+            EndRunState();
         }
     }
 
+    /// <summary>
+    /// Puts the tab in its run-start state: the counters, the notes and the
+    /// timer reset, before anything is asked of the service.
+    /// </summary>
+    private void StartRunState()
+    {
+        IsTranscribing = true;
+        Progress = 0;
+        _runStartedAt = DateTime.UtcNow;
+        _firstWindowFinishedAt = null;
+        _windowsCompleted = 0;
+        _windowsTotal = 0;
+        _windowAdjustmentNote = string.Empty;
+        _phase = TranscriptionPhase.Preparing;
+        ProgressIsIndeterminate = true;
+        ProgressNote = "Starting. The model load and the audio read come first; neither reports a fraction.";
+
+        // The first phase replaces this within milliseconds; it exists so the bar
+        // has an honest label even if the service's first callback is delayed.
+        ProgressStage = "Starting…";
+        ElapsedText = string.Empty;
+        RemainingText = string.Empty;
+        LiveText = string.Empty;
+        LastError = null;
+        StatusMessage = "Starting…";
+        HasResult = false;
+        SpeakerNames.Clear();
+        OnPropertyChanged(nameof(HasSpeakerNames));
+        Voices.SetCurrentResult(null, AudioPath);
+        UiSettings.SetLastModel(UiSettings.TranscriptionTab, ModelAlias);
+        UiSettings.SetGoalModel(Goal, ModelAlias);
+        _elapsedTimer.Start();
+    }
+
+    /// <summary>Clears the run-only state, whichever way the run ended.</summary>
+    private void EndRunState()
+    {
+        _elapsedTimer.Stop();
+        _cancelTranscription = null;
+        _runOptions = null;
+        _runModelAlias = string.Empty;
+        LiveText = string.Empty;
+        ProgressNote = string.Empty;
+        ProgressIsIndeterminate = false;
+        ElapsedText = string.Empty;
+        RemainingText = string.Empty;
+        IsTranscribing = false;
+    }
+
+    /// <summary>Applies the fraction the service reports.</summary>
+    private void ApplyProgress(double value)
+    {
+        Progress = value;
+
+        // A role whose capabilities could not be read starts indeterminate;
+        // the first measured fraction is proof that this run can fill the
+        // bar, so it stops pretending it cannot.
+        if (value > 0 && _phase == TranscriptionPhase.Transcribing)
+        {
+            ProgressIsIndeterminate = false;
+            ProgressNote = _windowAdjustmentNote;
+        }
+    }
+
+    /// <summary>
+    /// Applies one window step: the phase, the window counters, the note that
+    /// says what the bar cannot, and the timing line.
+    /// </summary>
+    private void ApplyStepProgress(TranscriptionStep step)
+    {
+        _phase = step.Phase;
+        if (step.Phase == TranscriptionPhase.Diarizing)
+        {
+            ApplyDiarizingStep();
+        }
+        else
+        {
+            ApplyTranscribingStep(step);
+        }
+
+        UpdateProgressTiming();
+    }
+
+    private void ApplyDiarizingStep()
+    {
+        ProgressIsIndeterminate = true;
+        ProgressNote = "The diarizer runs the whole file in one native call and reports no progress.";
+        ProgressStage = "Diarizing — attributing speakers";
+    }
+
+    private void ApplyTranscribingStep(TranscriptionStep step)
+    {
+        // The service lowers the window only after the first attempt
+        // failed to fit; say so while the retry runs, not only at the end.
+        if (step.WindowSeconds is int usedWindow
+            && _runOptions is { } requested
+            && usedWindow < requested.WindowSeconds)
+        {
+            _windowAdjustmentNote =
+                $"The first attempt did not fit in memory; the window was lowered to {usedWindow} s.";
+        }
+
+        _windowsTotal = Math.Max(1, step.Total);
+        _windowsCompleted = Math.Clamp(step.Completed, 0, _windowsTotal);
+        if (step.Completed > 0 && _firstWindowFinishedAt is null)
+        {
+            _firstWindowFinishedAt = DateTime.UtcNow;
+        }
+
+        ApplyWindowProgressNote();
+        ProgressStage = $"Transcribing — window "
+            + $"{Math.Clamp(step.Completed == 0 ? 1 : step.Completed, 1, _windowsTotal)} of {_windowsTotal}";
+    }
+
+    /// <summary>Sets the note under the bar for the window being run.</summary>
+    private void ApplyWindowProgressNote()
+    {
+        // A file that fits in one window has no fraction to show until
+        // the native call returns: a determinate bar at 0% would look
+        // frozen for the whole transcription. Say that instead.
+        bool singleWindow = _windowsTotal == 1 && _windowsCompleted == 0;
+        ProgressIsIndeterminate = singleWindow;
+        const string singleWindowNote =
+            "This file fits in one window; the native run reports no progress inside a window.";
+        if (singleWindow)
+        {
+            ProgressNote = _windowAdjustmentNote.Length > 0
+                ? _windowAdjustmentNote + " " + singleWindowNote
+                : singleWindowNote;
+        }
+        else
+        {
+            ProgressNote = _windowAdjustmentNote;
+        }
+    }
+
+    /// <summary>
+    /// Shows a finished run: the result, the window it actually used, the
+    /// history entry and the status that says how it ended.
+    /// </summary>
+    private void ApplyCompletedRun(TranscriptionResult result, TranscriptionOptions options)
+    {
+        // The window the run actually used. A service that had to lower it
+        // after an out-of-memory failure reports the smaller one, and that is
+        // what the result, the history and the field must name.
+        int usedWindow = result.EffectiveWindowSeconds ?? options.WindowSeconds;
+        bool adjusted = usedWindow != options.WindowSeconds;
+
+        ShowResult(
+            result,
+            new ResultProvenance(
+                _runModelAlias,
+                EffectiveLanguage(),
+                DiarizeLabel(options.DiarizeMode),
+                usedWindow,
+                options.VadModel));
+
+        if (adjusted)
+        {
+            WindowSeconds = usedWindow;
+        }
+
+        // The field follows the combination, not the process: the next run of
+        // this model on this device starts at the value that worked. A role
+        // that does not use the window does not record one.
+        if (result.Roles.HasFlag(TranscribeRole.Asr) || result.Roles.HasFlag(TranscribeRole.Vad))
+        {
+            RememberWindow(options, usedWindow, result.Memory?.DeviceName);
+        }
+
+        StatusMessage = BuildCompletionStatus(result, options, usedWindow, adjusted);
+        TrySaveHistory();
+        if (result.Memory is { } observation)
+        {
+            SaveMemoryObservation(observation);
+        }
+
+        UpdateMemoryWarning();
+    }
+
+    /// <summary>The status line a finished run leaves behind.</summary>
+    private string BuildCompletionStatus(
+        TranscriptionResult result,
+        TranscriptionOptions options,
+        int usedWindow,
+        bool adjusted)
+    {
+        // A result-bearing stop is not a failure: the partial transcript is
+        // valid and already in the result. Say why it ends early instead of
+        // calling it complete, which would overstate what the model produced.
+        string outcome = result.StopStatus switch
+        {
+            Status.ErrOutputRepetition =>
+                "Transcription stopped when the decoder's output began repeating; "
+                + "the transcript may be incomplete.",
+            Status.ErrOutputTruncated =>
+                "Transcription stopped at the decoder's output limit; "
+                + "the transcript may be incomplete.",
+            _ => CompletionMessage,
+        };
+
+        string status = adjusted
+            ? $"{outcome} The window was lowered from {options.WindowSeconds} s "
+                + $"to {usedWindow} s to fit memory; that value is remembered for this model and device."
+            : outcome;
+        if (options.VadModel is { } vad)
+        {
+            status += $" Silence was skipped with {vad}.";
+        }
+
+        return status;
+    }
+
+    /// <summary>
+    /// Turns a native failure into the report and the status line the tab shows.
+    /// </summary>
+    private void ReportTranscribeFailure(TranscribeException ex)
+    {
+        // A native status is more useful than a sentence, and an out-of-memory
+        // run has a next step worth naming. The details stay copyable.
+        LastError = BuildErrorReport(ex, TranscriptionRunContext);
+        UiLog.Failure(TranscriptionRunContext, ex);
+        string model = string.IsNullOrEmpty(_runModelAlias) ? "the selected model" : _runModelAlias;
+        int window = _runOptions?.WindowSeconds ?? WindowSeconds;
+        string attempts = ex.Data["window attempts"] is string tried
+            ? $" Automatic adjustment tried {tried} and none fit."
+            : string.Empty;
+        StatusMessage = ex.StatusCode == Status.ErrOom
+            ? $"Out of memory (ErrOom) while running {model}: lower Window (now {window} s), "
+                + "or use a smaller quantization or a lower context size. "
+                + "The CPU backend needs its own memory and is not a guaranteed fallback."
+                + attempts
+                + $" (logged to {UiLog.FilePath})"
+            : $"Error: {ex.Message} (logged to {UiLog.FilePath})";
+    }
+
+    /// <summary>
+    /// Turns any other failure into the report and the status line the tab shows.
+    /// </summary>
+    private void ReportUnexpectedFailure(Exception ex)
+    {
+        LastError = BuildErrorReport(ex, TranscriptionRunContext);
+        UiLog.Failure(TranscriptionRunContext, ex);
+        StatusMessage = $"Error: {ex.Message} (logged to {UiLog.FilePath})";
+    }
 
     /// <summary>Stops the run in flight, if any.</summary>
     [RelayCommand]
@@ -1870,7 +1978,8 @@ public partial class TranscriptionViewModel : ObservableObject
     /// Selects the next occurrence of <see cref="SearchQuery"/> in the transcript,
     /// wrapping at the end. Case-insensitive; an empty query does nothing.
     /// </summary>
-    public void FindNext()
+    // Called on the view-model instance from TranscriptionView.axaml.cs; depends on instance state.
+    public void FindNext() // NOSONAR S2325
     {
         if (string.IsNullOrEmpty(SearchQuery) || string.IsNullOrEmpty(FullText))
         {
@@ -2339,11 +2448,19 @@ public partial class TranscriptionViewModel : ObservableObject
         // resolved to whatever the settings said, which is the same value.
         BackendRequest backend = options.BackendRequest ?? _settings.SelectedBackend;
 
-        string device = !string.IsNullOrEmpty(actualDevice)
-            ? actualDevice
-            : ResolvedDeviceName(backend, options.Device) is { Length: > 0 } target
-                ? target
-                : options.Device?.Name ?? string.Empty;
+        string device;
+        if (!string.IsNullOrEmpty(actualDevice))
+        {
+            device = actualDevice;
+        }
+        else if (ResolvedDeviceName(backend, options.Device) is { Length: > 0 } target)
+        {
+            device = target;
+        }
+        else
+        {
+            device = options.Device?.Name ?? string.Empty;
+        }
 
         UiSettings.SaveWindow(
             MemoryPreflight.CombinationKey(_runModelAlias, backend, device),

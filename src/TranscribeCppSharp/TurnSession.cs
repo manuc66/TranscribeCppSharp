@@ -30,7 +30,7 @@ public sealed class TurnSession : IDisposable
     // Rooted for the session lifetime: the native library keeps this pointer.
     // Sonar S1450 would make it a local, which would let it be collected.
     // NOSONAR S1450
-    private readonly AbortCallback abortCallback;
+    private readonly AbortCallback abortCallback; // NOSONAR S1450
     private Func<bool>? userAbort;
     private CancellationToken cancellation;
     private bool tokenArmed;

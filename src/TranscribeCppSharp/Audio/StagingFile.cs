@@ -49,7 +49,11 @@ internal static class StagingFile
     /// </remarks>
     private static readonly ConcurrentDictionary<string, byte> Live = new(StringComparer.Ordinal);
 
+#if NET9_0_OR_GREATER
+    private static readonly System.Threading.Lock RegistrationGate = new();
+#else
     private static readonly object RegistrationGate = new();
+#endif
     private static bool handlersRegistered;
     private static bool swept;
 

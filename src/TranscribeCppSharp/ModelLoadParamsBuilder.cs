@@ -68,7 +68,14 @@ public sealed class ModelLoadParamsBuilder : IDisposable
     /// selectable device, no longer the auto sentinel — pass NULL /
     /// do not call WithDevice for automatic selection).
     /// </summary>
+    // Kept on purpose as a migration aid: the member is [Obsolete(error: true)]
+    // and only throws, so no one can call it. Deleting it would replace a
+    // compile-time message that names the replacement with a missing-member error.
     [Obsolete("transcribe.cpp 0.2 removed integer gpu_device indices. Use WithDevice(BackendDevice) from Backends.EnumerateDevices() instead.", error: true)]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Major Code Smell",
+        "S1133:Deprecated code should be removed",
+        Justification = "Migration aid: [Obsolete(error: true)] member that only throws; the message names the replacement API.")]
     public ModelLoadParamsBuilder WithGpuDevice(int device)
     {
         throw new NotSupportedException(

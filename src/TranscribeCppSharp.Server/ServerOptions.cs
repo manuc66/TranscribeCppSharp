@@ -152,173 +152,251 @@ internal sealed class ServerOptions
         out bool help)
     {
         environment ??= Environment.GetEnvironmentVariable;
-        Func<string, string?> readEnvironment = environment;
-
-        string? model = null;
-        string backend = "auto";
-        int chunkSeconds = 300;
-        string? apiKey = null;
-        bool allowDownloads = false;
-        bool diarize = false;
-        string diarizer = string.Empty;
-        long maxUploadMb = 1024;
-        int maxPending = 4;
-        var allowedHosts = new List<string>();
-        var urls = new List<string> { "http://127.0.0.1:8080" };
-
         options = null;
         error = null;
         help = false;
+        var pending = new PendingOptions();
 
         for (int i = 0; i < args.Length; i++)
         {
-            string argument = args[i];
-            switch (argument)
+            if (!TryTakeArgument(args, ref i, pending, ref help, out error))
             {
-                case "--help" or "-h":
-                    help = true;
-                    return true;
+                return false;
+            }
 
-                case "--model":
-                    if (!TakeValue(args, ref i, argument, out model))
-                    {
-                        error = $"{argument} expects a model path or alias";
-                        return false;
-                    }
-
-                    break;
-
-                case "--backend":
-                    if (!TakeValue(args, ref i, argument, out backend))
-                    {
-                        error = $"{argument} expects one of: auto, cpu, cpu-accel, metal, vulkan, cuda, rocm";
-                        return false;
-                    }
-
-                    break;
-
-                case "--chunk":
-                    if (!TakeValue(args, ref i, argument, out string? chunkText)
-                        || !int.TryParse(chunkText, NumberStyles.Integer, CultureInfo.InvariantCulture, out chunkSeconds)
-                        || chunkSeconds < 2)
-                    {
-                        error = $"{argument} expects a whole number of seconds, at least 2";
-                        return false;
-                    }
-
-                    break;
-
-                case "--api-key":
-                    if (!TakeValue(args, ref i, argument, out apiKey))
-                    {
-                        error = $"{argument} expects a token";
-                        return false;
-                    }
-
-                    break;
-
-                case "--allow-download":
-                    allowDownloads = true;
-                    break;
-
-                case "--diarize":
-                    diarize = true;
-                    break;
-
-                case "--diarizer":
-                    if (!TakeValue(args, ref i, argument, out diarizer))
-                    {
-                        error = $"{argument} expects a model path or alias";
-                        return false;
-                    }
-
-                    break;
-
-                case "--max-upload-mb":
-                    if (!TakeValue(args, ref i, argument, out string? sizeText)
-                        || !long.TryParse(sizeText, NumberStyles.Integer, CultureInfo.InvariantCulture, out maxUploadMb)
-                        || maxUploadMb < 1
-                        || maxUploadMb > MaxUploadMbLimit)
-                    {
-                        error = $"{argument} expects a whole number of MiB between 1 and {MaxUploadMbLimit}";
-                        return false;
-                    }
-
-                    break;
-
-                case "--max-pending":
-                    if (!TakeValue(args, ref i, argument, out string? pendingText)
-                        || !int.TryParse(pendingText, NumberStyles.Integer, CultureInfo.InvariantCulture, out maxPending)
-                        || maxPending < 1)
-                    {
-                        error = $"{argument} expects a whole number of requests, at least 1";
-                        return false;
-                    }
-
-                    break;
-
-                case "--allowed-host":
-                    if (!TakeValue(args, ref i, argument, out string? hostText)
-                        || hostText.Split([';', ','], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) is not { Length: > 0 } hosts)
-                    {
-                        error = $"{argument} expects a host name such as 127.0.0.1 or transcribe.example.com";
-                        return false;
-                    }
-
-                    allowedHosts.AddRange(hosts);
-                    break;
-
-                case "--urls":
-                    if (!TakeValue(args, ref i, argument, out string? urlText))
-                    {
-                        error = $"{argument} expects a listen address such as http://127.0.0.1:8080";
-                        return false;
-                    }
-
-                    urls.Clear();
-                    urls.AddRange(urlText.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
-                    if (urls.Count == 0)
-                    {
-                        error = $"{argument} expects at least one address";
-                        return false;
-                    }
-
-                    break;
-
-                default:
-                    error = $"unknown argument '{argument}' (see --help)";
-                    return false;
+            if (help)
+            {
+                return true;
             }
         }
 
-        if (string.IsNullOrWhiteSpace(model))
+        return TryBuild(pending, environment, out options, out error);
+    }
+
+    /// <summary>Reads the argument at <paramref name="index"/>, consuming its value when it has one.</summary>
+    private static bool TryTakeArgument(
+        string[] args,
+        ref int index,
+        PendingOptions pending,
+        ref bool help,
+        out string? error)
+    {
+        error = null;
+        string argument = args[index];
+
+        switch (argument)
+        {
+            case "--help" or "-h":
+                help = true;
+                return true;
+
+            case "--model":
+                return TakeExpectedValue(
+                    args, ref index, argument, "a model path or alias", out pending.model, out error);
+
+            case "--backend":
+                return TakeExpectedValue(
+                    args, ref index, argument, "one of: auto, cpu, cpu-accel, metal, vulkan, cuda, rocm",
+                    out pending.backend, out error);
+
+            case "--chunk":
+                return TakeChunk(args, ref index, argument, pending, out error);
+
+            case "--api-key":
+                return TakeExpectedValue(args, ref index, argument, "a token", out pending.apiKey, out error);
+
+            case "--allow-download":
+                pending.allowDownloads = true;
+                return true;
+
+            case "--diarize":
+                pending.diarize = true;
+                return true;
+
+            case "--diarizer":
+                return TakeExpectedValue(
+                    args, ref index, argument, "a model path or alias", out pending.diarizer, out error);
+
+            case "--max-upload-mb":
+                return TakeMaxUploadMb(args, ref index, argument, pending, out error);
+
+            case "--max-pending":
+                return TakeMaxPending(args, ref index, argument, pending, out error);
+
+            case "--allowed-host":
+                return TakeAllowedHosts(args, ref index, argument, pending, out error);
+
+            case "--urls":
+                return TakeUrls(args, ref index, argument, pending, out error);
+
+            default:
+                error = $"unknown argument '{argument}' (see --help)";
+                return false;
+        }
+    }
+
+    /// <summary>Takes the value that follows <paramref name="name"/>, or reports what the flag expects.</summary>
+    private static bool TakeExpectedValue(
+        string[] args,
+        ref int index,
+        string name,
+        string expectation,
+        out string value,
+        out string? error)
+    {
+        if (!TakeValue(args, ref index, name, out value))
+        {
+            error = $"{name} expects {expectation}";
+            return false;
+        }
+
+        error = null;
+        return true;
+    }
+
+    private static bool TakeChunk(
+        string[] args,
+        ref int index,
+        string name,
+        PendingOptions pending,
+        out string? error)
+    {
+        if (!TakeValue(args, ref index, name, out string chunkText)
+            || !int.TryParse(chunkText, NumberStyles.Integer, CultureInfo.InvariantCulture, out int chunkSeconds)
+            || chunkSeconds < 2)
+        {
+            error = $"{name} expects a whole number of seconds, at least 2";
+            return false;
+        }
+
+        error = null;
+        pending.chunkSeconds = chunkSeconds;
+        return true;
+    }
+
+    private static bool TakeMaxUploadMb(
+        string[] args,
+        ref int index,
+        string name,
+        PendingOptions pending,
+        out string? error)
+    {
+        if (!TakeValue(args, ref index, name, out string sizeText)
+            || !long.TryParse(sizeText, NumberStyles.Integer, CultureInfo.InvariantCulture, out long maxUploadMb)
+            || maxUploadMb < 1
+            || maxUploadMb > MaxUploadMbLimit)
+        {
+            error = $"{name} expects a whole number of MiB between 1 and {MaxUploadMbLimit}";
+            return false;
+        }
+
+        error = null;
+        pending.maxUploadMb = maxUploadMb;
+        return true;
+    }
+
+    private static bool TakeMaxPending(
+        string[] args,
+        ref int index,
+        string name,
+        PendingOptions pending,
+        out string? error)
+    {
+        if (!TakeValue(args, ref index, name, out string pendingText)
+            || !int.TryParse(pendingText, NumberStyles.Integer, CultureInfo.InvariantCulture, out int maxPending)
+            || maxPending < 1)
+        {
+            error = $"{name} expects a whole number of requests, at least 1";
+            return false;
+        }
+
+        error = null;
+        pending.maxPending = maxPending;
+        return true;
+    }
+
+    private static bool TakeAllowedHosts(
+        string[] args,
+        ref int index,
+        string name,
+        PendingOptions pending,
+        out string? error)
+    {
+        if (!TakeValue(args, ref index, name, out string hostText)
+            || hostText.Split([';', ','], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) is not { Length: > 0 } hosts)
+        {
+            error = $"{name} expects a host name such as 127.0.0.1 or transcribe.example.com";
+            return false;
+        }
+
+        error = null;
+        pending.allowedHosts.AddRange(hosts);
+        return true;
+    }
+
+    private static bool TakeUrls(
+        string[] args,
+        ref int index,
+        string name,
+        PendingOptions pending,
+        out string? error)
+    {
+        if (!TakeValue(args, ref index, name, out string urlText))
+        {
+            error = $"{name} expects a listen address such as http://127.0.0.1:8080";
+            return false;
+        }
+
+        pending.urls.Clear();
+        pending.urls.AddRange(urlText.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+        if (pending.urls.Count == 0)
+        {
+            error = $"{name} expects at least one address";
+            return false;
+        }
+
+        error = null;
+        return true;
+    }
+
+    /// <summary>Validates what was read and builds the options.</summary>
+    private static bool TryBuild(
+        PendingOptions pending,
+        Func<string, string?> environment,
+        out ServerOptions? options,
+        out string? error)
+    {
+        options = null;
+        error = null;
+
+        if (string.IsNullOrWhiteSpace(pending.model))
         {
             error = "--model is required: pass a GGUF path or a curated alias (see --help)";
             return false;
         }
 
-        bool keyFromCommandLine = !string.IsNullOrWhiteSpace(apiKey);
-        apiKey = string.IsNullOrWhiteSpace(apiKey) ? readEnvironment(ApiKeyVariable) : apiKey;
+        bool keyFromCommandLine = !string.IsNullOrWhiteSpace(pending.apiKey);
+        string? apiKey = string.IsNullOrWhiteSpace(pending.apiKey) ? environment(ApiKeyVariable) : pending.apiKey;
 
         var candidate = new ServerOptions
         {
-            Model = model.Trim(),
-            Backend = backend.Trim().ToLowerInvariant(),
-            ChunkSeconds = chunkSeconds,
+            Model = pending.model.Trim(),
+            Backend = pending.backend.Trim().ToLowerInvariant(),
+            ChunkSeconds = pending.chunkSeconds,
             ApiKey = string.IsNullOrWhiteSpace(apiKey) ? null : apiKey.Trim(),
             ApiKeyFromCommandLine = keyFromCommandLine,
-            AllowDownloads = allowDownloads,
-            Diarize = diarize,
-            Diarizer = string.IsNullOrWhiteSpace(diarizer) ? null : diarizer.Trim(),
-            MaxUploadBytes = maxUploadMb * 1024 * 1024,
-            MaxPendingRequests = maxPending,
-            AllowedHosts = [.. allowedHosts],
-            Urls = [.. urls],
+            AllowDownloads = pending.allowDownloads,
+            Diarize = pending.diarize,
+            Diarizer = string.IsNullOrWhiteSpace(pending.diarizer) ? null : pending.diarizer.Trim(),
+            MaxUploadBytes = pending.maxUploadMb * 1024 * 1024,
+            MaxPendingRequests = pending.maxPending,
+            AllowedHosts = [.. pending.allowedHosts],
+            Urls = [.. pending.urls],
         };
 
         if (!TryParseBackendName(candidate.Backend, out _))
         {
-            error = $"unknown --backend '{backend}' (expected one of: auto, cpu, cpu-accel, metal, vulkan, cuda, rocm)";
+            error = $"unknown --backend '{pending.backend}' (expected one of: auto, cpu, cpu-accel, metal, vulkan, cuda, rocm)";
             return false;
         }
 
@@ -358,5 +436,30 @@ internal sealed class ServerOptions
 
         value = args[++index];
         return !(name == "--model" && string.IsNullOrWhiteSpace(value));
+    }
+
+    /// <summary>
+    /// What the command line held, as it was read. A mutable buffer rather than a
+    /// dozen out parameters: the flags are collected in one pass and validated
+    /// once the whole line has been seen.
+    /// </summary>
+    private sealed class PendingOptions
+    {
+        internal string model = string.Empty;
+        internal string backend = "auto";
+        internal int chunkSeconds = 300;
+        internal string apiKey = string.Empty;
+        internal bool allowDownloads;
+        internal bool diarize;
+        internal string diarizer = string.Empty;
+        internal long maxUploadMb = 1024;
+        internal int maxPending = 4;
+        internal List<string> allowedHosts = [];
+
+        // Local-only is the deliberate default: the server is not exposed to the
+        // network until an operator passes --host explicitly.
+        // The default bind address is the loopback interface on a fixed port:
+        // a server the caller can reach without opening it to the network.
+        internal List<string> urls = ["http://127.0.0.1:8080"]; // NOSONAR S1075
     }
 }

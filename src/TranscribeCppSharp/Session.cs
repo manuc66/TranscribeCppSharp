@@ -18,8 +18,7 @@ public sealed class Session : IDisposable
 {
     // Unread by design: rooting the parent Model for the session's lifetime so
     // it is not GC'd while the native session still references it. See class remarks.
-    // NOSONAR S4487
-    private readonly Model model;
+    private readonly Model model; // NOSONAR S4487
     private readonly SessionHandle handle;
 
     /// <summary>The status of the last native run, for the result it left behind.</summary>

@@ -50,6 +50,11 @@ public static class ThresholdCalibrator
         return new ThresholdCalibration(Language: string.Empty, best, candidates.Count, candidates, CalibrationNote);
     }
 
+    /// <summary>Calibrates one group and labels output externally.</summary>
+    public static ThresholdCalibration Calibrate(string name, List<VoiceprintEvalResult> results)
+    {
+        return Calibrate(results) with { Language = name };
+    }
 
     /// <summary>Global calibration + per-language calibration. `""` means unlabeled.</summary>
     public static ThresholdCalibrationByLanguage CalibrateByLanguage(List<VoiceprintEvalResult> results)
@@ -66,116 +71,15 @@ public static class ThresholdCalibrator
         return new ThresholdCalibrationByLanguage(global, byLanguage);
     }
 
-    /// <summary>Calibrates one group and labels output externally.</summary>
-    public static ThresholdCalibration Calibrate(string name, List<VoiceprintEvalResult> results)
-    {
-        return Calibrate(results) with { Language = name };
-    }
-
     private static CalibrationCandidate EvaluateThreshold(List<VoiceprintEvalResult> results, double minScore, double minMargin)
     {
-        int trueAccept = 0;
-        int falseAccept = 0;
-        int falseReject = 0;
-        int unknownRejected = 0;
-        int unknownCount = 0;
-        int knownCount = 0;
-        int ambiguousCount = 0;
-        int trueReject = 0;
-        int nonTargetCount = 0;
-
+        var counts = new ThresholdCounts();
         foreach (VoiceprintEvalResult result in results)
         {
-            bool hasCandidate = result.HasCandidate && result.Finite && double.IsFinite(result.BestScore) && double.IsFinite(result.Margin);
-            bool scoreOk = hasCandidate && result.BestScore >= minScore;
-            bool marginOk = hasCandidate && result.Margin >= minMargin;
-            bool known = scoreOk && marginOk;
-
-            bool predictedCorrect = known && result.PersonCorrect;
-            bool nonTarget = !result.PersonCorrect; // wrong known + unknown + no candidate + invalid
-
-            if (!nonTarget)
-            {
-                // target count tracked via trueAccept + falseReject below
-            }
-            else
-            {
-                nonTargetCount++;
-            }
-
-            if (known)
-            {
-                knownCount++;
-            }
-
-            if (scoreOk && !known)
-            {
-                ambiguousCount++;
-            }
-
-            if (predictedCorrect)
-            {
-                trueAccept++;
-            }
-            else if (known)
-            {
-                falseAccept++;
-            }
-            else if (nonTarget)
-            {
-                trueReject++; // non-target correctly rejected; standard FAR denominator
-            }
-
-            if (result.PersonCorrect && !known)
-            {
-                falseReject++; // target trial rejected; standard FRR numerator
-            }
-
-            if (result.ExpectedPersonId is null)
-            {
-                unknownCount++;
-                if (!known)
-                {
-                    unknownRejected++;
-                }
-            }
+            counts.Add(result, minScore, minMargin);
         }
 
-        int total = results.Count;
-        int knownTotal = trueAccept + falseAccept;
-        int expectedKnown = trueAccept + falseReject;
-        int falseAcceptDenominator = falseAccept + trueReject;
-        double falseAcceptRateAmongKnown = knownTotal == 0 ? 0.0 : (double)falseAccept / knownTotal;
-        // Standard FAR: false accepts / all non-target trials.
-        double falseAcceptRate = falseAcceptDenominator == 0 ? 0.0 : (double)falseAccept / falseAcceptDenominator;
-        // Standard FRR: false rejects / all target trials.
-        double falseRejectRate = expectedKnown == 0 ? 0.0 : (double)falseReject / expectedKnown;
-        double unknownRejectionRate = unknownCount == 0 ? double.NaN : (double)unknownRejected / unknownCount;
-        double accuracy = total == 0 ? double.NaN : (double)(trueAccept + trueReject) / total;
-        double balancedError = (falseAcceptRate + falseRejectRate) / 2.0;
-
-        return new CalibrationCandidate(
-            minScore,
-            minMargin,
-            total,
-            trueAccept,
-            falseAccept,
-            falseReject,
-            unknownRejected,
-            unknownCount,
-            knownCount,
-            ambiguousCount,
-            trueReject,
-            nonTargetCount,
-            falseAcceptRate,
-            falseRejectRate,
-            unknownRejectionRate,
-            accuracy,
-            balancedError,
-            total == 0 ? double.NaN : (double)knownCount / total,
-            falseAcceptRateAmongKnown,
-            falseAcceptRate,
-            falseRejectRate);
+        return counts.ToCandidate(results.Count, minScore, minMargin);
     }
 
     private static List<double> Grid(double min, double max, double step, IEnumerable<double> observed)
@@ -192,5 +96,139 @@ public static class ThresholdCalibrator
         }
 
         return values.ToList();
+    }
+
+    private sealed class ThresholdCounts
+    {
+        private int trueAccept;
+        private int falseAccept;
+        private int falseReject;
+        private int unknownRejected;
+        private int unknownCount;
+        private int knownCount;
+        private int ambiguousCount;
+        private int trueReject;
+        private int nonTargetCount;
+
+        internal void Add(VoiceprintEvalResult result, double minScore, double minMargin)
+        {
+            var trial = new Trial(result, minScore, minMargin);
+            if (trial.NonTarget)
+            {
+                // Target count is tracked via trueAccept + falseReject.
+                nonTargetCount++;
+            }
+
+            if (trial.Known)
+            {
+                knownCount++;
+            }
+
+            if (trial.Ambiguous)
+            {
+                ambiguousCount++;
+            }
+
+            TallyDecision(trial, result.PersonCorrect);
+            TallyUnknown(result.ExpectedPersonId is null, trial.Known);
+        }
+
+        internal CalibrationCandidate ToCandidate(int total, double minScore, double minMargin)
+        {
+            int knownTotal = trueAccept + falseAccept;
+            int expectedKnown = trueAccept + falseReject;
+            int falseAcceptDenominator = falseAccept + trueReject;
+            double falseAcceptRateAmongKnown = knownTotal == 0 ? 0.0 : (double)falseAccept / knownTotal;
+
+            // Standard FAR: false accepts / all non-target trials.
+            double falseAcceptRate = falseAcceptDenominator == 0 ? 0.0 : (double)falseAccept / falseAcceptDenominator;
+
+            // Standard FRR: false rejects / all target trials.
+            double falseRejectRate = expectedKnown == 0 ? 0.0 : (double)falseReject / expectedKnown;
+            double unknownRejectionRate = unknownCount == 0 ? double.NaN : (double)unknownRejected / unknownCount;
+            double accuracy = total == 0 ? double.NaN : (double)(trueAccept + trueReject) / total;
+            double balancedError = (falseAcceptRate + falseRejectRate) / 2.0;
+
+            return new CalibrationCandidate(
+                minScore,
+                minMargin,
+                total,
+                trueAccept,
+                falseAccept,
+                falseReject,
+                unknownRejected,
+                unknownCount,
+                knownCount,
+                ambiguousCount,
+                trueReject,
+                nonTargetCount,
+                falseAcceptRate,
+                falseRejectRate,
+                unknownRejectionRate,
+                accuracy,
+                balancedError,
+                total == 0 ? double.NaN : (double)knownCount / total,
+                falseAcceptRateAmongKnown,
+                falseAcceptRate,
+                falseRejectRate);
+        }
+
+        private void TallyDecision(Trial trial, bool personCorrect)
+        {
+            if (trial.PredictedCorrect)
+            {
+                trueAccept++;
+            }
+            else if (trial.Known)
+            {
+                falseAccept++;
+            }
+            else if (trial.NonTarget)
+            {
+                trueReject++; // non-target correctly rejected; standard FAR denominator
+            }
+
+            if (personCorrect && !trial.Known)
+            {
+                falseReject++; // target trial rejected; standard FRR numerator
+            }
+        }
+
+        private void TallyUnknown(bool isUnknown, bool known)
+        {
+            if (!isUnknown)
+            {
+                return;
+            }
+
+            unknownCount++;
+            if (!known)
+            {
+                unknownRejected++;
+            }
+        }
+    }
+
+    /// <summary>Predicted outcome of one trial under a MinScore/MinMargin pair.</summary>
+    private sealed class Trial
+    {
+        internal Trial(VoiceprintEvalResult result, double minScore, double minMargin)
+        {
+            bool hasCandidate = result.HasCandidate && result.Finite && double.IsFinite(result.BestScore) && double.IsFinite(result.Margin);
+            bool scoreOk = hasCandidate && result.BestScore >= minScore;
+            bool marginOk = hasCandidate && result.Margin >= minMargin;
+            Known = scoreOk && marginOk;
+            Ambiguous = scoreOk && !Known;
+            PredictedCorrect = Known && result.PersonCorrect;
+            NonTarget = !result.PersonCorrect; // wrong known + unknown + no candidate + invalid
+        }
+
+        internal bool Known { get; }
+
+        internal bool Ambiguous { get; }
+
+        internal bool PredictedCorrect { get; }
+
+        internal bool NonTarget { get; }
     }
 }

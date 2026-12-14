@@ -20,7 +20,11 @@ namespace TranscribeCppSharp.UI.Services;
 /// </remarks>
 public static class UiLog
 {
+#if NET9_0_OR_GREATER
+    private static readonly System.Threading.Lock Gate = new();
+#else
     private static readonly object Gate = new();
+#endif
 
     /// <summary>
     /// Where failures are written. Null means the default location under the

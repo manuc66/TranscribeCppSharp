@@ -19,6 +19,8 @@ public partial class TranscriptionService : ITranscriptionService
         IProgress<TranscriptionStep>? stepProgress = null,
         CancellationToken cancellationToken = default)
     {
+        IProgress<double>? fraction = progress;
+
         bool chain = options.DiarizerModel is { Length: > 0 };
 
         // Optional pre-pass: a VAD model finds the speech intervals, and the ASR
@@ -36,13 +38,15 @@ public partial class TranscriptionService : ITranscriptionService
         // reaching 100% means the whole run is done and not just the transcript.
         // The split is a phase marker, not a measured estimate: pass two reports no
         // finer progress because the diarizer runs the whole buffer in one call.
-        IProgress<double>? passOneProgress = chain && progress is not null
-            ? new ScaledProgress(progress, 0.9)
-            : progress;
+        IProgress<double>? passOneProgress = chain && fraction is not null
+            ? new ScaledProgress(fraction, 0.9)
+            : fraction;
 
         // Pass one: the selected model, through the role it serves.
         TranscriptionResult result = await RunSelectedModel(
-            audioPath, modelPath, options, passOneProgress, liveText, phase, stepProgress, speech, cancellationToken).ConfigureAwait(false);
+            audioPath, modelPath, options,
+            new TranscriptionProgress(passOneProgress, liveText, phase, stepProgress),
+            speech, cancellationToken).ConfigureAwait(false);
         result.VadModel = options.VadModel;
 
         // Pass two: an optional separate diarizer, for a transcriber that cannot
@@ -53,7 +57,7 @@ public partial class TranscriptionService : ITranscriptionService
         {
             phase?.Report(TranscriptionPhase.Diarizing);
             stepProgress?.Report(new TranscriptionStep(TranscriptionPhase.Diarizing, 0, 1));
-            progress?.Report(0.95);
+            fraction?.Report(0.95);
 
             List<SpeakerSegmentResult> turns = await RunDiarizer(
                 audioPath, options.DiarizerModel!, options, cancellationToken).ConfigureAwait(false);
@@ -63,13 +67,13 @@ public partial class TranscriptionService : ITranscriptionService
             // span a speaker change, and the words say which half is whose.
             result.Segments = SpeakerAssignment.Apply(result.Segments, turns, result.Words);
             stepProgress?.Report(new TranscriptionStep(TranscriptionPhase.Diarizing, 1, 1));
-            progress?.Report(1.0);
+            fraction?.Report(1.0);
         }
         else
         {
             // Nothing chained, or the model attributed speakers itself: pass one was
             // the whole run.
-            progress?.Report(1.0);
+            fraction?.Report(1.0);
         }
 
         return result;
@@ -93,13 +97,15 @@ public partial class TranscriptionService : ITranscriptionService
         string audioPath,
         string modelPath,
         TranscriptionOptions options,
-        IProgress<double>? progress,
-        IProgress<string>? liveText,
-        IProgress<TranscriptionPhase>? phase,
-        IProgress<TranscriptionStep>? stepProgress,
+        TranscriptionProgress progress,
         IReadOnlyList<SpeechInterval>? speech,
         CancellationToken cancellationToken)
     {
+        IProgress<double>? fraction = progress.Fraction;
+        IProgress<string>? liveText = progress.LiveText;
+        IProgress<TranscriptionPhase>? phase = progress.Phase;
+        IProgress<TranscriptionStep>? stepProgress = progress.Step;
+
         // Named before the work starts, not after: loading a multi-gigabyte model
         // and decoding a long file through ffmpeg are both slow, and a bar that
         // sits at zero with no label reads as a hang. Neither step reports a
@@ -118,8 +124,13 @@ public partial class TranscriptionService : ITranscriptionService
 
             return await System.Threading.Tasks.Task.Run(
                 () => roles.HasFlag(TranscribeRole.Asr)
-                    ? RunAsr(model, roles, options, audioSource, progress, liveText, stepProgress, speech, cancellationToken)
-                    : RunNonAsr(model, roles, options, audioSource, progress, cancellationToken),
+                    ? RunAsr(
+                        new AsrRun(
+                            model, options, audioSource, speech,
+                            new ProgressSink(fraction, liveText, stepProgress)),
+                        roles,
+                        cancellationToken)
+                    : RunNonAsr(model, roles, options, audioSource, fraction, cancellationToken),
                 cancellationToken).ConfigureAwait(false);
         }
         finally
@@ -216,20 +227,25 @@ public partial class TranscriptionService : ITranscriptionService
         }, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// What one ASR run reads from and reports to: the model, the options, the
+    /// audio, the VAD speech intervals and the three progress channels.
+    /// </summary>
+    private sealed record AsrRun(
+        Model Model,
+        TranscriptionOptions Options,
+        PcmSource AudioSource,
+        IReadOnlyList<SpeechInterval>? Speech,
+        ProgressSink Sink);
+
     private static TranscriptionResult RunAsr(
-        Model model,
+        AsrRun run,
         TranscribeRole roles,
-        TranscriptionOptions options,
-        PcmSource audioSource,
-        IProgress<double>? progress,
-        IProgress<string>? liveText,
-        IProgress<TranscriptionStep>? stepProgress,
-        IReadOnlyList<SpeechInterval>? speech,
         CancellationToken cancellationToken)
     {
-        var memory = new MemorySampler(model);
+        var memory = new MemorySampler(run.Model);
 
-        int requestedSeconds = options.WindowSeconds;
+        int requestedSeconds = run.Options.WindowSeconds;
         int windowSeconds = requestedSeconds;
         var attempted = new List<int> { windowSeconds };
 
@@ -242,177 +258,18 @@ public partial class TranscriptionService : ITranscriptionService
                 // reports for the smaller window.
                 memory.Sample();
 
-                // Per attempt, because a retry starts the audio over: keeping the
-                // partial lists would duplicate the text already collected.
-                var words = new List<WordResult>();
-                var speakerSegments = new List<SpeakerSegmentResult>();
-                var merger = new TranscriptMerger();
-                string detectedLanguage = string.Empty;
-                bool wasAborted = false;
-                bool wasTruncated = false;
-                Status stopStatus = Status.Ok;
-                bool retry = false;
+                WindowAttempt attempt = RunAttempt(
+                    run, memory, windowSeconds, attempted, cancellationToken);
 
-                using var session = CreateSession(model, options);
-
-                // TryPlan takes milliseconds, not seconds: passing the option
-                // straight through made every value below 1000 mean a window
-                // shorter than the 1 s overlap, so planning failed and the run
-                // sent the whole file to the model in one call. That is what the
-                // Window setting must not do.
-                int windowMs = (int)Math.Min((long)windowSeconds * 1000, int.MaxValue);
-
-                int totalSamples = (int)Math.Min(audioSource.LengthSamples, int.MaxValue);
-                IReadOnlyList<AudioWindow> windows;
-                bool planned;
-                if (speech is not null)
+                if (attempt.LoweredWindowSeconds is not int smaller)
                 {
-                    // The VAD found the speech; plan the ASR windows over those
-                    // intervals, with the same padding/merge rules the CLI uses.
-                    // Replanned per attempt so an automatic window reduction still
-                    // applies to the speech-only timeline.
-                    windows = SpeechWindows.Plan(speech, totalSamples, windowMs);
-                    planned = windows.Count > 0;
-                    if (!planned)
-                    {
-                        throw new NoSpeechException(options.VadModel ?? "the VAD model");
-                    }
-                }
-                else
-                {
-                    // TryPlan fails only when the window cannot advance past the
-                    // overlap. The control refuses values that small, so reaching
-                    // the fallback means the audio is empty; one run over it is
-                    // correct.
-                    planned = WindowPlanner.TryPlan(totalSamples, windowMs, out windows, out _);
+                    return BuildAsrResult(
+                        roles, attempt, run.AudioSource, windowSeconds, requestedSeconds, memory);
                 }
 
-                if (planned)
-                {
-                    // Announced before the first window so the UI can say "window 1 of N"
-                    // while the first one runs, not only after it finishes. The window
-                    // rides on the step so a retry can tell the reader what it tries now.
-                    stepProgress?.Report(new TranscriptionStep(
-                        TranscriptionPhase.Transcribing, 0, windows.Count, windowSeconds));
-
-                    int windowIndex = 0;
-                    foreach (var window in windows)
-                    {
-                        cancellationToken.ThrowIfCancellationRequested();
-                        var samples = audioSource.ReadWindow(window.OffsetSamples, window.LengthSamples);
-
-                        Transcript transcript;
-                        try
-                        {
-                            transcript = RunWindow(
-                                session, samples, options, memory,
-                                windowNumber: windowIndex + 1, windowCount: windows.Count,
-                                cancellationToken: cancellationToken);
-                        }
-                        catch (TranscribeException ex) when (
-                            CanLowerAfterFailure(ex, options, attempted, windowIndex))
-                        {
-                            int smaller = WindowAdjustment.Smaller(windowSeconds)!.Value;
-                            windowSeconds = smaller;
-                            attempted.Add(smaller);
-                            memory.Reset();
-                            retry = true;
-                            break;
-                        }
-
-                        Collect(merger, window, transcript, words, speakerSegments);
-
-                        detectedLanguage = transcript.DetectedLanguage;
-                        wasAborted = transcript.WasAborted;
-                        // Sticky: an earlier window that stopped early still makes
-                        // the merged transcript incomplete, even if this one is Ok.
-                        wasTruncated |= transcript.WasTruncated;
-                        if (transcript.StatusCode != Status.Ok)
-                        {
-                            stopStatus = transcript.StatusCode;
-                        }
-
-                        windowIndex++;
-                        progress?.Report((double)windowIndex / windows.Count);
-                        stepProgress?.Report(new TranscriptionStep(
-                            TranscriptionPhase.Transcribing, windowIndex, windows.Count, windowSeconds));
-
-                        // One update per finished window: the offline run has no finer
-                        // callback, so this is not word-by-word, and the window setting is
-                        // what decides how often it changes. One line per segment keeps the
-                        // growing preview readable; the result keeps the plain text.
-                        liveText?.Report(TranscriptPreview.Build(merger.Segments));
-
-                        // Best effort, between windows: the peak inside a window is not
-                        // observable without polling from another thread, so this is a
-                        // lower bound on the run's footprint, not a peak measurement.
-                        memory.Sample();
-                    }
-                }
-                else
-                {
-                    stepProgress?.Report(new TranscriptionStep(
-                        TranscriptionPhase.Transcribing, 0, 1, windowSeconds));
-                    var samples = audioSource.ReadWindow(0, (int)Math.Min(audioSource.LengthSamples, int.MaxValue));
-
-                    Transcript? transcript = null;
-                    try
-                    {
-                        transcript = RunWindow(
-                            session, samples, options, memory,
-                            windowNumber: 1, windowCount: 1, cancellationToken: cancellationToken);
-                    }
-                    catch (TranscribeException ex) when (
-                        CanLowerAfterFailure(ex, options, attempted, windowIndex: 0))
-                    {
-                        int smaller = WindowAdjustment.Smaller(windowSeconds)!.Value;
-                        windowSeconds = smaller;
-                        attempted.Add(smaller);
-                        memory.Reset();
-                        retry = true;
-                    }
-
-                    if (!retry)
-                    {
-                        var window = new AudioWindow(0, (int)Math.Min(audioSource.LengthSamples, int.MaxValue));
-                        Collect(merger, window, transcript!, words, speakerSegments);
-
-                        detectedLanguage = transcript!.DetectedLanguage;
-                        wasAborted = transcript.WasAborted;
-                        wasTruncated |= transcript.WasTruncated;
-                        if (transcript.StatusCode != Status.Ok)
-                        {
-                            stopStatus = transcript.StatusCode;
-                        }
-
-                        progress?.Report(1.0);
-                        stepProgress?.Report(new TranscriptionStep(
-                            TranscriptionPhase.Transcribing, 1, 1, windowSeconds));
-                        memory.Sample();
-                    }
-                }
-
-                if (retry)
-                {
-                    continue;
-                }
-
-                return new TranscriptionResult
-                {
-                    Roles = roles,
-                    FullText = merger.BuildText(),
-                    Segments = merger.Segments.ToList(),
-                    Words = words,
-                    SpeakerSegments = speakerSegments,
-                    DetectedLanguage = detectedLanguage,
-                    WasAborted = wasAborted,
-                    WasTruncated = wasTruncated,
-                    StopStatus = stopStatus,
-                    Duration = TimeSpan.FromSeconds(audioSource.LengthSamples / (double)WindowPlanner.SampleRate),
-                    EffectiveWindowSeconds = windowSeconds,
-                    RequestedWindowSeconds = windowSeconds == requestedSeconds ? null : requestedSeconds,
-                    Memory = memory.Observation
-                };
+                windowSeconds = smaller;
+                attempted.Add(smaller);
+                memory.Reset();
             }
         }
         catch (TranscribeException ex) when (attempted.Count > 1)
@@ -422,6 +279,273 @@ public partial class TranscriptionService : ITranscriptionService
             ex.Data["window attempts"] = string.Join(", ", attempted) + " s";
             throw;
         }
+    }
+
+    /// <summary>
+    /// One attempt's session and bookkeeping, threaded through the two window
+    /// runners so neither needs the whole run's parameter list.
+    /// </summary>
+    private sealed record AttemptScope(
+        AsrRun Run,
+        Session Session,
+        MemorySampler Memory,
+        WindowAttempt Attempt,
+        int WindowSeconds,
+        List<int> Attempted);
+
+    /// <summary>
+    /// Runs one attempt over the audio and returns what it collected; the
+    /// attempt names the smaller window it wants the caller to retry with when
+    /// it could not fit.
+    /// </summary>
+    /// <remarks>
+    /// Per attempt, because a retry starts the audio over: keeping the partial
+    /// lists would duplicate the text already collected.
+    /// </remarks>
+    private static WindowAttempt RunAttempt(
+        AsrRun run,
+        MemorySampler memory,
+        int windowSeconds,
+        List<int> attempted,
+        CancellationToken cancellationToken)
+    {
+        var attempt = new WindowAttempt();
+        using var session = CreateSession(run.Model, run.Options);
+
+        // TryPlan takes milliseconds, not seconds: passing the option
+        // straight through made every value below 1000 mean a window
+        // shorter than the 1 s overlap, so planning failed and the run
+        // sent the whole file to the model in one call. That is what the
+        // Window setting must not do.
+        int windowMs = (int)Math.Min((long)windowSeconds * 1000, int.MaxValue);
+
+        int totalSamples = (int)Math.Min(run.AudioSource.LengthSamples, int.MaxValue);
+        IReadOnlyList<AudioWindow>? windows = PlanAttemptWindows(run, totalSamples, windowMs);
+        var scope = new AttemptScope(run, session, memory, attempt, windowSeconds, attempted);
+
+        if (windows is null)
+        {
+            RunWholeFileWindow(scope, totalSamples, cancellationToken);
+        }
+        else
+        {
+            RunPlannedWindows(scope, windows, cancellationToken);
+        }
+
+        return attempt;
+    }
+
+    /// <summary>
+    /// Plans the windows of one attempt, or returns null when the whole file
+    /// has to go to the model in one call.
+    /// </summary>
+    private static IReadOnlyList<AudioWindow>? PlanAttemptWindows(
+        AsrRun run,
+        int totalSamples,
+        int windowMs)
+    {
+        if (run.Speech is null)
+        {
+            // TryPlan fails only when the window cannot advance past the
+            // overlap. The control refuses values that small, so reaching
+            // the fallback means the audio is empty; one run over it is
+            // correct.
+            return WindowPlanner.TryPlan(totalSamples, windowMs, out IReadOnlyList<AudioWindow> windows, out _)
+                ? windows
+                : null;
+        }
+
+        // The VAD found the speech; plan the ASR windows over those
+        // intervals, with the same padding/merge rules the CLI uses.
+        // Replanned per attempt so an automatic window reduction still
+        // applies to the speech-only timeline.
+        IReadOnlyList<AudioWindow> planned = SpeechWindows.Plan(run.Speech, totalSamples, windowMs);
+        if (planned.Count == 0)
+        {
+            throw new NoSpeechException(run.Options.VadModel ?? "the VAD model");
+        }
+
+        return planned;
+    }
+
+    /// <summary>
+    /// Runs every planned window, folding each transcript into
+    /// <paramref name="scope"/>'s attempt and reporting it.
+    /// </summary>
+    private static void RunPlannedWindows(
+        AttemptScope scope,
+        IReadOnlyList<AudioWindow> windows,
+        CancellationToken cancellationToken)
+    {
+        // Announced before the first window so the UI can say "window 1 of N"
+        // while the first one runs, not only after it finishes. The window
+        // rides on the step so a retry can tell the reader what it tries now.
+        scope.Run.Sink.AnnounceStart(windows.Count, scope.WindowSeconds);
+
+        int windowIndex = 0;
+        foreach (AudioWindow window in windows)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var samples = scope.Run.AudioSource.ReadWindow(window.OffsetSamples, window.LengthSamples);
+
+            Transcript transcript;
+            try
+            {
+                transcript = RunWindow(
+                    scope.Session, samples, scope.Run.Options, scope.Memory,
+                    windowNumber: windowIndex + 1, windowCount: windows.Count,
+                    cancellationToken: cancellationToken);
+            }
+            catch (TranscribeException ex) when (
+                CanLowerAfterFailure(ex, scope.Run.Options, scope.Attempted, windowIndex)
+                && WindowAdjustment.Smaller(scope.WindowSeconds) is int smaller)
+            {
+                scope.Attempt.LoweredWindowSeconds = smaller;
+                return;
+            }
+
+            scope.Attempt.Absorb(window, transcript);
+            windowIndex++;
+            scope.Run.Sink.ReportWindow(windowIndex, windows.Count, scope.WindowSeconds);
+            scope.Run.Sink.ReportPreview(scope.Attempt.Merger.Segments);
+
+            // Best effort, between windows: the peak inside a window is not
+            // observable without polling from another thread, so this is a
+            // lower bound on the run's footprint, not a peak measurement.
+            scope.Memory.Sample();
+        }
+    }
+
+    /// <summary>
+    /// Runs the whole file in one call, for the case where no window could
+    /// advance past the overlap.
+    /// </summary>
+    private static void RunWholeFileWindow(
+        AttemptScope scope,
+        int totalSamples,
+        CancellationToken cancellationToken)
+    {
+        scope.Run.Sink.AnnounceStart(1, scope.WindowSeconds);
+        var samples = scope.Run.AudioSource.ReadWindow(0, totalSamples);
+
+        Transcript transcript;
+        try
+        {
+            transcript = RunWindow(
+                scope.Session, samples, scope.Run.Options, scope.Memory,
+                windowNumber: 1, windowCount: 1, cancellationToken: cancellationToken);
+        }
+        catch (TranscribeException ex) when (
+            CanLowerAfterFailure(ex, scope.Run.Options, scope.Attempted, windowIndex: 0)
+            && WindowAdjustment.Smaller(scope.WindowSeconds) is int smaller)
+        {
+            scope.Attempt.LoweredWindowSeconds = smaller;
+            return;
+        }
+
+        scope.Attempt.Absorb(new AudioWindow(0, totalSamples), transcript);
+        scope.Run.Sink.ReportWindow(1, 1, scope.WindowSeconds);
+        scope.Memory.Sample();
+    }
+
+    /// <summary>Folds one attempt's collected state into the reported result.</summary>
+    private static TranscriptionResult BuildAsrResult(
+        TranscribeRole roles,
+        WindowAttempt attempt,
+        PcmSource audioSource,
+        int windowSeconds,
+        int requestedSeconds,
+        MemorySampler memory)
+        => new TranscriptionResult
+        {
+            Roles = roles,
+            FullText = attempt.Merger.BuildText(),
+            Segments = attempt.Merger.Segments.ToList(),
+            Words = attempt.Words,
+            SpeakerSegments = attempt.SpeakerSegments,
+            DetectedLanguage = attempt.DetectedLanguage,
+            WasAborted = attempt.WasAborted,
+            WasTruncated = attempt.WasTruncated,
+            StopStatus = attempt.StopStatus,
+            Duration = TimeSpan.FromSeconds(audioSource.LengthSamples / (double)WindowPlanner.SampleRate),
+            EffectiveWindowSeconds = windowSeconds,
+            RequestedWindowSeconds = windowSeconds == requestedSeconds ? null : requestedSeconds,
+            Memory = memory.Observation
+        };
+
+    /// <summary>
+    /// What one attempt collects, and the smaller window it may ask for.
+    /// </summary>
+    private sealed class WindowAttempt
+    {
+        public List<WordResult> Words { get; } = new();
+
+        public List<SpeakerSegmentResult> SpeakerSegments { get; } = new();
+
+        public TranscriptMerger Merger { get; } = new();
+
+        public string DetectedLanguage { get; set; } = string.Empty;
+
+        public bool WasAborted { get; set; }
+
+        public bool WasTruncated { get; set; }
+
+        public Status StopStatus { get; set; } = Status.Ok;
+
+        /// <summary>
+        /// The window this attempt could not fit with, or null when it produced
+        /// a transcript.
+        /// </summary>
+        public int? LoweredWindowSeconds { get; set; }
+
+        /// <summary>
+        /// Folds one window's transcript into the attempt.
+        /// </summary>
+        public void Absorb(AudioWindow window, Transcript transcript)
+        {
+            Collect(Merger, window, transcript, Words, SpeakerSegments);
+
+            DetectedLanguage = transcript.DetectedLanguage;
+            WasAborted = transcript.WasAborted;
+
+            // Sticky: an earlier window that stopped early still makes the
+            // merged transcript incomplete, even if this one is Ok.
+            WasTruncated |= transcript.WasTruncated;
+            if (transcript.StatusCode != Status.Ok)
+            {
+                StopStatus = transcript.StatusCode;
+            }
+        }
+    }
+
+    /// <summary>The three channels a run reports through.</summary>
+    private sealed class ProgressSink(
+        IProgress<double>? progress,
+        IProgress<string>? liveText,
+        IProgress<TranscriptionStep>? stepProgress)
+    {
+        /// <summary>Announces the attempt's window count before the first one runs.</summary>
+        public void AnnounceStart(int total, int windowSeconds)
+            => stepProgress?.Report(
+                new TranscriptionStep(TranscriptionPhase.Transcribing, 0, total, windowSeconds));
+
+        /// <summary>Reports one finished window: the fraction and the step.</summary>
+        public void ReportWindow(int completed, int total, int windowSeconds)
+        {
+            progress?.Report((double)completed / total);
+            stepProgress?.Report(
+                new TranscriptionStep(TranscriptionPhase.Transcribing, completed, total, windowSeconds));
+        }
+
+        /// <summary>Reports the preview built from the segments kept so far.</summary>
+        /// <remarks>
+        /// One update per finished window: the offline run has no finer callback,
+        /// so this is not word-by-word, and the window setting is what decides how
+        /// often it changes. One line per segment keeps the growing preview
+        /// readable; the result keeps the plain text.
+        /// </remarks>
+        public void ReportPreview(IReadOnlyList<MergedSegment> segments)
+            => liveText?.Report(TranscriptPreview.Build(segments));
     }
 
     /// <summary>

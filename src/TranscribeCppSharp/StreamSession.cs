@@ -24,7 +24,7 @@ public sealed class StreamSession : IDisposable
     // the lifetime of this stream: the native contract requires the model to
     // outlive every derived session/stream. Never read — do not "clean up".
     // NOSONAR S4487
-    private readonly Session owner;
+    private readonly Session owner; // NOSONAR S4487
     private bool disposed;
 
     internal StreamSession(SessionHandle session, Session owner)

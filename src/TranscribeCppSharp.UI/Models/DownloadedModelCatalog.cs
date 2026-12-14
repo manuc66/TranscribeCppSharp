@@ -30,18 +30,7 @@ public static class DownloadedModelCatalog
     /// would otherwise never appear.
     /// </remarks>
     public static IReadOnlyList<string> Aliases()
-    {
-        List<string> aliases = new();
-        foreach (ModelDescriptor descriptor in ModelStore.Catalog)
-        {
-            if (ModelStore.IsCached(descriptor))
-            {
-                aliases.Add(descriptor.Alias);
-            }
-        }
-
-        return aliases;
-    }
+        => ModelStore.Catalog.Where(ModelStore.IsCached).Select(descriptor => descriptor.Alias).ToList();
 
     /// <summary>
     /// Downloaded aliases that serve only the DIARIZE role — candidates for the
@@ -107,11 +96,16 @@ public static class DownloadedModelCatalog
     /// streams — and both name the capability filter that gets you there.
     /// </remarks>
     public static string StreamingHint(int offered, int onDisk)
-        => offered > 0
-            ? $"{offered} of {onDisk} on disk can stream — the Models tab downloads more."
-            : onDisk == 0
-                ? "Nothing on disk yet. The Models tab can filter on the 'streaming' capability."
-                : "No streaming model on disk. The Models tab can filter on the 'streaming' capability.";
+    {
+        if (offered > 0)
+        {
+            return $"{offered} of {onDisk} on disk can stream — the Models tab downloads more.";
+        }
+
+        return onDisk == 0
+            ? "Nothing on disk yet. The Models tab can filter on the 'streaming' capability."
+            : "No streaming model on disk. The Models tab can filter on the 'streaming' capability.";
+    }
 
     /// <summary>
     /// Which alias a picker selects.
@@ -128,11 +122,17 @@ public static class DownloadedModelCatalog
     /// is ignored rather than reselected.
     /// </remarks>
     public static string Selection(string current, IReadOnlyList<string> offered, string? remembered)
-        => offered.Count == 0
-            ? string.Empty
-            : offered.Contains(current)
-                ? current
-                : remembered is not null && offered.Contains(remembered)
-                    ? remembered
-                    : offered[0];
+    {
+        if (offered.Count == 0)
+        {
+            return string.Empty;
+        }
+
+        if (offered.Contains(current))
+        {
+            return current;
+        }
+
+        return remembered is not null && offered.Contains(remembered) ? remembered : offered[0];
+    }
 }

@@ -26,6 +26,7 @@ using System.Net.Http;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -58,7 +59,7 @@ public static class ModelStore
         ?? throw new InvalidOperationException("Embedded model manifest 'models.json' is invalid.");
 
     /// <summary>Quantization the manifest defaults to when an alias does not say.</summary>
-    public static string DefaultQuant => LoadedManifest.DefaultQuant;
+    public static string DefaultQuant => LoadedManifest.DefaultQuantization;
 
     /// <summary>
     /// Every curated alias, ordered by name. This is the catalogue a UI lists;
@@ -112,11 +113,19 @@ public static class ModelStore
 
         string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         string? xdg = Environment.GetEnvironmentVariable("XDG_CACHE_HOME");
-        string cache = !string.IsNullOrEmpty(xdg)
-            ? xdg
-            : OperatingSystem.IsMacOS()
-                ? Path.Combine(home, "Library", "Caches")
-                : Path.Combine(home, ".cache");
+        string cache;
+        if (!string.IsNullOrEmpty(xdg))
+        {
+            cache = xdg;
+        }
+        else if (OperatingSystem.IsMacOS())
+        {
+            cache = Path.Combine(home, "Library", "Caches");
+        }
+        else
+        {
+            cache = Path.Combine(home, ".cache");
+        }
 
         return Path.Combine(cache, "TranscribeCppSharp", "models");
     }
@@ -217,13 +226,21 @@ public static class ModelStore
         {
             if (quant is null || string.Equals(quant, info.Quant, StringComparison.OrdinalIgnoreCase))
             {
-                return EnsureLocal(info.Repo, info.Revision, info.File, info.Sha256, info.Size, info.License, info.LicenseUrl, error, progress, cancellationToken);
+                return EnsureLocal(
+                    new RemoteFile(info.Repo, info.Revision, info.File, info.Sha256Hash, info.Size, info.License, info.LicenseUrl),
+                    error,
+                    progress,
+                    cancellationToken);
             }
 
             using var http = HttpClientFactory();
             HfFile file = ResolveHfFile(http, info.Repo, info.Revision, quant, isSuffix: true, cancellationToken)
                 ?? throw new FileNotFoundException($"No '{quant}' quantization found for '{argument}' in {info.Repo}.");
-            return EnsureLocal(info.Repo, info.Revision, file.Path, file.Sha256, file.Size, info.License, info.LicenseUrl, error, progress, cancellationToken);
+            return EnsureLocal(
+                    new RemoteFile(info.Repo, info.Revision, file.Path, file.Sha256Hash, file.Size, info.License, info.LicenseUrl),
+                    error,
+                    progress,
+                    cancellationToken);
         }
 
         // HuggingFace spec: "<owner>/<repo>/<file>[@<revision>]".
@@ -247,7 +264,18 @@ public static class ModelStore
             revision ??= ResolveRevision(http, repo, cancellationToken);
             HfFile resolved = ResolveHfFile(http, repo, revision, file, isSuffix: false, cancellationToken)
                 ?? throw new FileNotFoundException($"File '{file}' not found in {repo}@{revision}.");
-            return EnsureLocal(repo, revision, resolved.Path, resolved.Sha256, resolved.Size, license: "see the model card", licenseUrl: $"https://huggingface.co/{repo}", error, progress, cancellationToken);
+            return EnsureLocal(
+                    new RemoteFile(
+                        repo,
+                        revision,
+                        resolved.Path,
+                        resolved.Sha256Hash,
+                        resolved.Size,
+                        License: "see the model card",
+                        LicenseUrl: $"https://huggingface.co/{repo}"),
+                    error,
+                    progress,
+                    cancellationToken);
         }
 
         throw new FileNotFoundException(
@@ -331,7 +359,7 @@ public static class ModelStore
             entry.LicenseUrl,
             entry.Quant,
             entry.File,
-            entry.Sha256,
+            entry.Sha256Hash,
             entry.Size,
             entry.Languages,
             entry.Family,
@@ -502,20 +530,14 @@ public static class ModelStore
     }
 
     private static string EnsureLocal(
-        string repo,
-        string revision,
-        string file,
-        string sha256,
-        long size,
-        string license,
-        string licenseUrl,
+        RemoteFile remote,
         TextWriter error,
         IProgress<double>? progress,
         CancellationToken cancellationToken)
     {
         string root = CacheRoot();
-        string dir = Contain(root, CacheDirectory(root, repo, revision));
-        string dest = Contain(dir, Path.Combine(dir, FlatFileName(file)));
+        string dir = Contain(root, CacheDirectory(root, remote.Repo, remote.Revision));
+        string dest = Contain(dir, Path.Combine(dir, FlatFileName(remote.File)));
         if (File.Exists(dest))
         {
             // The download verifies the sha256, but a cache written by an older
@@ -525,13 +547,13 @@ public static class ModelStore
             // here: hashing multi-GB weights on every resolve would cost more than
             // the failure it prevents, and the load reports it.
             long cached = new FileInfo(dest).Length;
-            if (size <= 0 || cached == size)
+            if (remote.Size <= 0 || cached == remote.Size)
             {
                 return dest;
             }
 
             error.WriteLine(
-                $"Cached '{file}' is {cached} bytes, expected {size}; downloading it again.");
+                $"Cached '{remote.File}' is {cached} bytes, expected {remote.Size}; downloading it again.");
         }
 
         Directory.CreateDirectory(dir);
@@ -542,26 +564,26 @@ public static class ModelStore
         ContainResolved(root, dir);
         dest = ContainResolved(root, dest);
 
-        string url = $"https://huggingface.co/{repo}/resolve/{revision}/{file}";
-        error.WriteLine($"Downloading '{file}' ({(size > 0 ? $"{ModelSizeFormat.Format(size)}, " : string.Empty)}{license}) from HuggingFace...");
+        string url = $"https://huggingface.co/{remote.Repo}/resolve/{remote.Revision}/{remote.File}";
+        error.WriteLine($"Downloading '{remote.File}' ({(remote.Size > 0 ? $"{ModelSizeFormat.Format(remote.Size)}, " : string.Empty)}{remote.License}) from HuggingFace...");
         error.WriteLine($"  {url}");
-        if (licenseUrl.Length > 0)
+        if (remote.LicenseUrl.Length > 0)
         {
-            error.WriteLine($"  license: {licenseUrl}");
+            error.WriteLine($"  license: {remote.LicenseUrl}");
         }
 
         string tmp = dest + ".part-" + Guid.NewGuid().ToString("N");
         try
         {
-            DownloadAsync(url, tmp, file, size, progress, cancellationToken).GetAwaiter().GetResult();
+            DownloadAsync(url, tmp, remote.File, remote.Size, progress, cancellationToken).GetAwaiter().GetResult();
 
             cancellationToken.ThrowIfCancellationRequested();
 
             string actual = Sha256(tmp);
-            if (!string.Equals(actual, sha256, StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(actual, remote.Sha256Hash, StringComparison.OrdinalIgnoreCase))
             {
                 throw new InvalidDataException(
-                    $"Checksum mismatch for {file}: expected sha256:{sha256}, got sha256:{actual}. Aborting.");
+                    $"Checksum mismatch for {remote.File}: expected sha256:{remote.Sha256Hash}, got sha256:{actual}. Aborting.");
             }
 
             File.Move(tmp, dest, overwrite: true);
@@ -717,7 +739,8 @@ public static class ModelStore
 
     private sealed class Manifest
     {
-        public string DefaultQuant { get; set; } = "Q5_K_M";
+        [JsonPropertyName("defaultQuant")]
+        public string DefaultQuantization { get; set; } = "Q5_K_M";
 
         public SortedDictionary<string, ManifestEntry> Models { get; set; } = new(StringComparer.Ordinal);
     }
@@ -736,7 +759,8 @@ public static class ModelStore
 
         public string File { get; set; } = string.Empty;
 
-        public string Sha256 { get; set; } = string.Empty;
+        [JsonPropertyName("sha256")]
+        public string Sha256Hash { get; set; } = string.Empty;
 
         public long Size { get; set; }
 
@@ -756,5 +780,15 @@ public static class ModelStore
         public string? UpstreamCommit { get; set; }
     }
 
-    private sealed record HfFile(string Path, string Sha256, long Size);
+    private sealed record HfFile(string Path, string Sha256Hash, long Size);
+
+    /// <summary>One file of a model repository, as the manifest or the HF tree describes it.</summary>
+    private readonly record struct RemoteFile(
+        string Repo,
+        string Revision,
+        string File,
+        string Sha256Hash,
+        long Size,
+        string License,
+        string LicenseUrl);
 }

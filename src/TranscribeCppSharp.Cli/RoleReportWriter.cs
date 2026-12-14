@@ -75,9 +75,16 @@ internal static class RoleReportWriter
         Footer(w, generated);
     }
 
-    internal static void WriteVad(
-        TextWriter w, TranscriptFormat format, string audioPath, string modelLabel,
-        TimeSpan duration, IReadOnlyList<VadSession.VadSegmentResult> segments, int frameCount, int sampleRate, DateTime generated)
+    /// <summary>What one VAD run produced, for either output format.</summary>
+    internal sealed record VadRun(
+        string AudioPath,
+        string ModelLabel,
+        TimeSpan Duration,
+        IReadOnlyList<VadSession.VadSegmentResult> Segments,
+        int FrameCount,
+        int SampleRate);
+
+    internal static void WriteVad(TextWriter w, TranscriptFormat format, VadRun run, DateTime generated)
     {
         static double Ms(long samples, int rate) => Math.Round(samples * 1000.0 / rate, 1);
 
@@ -86,27 +93,27 @@ internal static class RoleReportWriter
             WriteJson(w, new
             {
                 role = "vad",
-                source = audioPath,
-                model = modelLabel,
-                audio = Seconds(duration),
-                sample_rate = sampleRate,
-                frames = frameCount,
-                segments = segments.Select(s => new
+                source = run.AudioPath,
+                model = run.ModelLabel,
+                audio = Seconds(run.Duration),
+                sample_rate = run.SampleRate,
+                frames = run.FrameCount,
+                segments = run.Segments.Select(s => new
                 {
                     start_sample = s.StartSample,
                     end_sample = s.EndSample,
-                    start = Math.Round(s.StartSample * 1000.0 / sampleRate, 3),
-                    end = Math.Round(s.EndSample * 1000.0 / sampleRate, 3),
+                    start = Math.Round(s.StartSample * 1000.0 / run.SampleRate, 3),
+                    end = Math.Round(s.EndSample * 1000.0 / run.SampleRate, 3),
                 }),
             });
             return;
         }
 
-        Header(w, "speech activity", audioPath, modelLabel, duration, generated);
-        Line(w, $"# frames: {frameCount}");
-        foreach (var s in segments)
+        Header(w, "speech activity", run.AudioPath, run.ModelLabel, run.Duration, generated);
+        Line(w, $"# frames: {run.FrameCount}");
+        foreach (var s in run.Segments)
         {
-            Line(w, $"[{Fmt.Ts(Ms(s.StartSample, sampleRate))} -> {Fmt.Ts(Ms(s.EndSample, sampleRate))}] speech");
+            Line(w, $"[{Fmt.Ts(Ms(s.StartSample, run.SampleRate))} -> {Fmt.Ts(Ms(s.EndSample, run.SampleRate))}] speech");
         }
 
         Footer(w, generated);

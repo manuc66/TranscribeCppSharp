@@ -8,14 +8,14 @@ internal static class ServerHost
     {
         if (!ServerOptions.TryParse(args, environment: null, out ServerOptions? options, out string? error, out bool help))
         {
-            Console.Error.WriteLine(error);
-            Console.Error.WriteLine("Run 'transcribe-server --help' for the accepted arguments.");
+            await Console.Error.WriteLineAsync(error);
+            await Console.Error.WriteLineAsync("Run 'transcribe-server --help' for the accepted arguments.");
             return 2;
         }
 
         if (help)
         {
-            Console.Out.WriteLine(ServerOptions.HelpText);
+            await Console.Out.WriteLineAsync(ServerOptions.HelpText);
             return 0;
         }
 

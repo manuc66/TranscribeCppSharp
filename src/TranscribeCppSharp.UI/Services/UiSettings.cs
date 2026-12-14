@@ -24,7 +24,11 @@ namespace TranscribeCppSharp.UI.Services;
 /// </remarks>
 public static class UiSettings
 {
+#if NET9_0_OR_GREATER
+    private static readonly System.Threading.Lock Gate = new();
+#else
     private static readonly object Gate = new();
+#endif
 
     private static readonly JsonSerializerOptions Json = new()
     {
@@ -434,7 +438,7 @@ public static class UiSettings
     {
         lock (Gate)
         {
-            string? directory = Read().LastDirectory;
+            string? directory = Read().LastDirectoryPath;
             return !string.IsNullOrEmpty(directory) && Directory.Exists(directory)
                 ? directory
                 : null;
@@ -455,7 +459,7 @@ public static class UiSettings
         lock (Gate)
         {
             Document document = Read();
-            document.LastDirectory = directory;
+            document.LastDirectoryPath = directory;
             Write(document);
         }
     }
@@ -548,7 +552,7 @@ public static class UiSettings
         public Dictionary<string, string> LastModels { get; init; } = new(StringComparer.Ordinal);
 
         [JsonPropertyName("lastDirectory")]
-        public string? LastDirectory { get; set; }
+        public string? LastDirectoryPath { get; set; }
 
         [JsonPropertyName("compute")]
         public ComputeSection? Compute { get; set; }

@@ -17,9 +17,20 @@ public abstract class PcmSource : IDisposable
     public abstract float[] ReadWindow(long offset, int count);
 
     /// <inheritdoc />
-    public virtual void Dispose()
+    public void Dispose()
     {
+        Dispose(disposing: true);
         GC.SuppressFinalize(this);
+    }
+
+    /// <summary>
+    /// Releases the resources this source holds. Derived sources that own a
+    /// stream or a temporary file override this and dispose what they own before
+    /// calling the base implementation.
+    /// </summary>
+    /// <param name="disposing"><see langword="true"/> when called from <see cref="Dispose()"/>.</param>
+    protected virtual void Dispose(bool disposing)
+    {
     }
 
     /// <summary>

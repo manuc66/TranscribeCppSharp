@@ -61,24 +61,42 @@ public partial class TranscriptionViewModel
                 break;
 
             default:
-                ProgressIsIndeterminate = !PhaseReportsFraction(phase);
-                ProgressNote = !ProgressIsIndeterminate
-                    ? string.Empty
-                    : _selectedCapabilities is null
-                        ? "No fraction has been reported yet."
-                        : _selectedCapabilities.Roles.HasFlag(TranscribeRole.Vad)
-                            ? "Voice activity is scored one window at a time; the bar fills after the first window returns."
-                            : "This role runs the whole file in one native call and reports no progress.";
-                if (ProgressIsIndeterminate)
-                {
-                    ProgressStage = $"{RunButtonText}…";
-                }
-
-                StatusMessage = "Transcribing...";
+                ApplyFractionlessPhase(phase);
                 break;
         }
 
         UpdateProgressTiming();
+    }
+
+    /// <summary>
+    /// The note, stage and status while the phase has no measured fraction to show.
+    /// </summary>
+    private void ApplyFractionlessPhase(TranscriptionPhase phase)
+    {
+        ProgressIsIndeterminate = !PhaseReportsFraction(phase);
+        if (!ProgressIsIndeterminate)
+        {
+            ProgressNote = string.Empty;
+        }
+        else if (_selectedCapabilities is null)
+        {
+            ProgressNote = "No fraction has been reported yet.";
+        }
+        else if (_selectedCapabilities.Roles.HasFlag(TranscribeRole.Vad))
+        {
+            ProgressNote = "Voice activity is scored one window at a time; the bar fills after the first window returns.";
+        }
+        else
+        {
+            ProgressNote = "This role runs the whole file in one native call and reports no progress.";
+        }
+
+        if (ProgressIsIndeterminate)
+        {
+            ProgressStage = $"{RunButtonText}…";
+        }
+
+        StatusMessage = "Transcribing...";
     }
 
     /// <summary>

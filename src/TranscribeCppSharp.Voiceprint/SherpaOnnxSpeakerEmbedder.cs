@@ -2,6 +2,7 @@ namespace TranscribeCppSharp.Voiceprint;
 
 using System;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using SherpaOnnx;
@@ -112,12 +113,9 @@ public sealed class SherpaOnnxSpeakerEmbedder : ISpeakerEmbedder, IDisposable
 
     private static void ValidateFinite(float[] values, string paramName)
     {
-        foreach (float value in values)
+        if (values.Any(v => !float.IsFinite(v)))
         {
-            if (!float.IsFinite(value))
-            {
-                throw new ArgumentException("PCM/embedding contains NaN or infinity.", paramName);
-            }
+            throw new ArgumentException("PCM/embedding contains NaN or infinity.", paramName);
         }
     }
 }

@@ -85,32 +85,45 @@ public sealed class VoiceprintEvalRunner
         {
             foreach (string test in person.Test)
             {
-                results.Add(await EvaluateOneAsync(embedder, voiceprints, rawPolicy, ResolvePath(baseDirectory, test), person.Id, person.Enrollment.Count, person.Language, person.Condition, cancellationToken).ConfigureAwait(false));
+                results.Add(await EvaluateOneAsync(
+                    embedder, voiceprints, rawPolicy,
+                    new EvalCase(ResolvePath(baseDirectory, test), person.Id, person.Enrollment.Count, person.Language, person.Condition),
+                    cancellationToken).ConfigureAwait(false));
             }
         }
 
         foreach (string unknown in corpus.Unknown)
         {
-            results.Add(await EvaluateOneAsync(embedder, voiceprints, rawPolicy, ResolvePath(baseDirectory, unknown), expectedPersonId: null, enrollmentCount: 0, language: string.Empty, condition: string.Empty, cancellationToken).ConfigureAwait(false));
+            results.Add(await EvaluateOneAsync(
+                embedder, voiceprints, rawPolicy,
+                new EvalCase(ResolvePath(baseDirectory, unknown), ExpectedPersonId: null, EnrollmentCount: 0, Language: string.Empty, Condition: string.Empty),
+                cancellationToken).ConfigureAwait(false));
         }
 
         foreach (VoiceprintEvalUnknownCase unknown in corpus.UnknownCases)
         {
-            results.Add(await EvaluateOneAsync(embedder, voiceprints, rawPolicy, ResolvePath(baseDirectory, unknown.Path), expectedPersonId: null, enrollmentCount: 0, unknown.Language, unknown.Condition, cancellationToken).ConfigureAwait(false));
+            results.Add(await EvaluateOneAsync(
+                embedder, voiceprints, rawPolicy,
+                new EvalCase(ResolvePath(baseDirectory, unknown.Path), ExpectedPersonId: null, EnrollmentCount: 0, unknown.Language, unknown.Condition),
+                cancellationToken).ConfigureAwait(false));
         }
 
         return new VoiceprintEvalResults(modelId, Summarize(results), results);
     }
 
+    /// <summary>One audio sample to evaluate, and the ground truth it is judged against.</summary>
+    private sealed record EvalCase(
+        string TestPath,
+        string? ExpectedPersonId,
+        int EnrollmentCount,
+        string Language,
+        string Condition);
+
     private async Task<VoiceprintEvalResult> EvaluateOneAsync(
         SherpaOnnxSpeakerEmbedder embedder,
         IReadOnlyList<Voiceprint> voiceprints,
         AmbiguityPolicy rawPolicy,
-        string testPath,
-        string? expectedPersonId,
-        int enrollmentCount,
-        string language,
-        string condition,
+        EvalCase evalCase,
         CancellationToken cancellationToken)
     {
         int pcmSamples = 0;
@@ -118,7 +131,7 @@ public sealed class VoiceprintEvalRunner
 
         try
         {
-            float[] pcm = ReadPcm16kMono(testPath);
+            float[] pcm = ReadPcm16kMono(evalCase.TestPath);
             pcmSamples = pcm.Length;
             durationMs = pcm.Length / (embedder.SampleRate / 1000.0);
 
@@ -136,11 +149,11 @@ public sealed class VoiceprintEvalRunner
             SpeakerMatch match = VoiceprintMatcher.Match(embedding, modelId, voiceprints, rawPolicy);
             string? actual = match.PersonId;
             bool hasCandidate = actual is not null;
-            bool personCorrect = expectedPersonId is not null && string.Equals(expectedPersonId, actual, StringComparison.Ordinal);
+            bool personCorrect = evalCase.ExpectedPersonId is not null && string.Equals(evalCase.ExpectedPersonId, actual, StringComparison.Ordinal);
 
             return new VoiceprintEvalResult(
-                testPath,
-                expectedPersonId,
+                evalCase.TestPath,
+                evalCase.ExpectedPersonId,
                 actual,
                 personCorrect,
                 hasCandidate,
@@ -155,36 +168,43 @@ public sealed class VoiceprintEvalRunner
                 stopwatch.Elapsed.TotalMilliseconds,
                 embeddingCpuMs,
                 allocatedBytes,
-                enrollmentCount,
-                language,
-                condition);
+                evalCase.EnrollmentCount,
+                evalCase.Language,
+                evalCase.Condition);
         }
         catch (InvalidDataException)
         {
+            // Reported as a non-match row below.
         }
         catch (FileNotFoundException)
         {
+            // Reported as a non-match row below.
         }
         catch (IOException)
         {
+            // Reported as a non-match row below.
         }
         catch (UnauthorizedAccessException)
         {
+            // Reported as a non-match row below.
         }
         catch (System.Security.SecurityException)
         {
+            // Reported as a non-match row below.
         }
         catch (ArgumentException)
         {
+            // Reported as a non-match row below.
         }
         catch (InvalidOperationException)
         {
+            // Reported as a non-match row below.
         }
 
         // Unreadable/too-short/non-finite/unsupported audio becomes a non-match row; calibration excludes Finite=false.
         return new VoiceprintEvalResult(
-            testPath,
-            expectedPersonId,
+            evalCase.TestPath,
+            evalCase.ExpectedPersonId,
             ActualPersonId: null,
             PersonCorrect: false,
             HasCandidate: false,
@@ -199,9 +219,9 @@ public sealed class VoiceprintEvalRunner
             EmbeddingWallMs: 0.0,
             EmbeddingCpuMs: 0.0,
             EmbeddingAllocatedBytes: 0,
-            enrollmentCount,
-            language,
-            condition);
+            evalCase.EnrollmentCount,
+            evalCase.Language,
+            evalCase.Condition);
     }
 
     private static string ResolvePath(string baseDirectory, string path)
@@ -217,17 +237,7 @@ public sealed class VoiceprintEvalRunner
     }
 
     private static bool IsFinite(float[] values)
-    {
-        foreach (float value in values)
-        {
-            if (!float.IsFinite(value))
-            {
-                return false;
-            }
-        }
-
-        return values.Length > 0;
-    }
+        => values.Length > 0 && !values.Any(value => !float.IsFinite(value));
 
     private static VoiceprintEvalSummary Summarize(List<VoiceprintEvalResult> results)
     {

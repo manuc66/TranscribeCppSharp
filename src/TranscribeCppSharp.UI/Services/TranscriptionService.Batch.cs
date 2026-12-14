@@ -71,14 +71,7 @@ public partial class TranscriptionService
                         AudioPath = audioPath,
                         FullText = result.FullText,
                         DetectedLanguage = result.DetectedLanguage,
-                        // The partial text is kept; the label says it stopped early.
-                        Status = result.WasAborted
-                            ? "Aborted"
-                            : result.StatusCode == Status.ErrOutputRepetition
-                                ? "Ok (output repetition)"
-                                : result.StatusCode == Status.ErrOutputTruncated
-                                    ? "Ok (truncated)"
-                                    : "Ok"
+                        Status = StatusLabel(result)
                     });
 
                     fileStepProgress?.Report(new BatchFileStep(
@@ -118,4 +111,19 @@ public partial class TranscriptionService
         }
     }
 
+    private static string StatusLabel(Transcript result)
+    {
+        // The partial text is kept; the label says it stopped early.
+        if (result.WasAborted)
+        {
+            return "Aborted";
+        }
+
+        if (result.StatusCode == Status.ErrOutputRepetition)
+        {
+            return "Ok (output repetition)";
+        }
+
+        return result.StatusCode == Status.ErrOutputTruncated ? "Ok (truncated)" : "Ok";
+    }
 }

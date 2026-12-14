@@ -177,12 +177,14 @@ public partial class TranscriptionView : UserControl
         }
     }
 
+    // Bound from AXAML (DragDrop.DragOver), which requires an instance handler.
     /// <summary>
     /// Shows a copy cursor only over a file the tab would actually take. The
     /// filter is the view model's, not a second list here, so a drop and the
     /// Browse dialog accept the same files.
     /// </summary>
-    private void OnDragOver(object? sender, DragEventArgs e)    {
+    private void OnDragOver(object? sender, DragEventArgs e) // NOSONAR S2325
+    {
         IStorageItem[] files = e.DataTransfer.TryGetFiles() ?? [];
         bool accepted = files.Any(file =>
             TranscriptionViewModel.CanAcceptDroppedFile(file.TryGetLocalPath()));
@@ -201,13 +203,10 @@ public partial class TranscriptionView : UserControl
             return;
         }
 
-        foreach (IStorageItem file in e.DataTransfer.TryGetFiles() ?? [])
+        if ((e.DataTransfer.TryGetFiles() ?? [])
+            .Any(file => viewModel.TryAcceptDroppedFile(file.TryGetLocalPath())))
         {
-            if (viewModel.TryAcceptDroppedFile(file.TryGetLocalPath()))
-            {
-                e.Handled = true;
-                return;
-            }
+            e.Handled = true;
         }
     }
 

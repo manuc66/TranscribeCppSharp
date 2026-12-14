@@ -91,9 +91,11 @@ public partial class MainWindowViewModel : ObservableObject
         History.Refresh();
     }
 
-    private void ShowModelManager() => SelectedTabIndex = ModelTabIndex;
+    // Subscribed as an instance event handler above; a static method cannot write SelectedTabIndex.
+    private void ShowModelManager() => SelectedTabIndex = ModelTabIndex; // NOSONAR S2325
 
-    private void ShowVoices() => SelectedTabIndex = VoicesTabIndex;
+    // Subscribed as an instance event handler above; a static method cannot write SelectedTabIndex.
+    private void ShowVoices() => SelectedTabIndex = VoicesTabIndex; // NOSONAR S2325
 
     /// <summary>
     /// Opens the catalogue already filtered to a role, which is the question the

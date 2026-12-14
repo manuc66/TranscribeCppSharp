@@ -16,14 +16,14 @@ internal static class Program
     {
         if (args.Length != 4)
         {
-            Console.Error.WriteLine("Usage: VoiceprintSmoke model.onnx a1.wav a2.wav b1.wav");
+            await Console.Error.WriteLineAsync("Usage: VoiceprintSmoke model.onnx a1.wav a2.wav b1.wav");
             return 2;
         }
 
         string modelPath = args[0];
         if (!File.Exists(modelPath))
         {
-            Console.Error.WriteLine($"Model not found: {modelPath}");
+            await Console.Error.WriteLineAsync($"Model not found: {modelPath}");
             return 2;
         }
 
@@ -60,7 +60,7 @@ internal static class Program
             return 0;
         }
 
-        Console.Error.WriteLine("Smoke test failed: sim_aa <= sim_ab or non-finite embedding.");
+        await Console.Error.WriteLineAsync("Smoke test failed: sim_aa <= sim_ab or non-finite embedding.");
         return 1;
     }
 
@@ -87,15 +87,5 @@ internal static class Program
     }
 
     private static bool IsFinite(float[] values)
-    {
-        foreach (float value in values)
-        {
-            if (!float.IsFinite(value))
-            {
-                return false;
-            }
-        }
-
-        return values.Length > 0;
-    }
+        => values.Length > 0 && !values.Any(value => !float.IsFinite(value));
 }

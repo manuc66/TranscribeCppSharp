@@ -141,7 +141,8 @@ public partial class StreamingViewModel : ObservableObject, IDisposable
     /// the model's own default applies. That is what the fields start at, and what
     /// Reset returns them to — which is why Reset has something to do.
     /// </remarks>
-    public bool HasAnyStreamingExtension
+    // Bound from StreamingView.axaml; a static member is not reachable through the DataContext.
+    public bool HasAnyStreamingExtension // NOSONAR S2325
         => MoonshineMinDecodeIntervalMs.HasValue
         || ParakeetAttContextRight.HasValue
         || ParakeetLeftMs.HasValue
@@ -236,7 +237,8 @@ public partial class StreamingViewModel : ObservableObject, IDisposable
 
     /// <summary>Whether any downloaded model can stream, which is what the picker
     /// offers.</summary>
-    public bool HasStreamableModels => AvailableModels.Count > 0;
+    // Reads the generated AvailableModels instance property; it cannot be static.
+    public bool HasStreamableModels => AvailableModels.Count > 0; // NOSONAR S2325
 
     /// <summary>
     /// What sits under the model picker. Present even when the list is full: the
@@ -299,12 +301,9 @@ public partial class StreamingViewModel : ObservableObject, IDisposable
         string currentModelAlias = ModelAlias;
 
         AvailableModels.Clear();
-        foreach (string alias in onDisk)
+        foreach (string alias in onDisk.Where(MayStream))
         {
-            if (MayStream(alias))
-            {
-                AvailableModels.Add(alias);
-            }
+            AvailableModels.Add(alias);
         }
 
         ModelAlias = DownloadedModelCatalog.Selection(
@@ -493,7 +492,7 @@ public partial class StreamingViewModel : ObservableObject, IDisposable
             };
 
             await foreach (var update in _transcriptionService.StreamTranscribeAsync(
-                ModelAlias, options, _cts.Token))
+                ModelAlias, options, _cts.Token).WithCancellation(_cts.Token))
             {
                 _rawCommittedText = update.CommittedText;
                 CommittedText = _rawCommittedText[Math.Min(_committedOffset, _rawCommittedText.Length)..];
@@ -541,14 +540,23 @@ public partial class StreamingViewModel : ObservableObject, IDisposable
 
     public void Dispose()
     {
+        Dispose(true);
+        GC.SuppressFinalize(this);
+    }
+
+    protected virtual void Dispose(bool disposing)
+    {
         if (_disposed)
         {
             return;
         }
 
+        if (disposing)
+        {
+            _cts?.Cancel();
+            _cts?.Dispose();
+        }
+
         _disposed = true;
-        _cts?.Cancel();
-        _cts?.Dispose();
-        GC.SuppressFinalize(this);
     }
 }

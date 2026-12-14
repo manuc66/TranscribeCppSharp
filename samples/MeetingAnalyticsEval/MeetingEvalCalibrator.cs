@@ -18,28 +18,6 @@ public static class MeetingEvalCalibrator
     public static MeetingEvalCalibration Calibrate(IReadOnlyList<MeetingEvalSpeakerResult> rows, MeetingEvalCalibrationOptions options)
         => Calibrate(string.Empty, rows, options);
 
-    public static MeetingEvalCalibrationSet CalibrateSet(IReadOnlyList<MeetingEvalSpeakerResult> rows)
-        => CalibrateSet(rows, new MeetingEvalCalibrationOptions());
-
-    public static MeetingEvalCalibrationSet CalibrateSet(IReadOnlyList<MeetingEvalSpeakerResult> rows, MeetingEvalCalibrationOptions options)
-    {
-        ArgumentNullException.ThrowIfNull(rows);
-        ArgumentNullException.ThrowIfNull(options);
-
-        List<MeetingEvalCalibration> byLanguage = rows
-            .GroupBy(r => r.Language, StringComparer.Ordinal)
-            .OrderBy(g => g.Key, StringComparer.Ordinal)
-            .Select(g => Calibrate(g.Key, g.ToList(), options))
-            .ToList();
-        List<MeetingEvalCalibration> byCondition = rows
-            .GroupBy(r => r.Condition, StringComparer.Ordinal)
-            .OrderBy(g => g.Key, StringComparer.Ordinal)
-            .Select(g => Calibrate(g.Key, g.ToList(), options))
-            .ToList();
-
-        return new MeetingEvalCalibrationSet(Calibrate(string.Empty, rows, options), byLanguage, byCondition);
-    }
-
     public static MeetingEvalCalibration Calibrate(string group, IReadOnlyList<MeetingEvalSpeakerResult> rows)
         => Calibrate(group, rows, new MeetingEvalCalibrationOptions());
 
@@ -88,6 +66,28 @@ public static class MeetingEvalCalibrator
         return new MeetingEvalCalibration(group, best, candidates.Count, candidates, Note);
     }
 
+    public static MeetingEvalCalibrationSet CalibrateSet(IReadOnlyList<MeetingEvalSpeakerResult> rows)
+        => CalibrateSet(rows, new MeetingEvalCalibrationOptions());
+
+    public static MeetingEvalCalibrationSet CalibrateSet(IReadOnlyList<MeetingEvalSpeakerResult> rows, MeetingEvalCalibrationOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        ArgumentNullException.ThrowIfNull(options);
+
+        List<MeetingEvalCalibration> byLanguage = rows
+            .GroupBy(r => r.Language, StringComparer.Ordinal)
+            .OrderBy(g => g.Key, StringComparer.Ordinal)
+            .Select(g => Calibrate(g.Key, g.ToList(), options))
+            .ToList();
+        List<MeetingEvalCalibration> byCondition = rows
+            .GroupBy(r => r.Condition, StringComparer.Ordinal)
+            .OrderBy(g => g.Key, StringComparer.Ordinal)
+            .Select(g => Calibrate(g.Key, g.ToList(), options))
+            .ToList();
+
+        return new MeetingEvalCalibrationSet(Calibrate(string.Empty, rows, options), byLanguage, byCondition);
+    }
+
     private static MeetingEvalCalibrationCandidate Evaluate(
         List<MeetingEvalSpeakerResult> rows,
         double minScore,
@@ -97,126 +97,187 @@ public static class MeetingEvalCalibrator
         List<CalibrationRow> candidates = rows.Select(row => new CalibrationRow(row)).ToList();
         foreach (CalibrationRow candidate in candidates)
         {
-            MeetingEvalSpeakerResult row = candidate.Row;
-            if (options.QueryAggregation == SpeakerQueryAggregation.Best && row.SnippetDiagnostics.Count > 0)
-            {
-                SpeakerMatch? best = null;
-                var knownScores = new List<(string? PersonId, double Score)>();
-                foreach (MeetingSpeakerSnippetDiagnostic diagnostic in row.SnippetDiagnostics)
-                {
-                    if (!diagnostic.Embedded || diagnostic.Match is null)
-                    {
-                        continue;
-                    }
-
-                    SpeakerMatch match = diagnostic.Match;
-                    SpeakerIdentityDecision decision = Classify(match.EffectiveScore, match.EffectiveMargin, minScore, minMargin);
-                    if (best is null || IsBetter(decision, match.EffectiveScore, match.EffectiveMargin, best))
-                    {
-                        best = match with { Decision = decision };
-                    }
-
-                    if (decision == SpeakerIdentityDecision.Known && double.IsFinite(match.EffectiveScore))
-                    {
-                        knownScores.Add((match.PersonId, match.EffectiveScore));
-                    }
-                }
-
-                candidate.Decision = best is null ? SpeakerIdentityDecision.Unknown : Classify(best.EffectiveScore, best.EffectiveMargin, minScore, minMargin);
-                candidate.ActualPersonId = best?.PersonId ?? row.ActualPersonId;
-                candidate.Score = best?.EffectiveScore ?? double.NaN;
-                candidate.Margin = best?.EffectiveMargin ?? double.NaN;
-                candidate.RawMargin = best?.Margin ?? double.NaN;
-                double[] matchingKnownScores = knownScores
-                    .Where(item => string.Equals(item.PersonId, candidate.ActualPersonId, StringComparison.Ordinal))
-                    .Select(item => item.Score)
-                    .ToArray();
-                candidate.EvidenceScore = matchingKnownScores.Length > 0 ? matchingKnownScores.Average() : double.NaN;
-            }
-            else
-            {
-                candidate.Decision = Classify(row.BestScore, row.Margin, minScore, minMargin);
-                candidate.ActualPersonId = row.ActualPersonId;
-                candidate.Score = row.BestScore;
-                candidate.Margin = row.Margin;
-                candidate.RawMargin = double.IsNaN(row.RawMargin) ? row.Margin : row.RawMargin;
-                candidate.EvidenceScore = row.BestScore;
-            }
-
-            candidate.PersonCorrect = candidate.Target
-                && !string.IsNullOrEmpty(candidate.ExpectedPersonId)
-                && string.Equals(candidate.ExpectedPersonId, candidate.ActualPersonId, StringComparison.Ordinal);
-            if (!options.ReplayDuplicateVeto && row.AcceptancePolicyRejected && candidate.Decision == SpeakerIdentityDecision.Known)
-            {
-                candidate.Decision = SpeakerIdentityDecision.Ambiguous;
-            }
+            ApplyDecision(candidate, minScore, minMargin, options);
         }
 
         if (options.ReplayDuplicateVeto)
         {
-            foreach (IGrouping<(string MeetingId, string PersonId), CalibrationRow> group in candidates
-                .Where(candidate => candidate.Decision == SpeakerIdentityDecision.Known && candidate.ActualPersonId is not null)
-                .GroupBy(candidate => (candidate.Row.MeetingId, candidate.ActualPersonId!)))
-            {
-                if (group.Count() < 2)
-                {
-                    continue;
-                }
-
-                CalibrationRow keeper = group
-                    .OrderBy(candidate => Descending(candidate.EvidenceScore))
-                    .ThenBy(candidate => Descending(candidate.RawMargin))
-                    .ThenBy(candidate => candidate.Row.RunSpeakerId)
-                    .First();
-                foreach (CalibrationRow duplicate in group.Where(candidate => !ReferenceEquals(candidate, keeper)))
-                {
-                    duplicate.Decision = SpeakerIdentityDecision.Ambiguous;
-                }
-            }
+            ApplyDuplicateVeto(candidates);
         }
 
+        return BuildCandidate(candidates, minScore, minMargin);
+    }
+
+    private static void ApplyDecision(
+        CalibrationRow candidate,
+        double minScore,
+        double minMargin,
+        MeetingEvalCalibrationOptions options)
+    {
+        MeetingEvalSpeakerResult row = candidate.Row;
+        if (options.QueryAggregation == SpeakerQueryAggregation.Best && row.SnippetDiagnostics.Count > 0)
+        {
+            ApplyBestSnippet(candidate, row, minScore, minMargin);
+        }
+        else
+        {
+            ApplyRowScores(candidate, row, minScore, minMargin);
+        }
+
+        candidate.PersonCorrect = candidate.Target
+            && !string.IsNullOrEmpty(candidate.ExpectedPersonId)
+            && string.Equals(candidate.ExpectedPersonId, candidate.ActualPersonId, StringComparison.Ordinal);
+        if (!options.ReplayDuplicateVeto && row.AcceptancePolicyRejected && candidate.Decision == SpeakerIdentityDecision.Known)
+        {
+            candidate.Decision = SpeakerIdentityDecision.Ambiguous;
+        }
+    }
+
+    private static void ApplyBestSnippet(
+        CalibrationRow candidate,
+        MeetingEvalSpeakerResult row,
+        double minScore,
+        double minMargin)
+    {
+        SpeakerMatch? best = null;
+        var knownScores = new List<(string? PersonId, double Score)>();
+        foreach (MeetingSpeakerSnippetDiagnostic diagnostic in row.SnippetDiagnostics)
+        {
+            best = ConsiderSnippet(diagnostic, best, knownScores, minScore, minMargin);
+        }
+
+        candidate.Decision = best is null ? SpeakerIdentityDecision.Unknown : Classify(best.EffectiveScore, best.EffectiveMargin, minScore, minMargin);
+        candidate.ActualPersonId = best?.PersonId ?? row.ActualPersonId;
+        candidate.Score = best?.EffectiveScore ?? double.NaN;
+        candidate.Margin = best?.EffectiveMargin ?? double.NaN;
+        candidate.RawMargin = best?.Margin ?? double.NaN;
+        double[] matchingKnownScores = knownScores
+            .Where(item => string.Equals(item.PersonId, candidate.ActualPersonId, StringComparison.Ordinal))
+            .Select(item => item.Score)
+            .ToArray();
+        candidate.EvidenceScore = matchingKnownScores.Length > 0 ? matchingKnownScores.Average() : double.NaN;
+    }
+
+    private static SpeakerMatch? ConsiderSnippet(
+        MeetingSpeakerSnippetDiagnostic diagnostic,
+        SpeakerMatch? best,
+        List<(string? PersonId, double Score)> knownScores,
+        double minScore,
+        double minMargin)
+    {
+        if (!diagnostic.Embedded || diagnostic.Match is null)
+        {
+            return best;
+        }
+
+        SpeakerMatch match = diagnostic.Match;
+        SpeakerIdentityDecision decision = Classify(match.EffectiveScore, match.EffectiveMargin, minScore, minMargin);
+        if (best is null || IsBetter(decision, match.EffectiveScore, match.EffectiveMargin, best))
+        {
+            best = match with { Decision = decision };
+        }
+
+        if (decision == SpeakerIdentityDecision.Known && double.IsFinite(match.EffectiveScore))
+        {
+            knownScores.Add((match.PersonId, match.EffectiveScore));
+        }
+
+        return best;
+    }
+
+    private static void ApplyRowScores(
+        CalibrationRow candidate,
+        MeetingEvalSpeakerResult row,
+        double minScore,
+        double minMargin)
+    {
+        candidate.Decision = Classify(row.BestScore, row.Margin, minScore, minMargin);
+        candidate.ActualPersonId = row.ActualPersonId;
+        candidate.Score = row.BestScore;
+        candidate.Margin = row.Margin;
+        candidate.RawMargin = double.IsNaN(row.RawMargin) ? row.Margin : row.RawMargin;
+        candidate.EvidenceScore = row.BestScore;
+    }
+
+    private static void ApplyDuplicateVeto(List<CalibrationRow> candidates)
+    {
+        foreach (IGrouping<(string MeetingId, string PersonId), CalibrationRow> group in candidates
+            .Where(candidate => candidate.Decision == SpeakerIdentityDecision.Known && candidate.ActualPersonId is not null)
+            .GroupBy(candidate => (candidate.Row.MeetingId, candidate.ActualPersonId!)))
+        {
+            RejectDuplicates(group);
+        }
+    }
+
+    private static void RejectDuplicates(IGrouping<(string MeetingId, string PersonId), CalibrationRow> group)
+    {
+        if (group.Count() < 2)
+        {
+            return;
+        }
+
+        CalibrationRow keeper = group
+            .OrderBy(candidate => Descending(candidate.EvidenceScore))
+            .ThenBy(candidate => Descending(candidate.RawMargin))
+            .ThenBy(candidate => candidate.Row.RunSpeakerId)
+            .First();
+        foreach (CalibrationRow duplicate in group.Where(candidate => !ReferenceEquals(candidate, keeper)))
+        {
+            duplicate.Decision = SpeakerIdentityDecision.Ambiguous;
+        }
+    }
+
+    private static MeetingEvalCalibrationCandidate BuildCandidate(
+        List<CalibrationRow> candidates,
+        double minScore,
+        double minMargin)
+    {
         List<CalibrationRow> evaluated = candidates.Where(candidate => candidate.Row.HasExpectation).ToList();
-        int targetCount = evaluated.Count(candidate => candidate.Target);
-        int nonTargetCount = evaluated.Count(candidate => candidate.NonTarget);
-        int unknownCount = evaluated.Count(candidate => candidate.ExpectedPersonId is null);
-        int personCorrectCount = evaluated.Count(candidate => candidate.PersonCorrect);
-        int trueAccept = evaluated.Count(candidate => candidate.Decision == SpeakerIdentityDecision.Known && candidate.PersonCorrect);
-        int falseAccept = evaluated.Count(candidate => candidate.Decision == SpeakerIdentityDecision.Known && candidate.NonTarget);
-        int falseReject = evaluated.Count(candidate => candidate.Target && !(candidate.Decision == SpeakerIdentityDecision.Known && candidate.PersonCorrect));
-        int trueReject = evaluated.Count(candidate => candidate.Decision != SpeakerIdentityDecision.Known && candidate.NonTarget);
-        int unknownRejected = evaluated.Count(candidate => candidate.ExpectedPersonId is null && candidate.Decision != SpeakerIdentityDecision.Known);
-        int knownCount = evaluated.Count(candidate => candidate.Decision == SpeakerIdentityDecision.Known);
-        int ambiguousCount = evaluated.Count(candidate => double.IsFinite(candidate.Score)
-            && candidate.Score >= minScore
-            && candidate.Decision != SpeakerIdentityDecision.Known);
-        int total = evaluated.Count;
-        double far = falseAccept + trueReject == 0 ? double.NaN : (double)falseAccept / (falseAccept + trueReject);
-        double frr = trueAccept + falseReject == 0 ? double.NaN : (double)falseReject / (trueAccept + falseReject);
-        double unknownRejectionRate = unknownCount == 0 ? double.NaN : (double)unknownRejected / unknownCount;
-        double accuracy = total == 0 ? double.NaN : (double)(trueAccept + trueReject) / total;
+        CalibrationCounts counts = CountOutcomes(evaluated, minScore);
+        double far = counts.FalseAccept + counts.TrueReject == 0 ? double.NaN : (double)counts.FalseAccept / (counts.FalseAccept + counts.TrueReject);
+        double frr = counts.TrueAccept + counts.FalseReject == 0 ? double.NaN : (double)counts.FalseReject / (counts.TrueAccept + counts.FalseReject);
+        double unknownRejectionRate = counts.UnknownCount == 0 ? double.NaN : (double)counts.UnknownRejected / counts.UnknownCount;
+        double accuracy = counts.Total == 0 ? double.NaN : (double)(counts.TrueAccept + counts.TrueReject) / counts.Total;
 
         return new MeetingEvalCalibrationCandidate(
             minScore,
             minMargin,
-            total,
-            targetCount,
-            nonTargetCount,
-            unknownCount,
-            personCorrectCount,
-            trueAccept,
-            falseAccept,
-            falseReject,
-            trueReject,
-            unknownRejected,
-            knownCount,
-            ambiguousCount,
+            counts.Total,
+            counts.TargetCount,
+            counts.NonTargetCount,
+            counts.UnknownCount,
+            counts.PersonCorrectCount,
+            counts.TrueAccept,
+            counts.FalseAccept,
+            counts.FalseReject,
+            counts.TrueReject,
+            counts.UnknownRejected,
+            counts.KnownCount,
+            counts.AmbiguousCount,
             far,
             frr,
             unknownRejectionRate,
             accuracy,
             (far + frr) / 2.0,
-            total == 0 ? double.NaN : (double)knownCount / total);
+            counts.Total == 0 ? double.NaN : (double)counts.KnownCount / counts.Total);
     }
+
+    private static CalibrationCounts CountOutcomes(List<CalibrationRow> evaluated, double minScore)
+        => new(
+            Total: evaluated.Count,
+            TargetCount: evaluated.Count(candidate => candidate.Target),
+            NonTargetCount: evaluated.Count(candidate => candidate.NonTarget),
+            UnknownCount: evaluated.Count(candidate => candidate.ExpectedPersonId is null),
+            PersonCorrectCount: evaluated.Count(candidate => candidate.PersonCorrect),
+            TrueAccept: evaluated.Count(candidate => candidate.Decision == SpeakerIdentityDecision.Known && candidate.PersonCorrect),
+            FalseAccept: evaluated.Count(candidate => candidate.Decision == SpeakerIdentityDecision.Known && candidate.NonTarget),
+            FalseReject: evaluated.Count(candidate => candidate.Target && !(candidate.Decision == SpeakerIdentityDecision.Known && candidate.PersonCorrect)),
+            TrueReject: evaluated.Count(candidate => candidate.Decision != SpeakerIdentityDecision.Known && candidate.NonTarget),
+            UnknownRejected: evaluated.Count(candidate => candidate.ExpectedPersonId is null && candidate.Decision != SpeakerIdentityDecision.Known),
+            KnownCount: evaluated.Count(candidate => candidate.Decision == SpeakerIdentityDecision.Known),
+            AmbiguousCount: evaluated.Count(candidate => double.IsFinite(candidate.Score)
+                && candidate.Score >= minScore
+                && candidate.Decision != SpeakerIdentityDecision.Known));
 
     private static SpeakerIdentityDecision Classify(double score, double margin, double minScore, double minMargin)
     {
@@ -336,4 +397,18 @@ public static class MeetingEvalCalibrator
 
         return values.ToList();
     }
+
+    private sealed record CalibrationCounts(
+        int Total,
+        int TargetCount,
+        int NonTargetCount,
+        int UnknownCount,
+        int PersonCorrectCount,
+        int TrueAccept,
+        int FalseAccept,
+        int FalseReject,
+        int TrueReject,
+        int UnknownRejected,
+        int KnownCount,
+        int AmbiguousCount);
 }

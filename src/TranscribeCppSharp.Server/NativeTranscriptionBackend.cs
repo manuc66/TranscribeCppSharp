@@ -29,7 +29,11 @@ internal sealed class NativeTranscriptionBackend : ITranscriptionBackend
 {
     private readonly ServerOptions options;
     private readonly SemaphoreSlim gate = new(1, 1);
+#if NET9_0_OR_GREATER
+    private readonly System.Threading.Lock stateLock = new();
+#else
     private readonly object stateLock = new();
+#endif
     private Model? model;
     private Model? diarizerModel;
     private bool disposed;
@@ -179,38 +183,13 @@ internal sealed class NativeTranscriptionBackend : ITranscriptionBackend
 
         foreach (AudioWindow window in windows)
         {
-            float[] chunk = pcm.ReadWindow(window.OffsetSamples, window.LengthSamples);
-            Transcript transcript = session.Run(
-                chunk,
-                r =>
-                {
-                    r.WithTask(request.Task);
-                    r.WithDiarize(askModelForSpeakers ? DiarizeMode.DiarizeModeOn : DiarizeMode.DiarizeModeOff);
-                    if (!string.IsNullOrWhiteSpace(request.Language))
-                    {
-                        r.WithLanguage(request.Language);
-                    }
-
-                    if (wantWords)
-                    {
-                        r.WithTimestamps(TimestampKind.TimestampsWord);
-                    }
-                },
-                request.CancellationToken);
-
-            merger.Add(window, transcript);
-
-            if (wantWords)
-            {
-                foreach (WordResult word in transcript.Words)
-                {
-                    words.Add(TranscriptMerger.Shift(window, word));
-                }
-            }
+            WindowTranscript windowed = RunWindow(session, pcm, window, request, askModelForSpeakers, wantWords);
+            merger.Add(window, windowed.Transcript);
+            words.AddRange(windowed.Words);
 
             if (language.Length == 0)
             {
-                language = transcript.DetectedLanguage;
+                language = windowed.Transcript.DetectedLanguage;
             }
         }
 
@@ -218,18 +197,61 @@ internal sealed class NativeTranscriptionBackend : ITranscriptionBackend
         // measured run). Falling back to the language the caller pinned is what
         // the GUI does too: it is the language the transcript was produced in,
         // not a guess.
-        if (language.Length == 0 && !string.IsNullOrWhiteSpace(request.Language))
-        {
-            language = request.Language;
-        }
+        string resolvedLanguage = language.Length == 0 && !string.IsNullOrWhiteSpace(request.Language)
+            ? request.Language
+            : language;
 
         return new FileTranscript(
             merger.BuildText(),
-            language,
+            resolvedLanguage,
             totalSamples / (double)WindowPlanner.SampleRate,
             merger.Segments,
             words);
     }
+
+    /// <summary>Runs one window and shifts its word timestamps into file time.</summary>
+    private static WindowTranscript RunWindow(
+        Session session,
+        PcmSource pcm,
+        AudioWindow window,
+        TranscriptionRequest request,
+        bool askModelForSpeakers,
+        bool wantWords)
+    {
+        float[] chunk = pcm.ReadWindow(window.OffsetSamples, window.LengthSamples);
+        Transcript transcript = session.Run(
+            chunk,
+            r => ConfigureRun(r, request, askModelForSpeakers, wantWords),
+            request.CancellationToken);
+
+        List<WordResult> words = wantWords
+            ? transcript.Words.Select(word => TranscriptMerger.Shift(window, word)).ToList()
+            : [];
+        return new WindowTranscript(transcript, words);
+    }
+
+    /// <summary>The per-run options: task, speaker attribution, language, words.</summary>
+    private static void ConfigureRun(
+        RunParamsBuilder run,
+        TranscriptionRequest request,
+        bool askModelForSpeakers,
+        bool wantWords)
+    {
+        run.WithTask(request.Task);
+        run.WithDiarize(askModelForSpeakers ? DiarizeMode.DiarizeModeOn : DiarizeMode.DiarizeModeOff);
+        if (!string.IsNullOrWhiteSpace(request.Language))
+        {
+            run.WithLanguage(request.Language);
+        }
+
+        if (wantWords)
+        {
+            run.WithTimestamps(TimestampKind.TimestampsWord);
+        }
+    }
+
+    /// <summary>One window's transcript, with the words already in file time.</summary>
+    private sealed record WindowTranscript(Transcript Transcript, List<WordResult> Words);
 
     /// <summary>Maps the merged result to the wire shapes.</summary>
     private static TranscriptionOutput ToOutput(FileTranscript transcript, bool diarized)
