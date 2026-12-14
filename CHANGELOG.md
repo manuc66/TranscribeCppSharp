@@ -8,7 +8,33 @@ CLI follow the wrapper's SemVer, while the `TranscribeCppSharp.Native.*` runtime
 packages track the upstream
 [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp) version they bind to.
 
-## Unreleased
+## [0.5.0] - wrapper release
+
+### Upstream pin: transcribe.cpp v0.5.2
+
+The pin moves from v0.4.2 to v0.5.2 (released 2026-11-29, commit `af4ea6d4`). This is a
+breaking ABI change for the pre-1.0 library: the ABI hash moves from `f99ad4169374b8f3`
+to `d550d6960224e260`, `transcribe_device_info` gains `device_uuid` at the end, and the
+TURN role adds ABI ids 29–32. The C, Rust and generated .NET bindings are regenerated from
+the new headers, the five native archives are re-fetched and re-pinned, and the upstream
+catalog is re-pinned to v0.5.2 (79 models, adding `smart-turn-v3.2` and `sava`).
+
+Visible through the wrapper:
+
+- **End-of-turn detection (TURN role).** New header `transcribe/turn.h` and role
+  `TranscribeRole.Turn`, wrapped by `Model.CreateTurnSession`, `TurnSession` (`Run`,
+  `Feed`, `FeedBatch`, `Flush`, `Reset`, `ReadResult`, cancellation), `TurnParamsBuilder`,
+  `TurnSessionParamsBuilder`, `TurnInfo` and `TurnResult`. Models: Smart Turn v3.2 and
+  SAVA (not bundled; not added to the app's `models.json`).
+- **`BackendDevice.DeviceUuid`** exposes the new device UUID (Vulkan/CUDA, lowercase
+  `8-4-4-4-12`, null when unknown).
+- **Parakeet vocabulary phrase boosting** is honored upstream for TDT and RNN-T decoders
+  (the wrapper already exposed `RunParamsBuilder.WithVocabulary`).
+- **ggml 1.1.0** re-vendored, `TRANSCRIBE_USE_SYSTEM_BLAS` now defaults to OFF, and VAD
+  lookahead/`first_frame`/flush semantics are documented (Silero behaviour unchanged).
+
+Versions: wrapper, Interop, bundle and CLI 0.5.0; `Native.*` 0.5.2. The wrapper/Interop
+packages follow wrapper SemVer; the Native runtime packages track the upstream ABI.
 
 ### Meeting analytics evaluation correctness
 
@@ -2203,7 +2229,9 @@ Wrapper SemVer baseline. This release binds to **transcribe.cpp v0.1.3**.
 
 ## Upstream version history (transcribe.cpp)
 
-- **v0.2.4** — current version packaged by this project.
+- **v0.5.2** — current version packaged by this project (wrapper 0.5.0).
+- **v0.4.2** — packaged by wrapper 0.4.4.
+- **v0.2.4** — packaged by earlier 0.2.x/0.3.x releases.
 - **v0.2.3** — packaged by 0.2.0 and 0.3.0.
 - **v0.1.3** — first version packaged by this project.
 

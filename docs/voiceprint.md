@@ -91,7 +91,7 @@ audio**, **no speaker recognition**, **no voiceprint store**, **no speaker re-id
 - App two-pass: transcriber windows -> diarizer whole buffer -> join; **sequential**;
   one model in memory at a time. **CPU still additive.**
 - `transcribe_stream_params` has no `diarize`; **no streaming diarization** in `transcribe.cpp`
-  0.4.2. No `transcribe_stream` diarize flag. The app does not invent one.
+  0.5.2. No `transcribe_stream` diarize flag. The app does not invent one.
 - **No `SpeakerAssignment` inside `VoiceprintMatcher`.**
 - `SpeakerAssignment` is **not** speaker identity.
 
