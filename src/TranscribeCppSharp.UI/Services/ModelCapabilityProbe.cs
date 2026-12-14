@@ -120,6 +120,13 @@ public static class ModelOptionVisibility
         => capabilities is null || capabilities.Supports(Feature.FeatureVocabulary);
 
     /// <summary>
+    /// Transcript style (verbatim/clean), only for models that declare the
+    /// feature. Unknown shows it, like every other group.
+    /// </summary>
+    public static bool ShowTranscriptStyle(ModelCapabilitySnapshot? capabilities)
+        => capabilities is null || capabilities.Supports(Feature.FeatureTranscriptStyle);
+
+    /// <summary>
     /// Whether the whole family-extensions group applies: a streaming model
     /// whose architecture has one of the extension builders.
     /// </summary>

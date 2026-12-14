@@ -12,10 +12,11 @@ Branche `feat/upgrade-transcribe-0.6.0`, wrapper/Interop/bundle/CLI **0.6.0**, n
 - `models.json` : 84 alias, soit tous les dépôts `-gguf` publics de `handy-computer`
   (ajout des 8 modèles manquants des catalogues 0.5 et 0.6 ; `phonon-2` reste bloqué par
   un dépôt HuggingFace en 401).
-- CLI : `--transcript-style` ; UI : sonde de capacités en `metadata_only`, rôle `turn`
-  étiqueté/filtrable.
+- CLI : `--transcript-style` ; UI : sélecteur de style de transcription, sonde de
+  capacités en `metadata_only`, rôle `turn` étiqueté/filtrable.
 - Tests réels sur modèles adaptés épinglés par `scripts/run-integration-tests.sh` :
-  Cohere Transcribe 2 Nano Q4_K_M et Nemotron-3-Diarization Q8_0, plus Sortformer.
+  Cohere Transcribe 2 Nano Q4_K_M, Nemotron-3-Diarization Q8_0,
+  nemotron-labs-unified-asr-0.6b Q4_K_M (buffered streaming), plus Sortformer.
 
 ## Limites connues
 

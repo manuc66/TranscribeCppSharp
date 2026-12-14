@@ -179,6 +179,7 @@ public partial class TranscriptionViewModel
         OnPropertyChanged(nameof(CanEditLanguage));
         OnPropertyChanged(nameof(ShowSpeculativeDecoding));
         OnPropertyChanged(nameof(ShowVocabulary));
+        OnPropertyChanged(nameof(ShowTranscriptStyle));
         OnPropertyChanged(nameof(ShowSpeakerSection));
         OnPropertyChanged(nameof(CanModelDiarize));
         OnPropertyChanged(nameof(HasSegmentTimings));
@@ -267,6 +268,7 @@ public partial class TranscriptionViewModel
             TargetLanguage = SelectedTask == TranscriptionTask.Translate ? TargetLanguage : null,
             SpecKDrafts = SpecKDrafts,
             KeepSpecialTags = KeepSpecialTags,
+            TranscriptStyle = GoalIsAsr ? SelectedTranscriptStyle?.Value : null,
             WindowSeconds = WindowSeconds,
             AutoAdjustWindow = AutoAdjustWindow,
             AllowedLanguages = ParseAllowed(AllowedLanguages),

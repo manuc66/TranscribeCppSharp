@@ -171,12 +171,15 @@ A 16 kHz mono 16-bit WAV is read directly. Any other format (`mp3`, `flac`, `ogg
 | Window | 30 s | Longest audio passed in one call. Longer audio is split into windows overlapping by 1 s and merged; see [Long audio and diarization](diarization.md). The compute buffer grows with this value and the native API does not report its size, so the default is deliberately conservative: 30 s completed a measured Parakeet run on the CPU and on a 4 GB Vulkan device, while sending a long file in one call asked for 10.1 GB on Vulkan and 113.6 GB (108,382 MB) on the CPU |
 | Adjust window automatically | on | When the first window does not fit in memory, lower it and retry; the value that worked is remembered for the model, backend and device. It never raises the window on its own, because the native API gives no measurement that a larger one fits |
 | Keep special tags | off | Off removes markers such as `<|notimestamps|>` from the text |
+| Transcript style | Model default | Shown only when the model declares `TRANSCRIPT_STYLE` (Cohere Transcribe 2): model default (= verbatim), verbatim (keep fillers) or clean (drop fillers, repetitions and false starts). Other models ignore it with a native warning |
 
-Four settings appear only for models that have them: the Whisper initial prompt and
+Settings that appear only for models that have them: the Whisper initial prompt and
 temperature, the task picker (and the target-language picker only while the task is
-Translate), the speculative-decoding draft count, and the vocabulary list. They are
-hidden based on what the model reports, not on what its name suggests — see
-[Asking the model](#asking-the-model) below.
+Translate), the speculative-decoding draft count, the vocabulary list and the transcript
+style picker. They are hidden based on what the model reports, not on what its name
+suggests — see [Asking the model](#asking-the-model) below. Capability probes load the
+model metadata-only (GGUF header and tensor infos, no weights or backend), so selecting a
+large downloaded file does not read its weights.
 
 **Vocabulary** is custom terms for the decoder, one per line, in priority order —
 names, jargon, acronyms. It is passed as the run's vocabulary list and the field is

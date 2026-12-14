@@ -36,6 +36,7 @@ public class AutomationIdTests
         "transcription-roles",
         "transcription-allowed-languages",
         "transcription-vocabulary",
+        "transcription-transcript-style",
         "transcription-langid-grid",
         "transcription-vad-grid",
         "transcription-language",

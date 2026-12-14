@@ -78,6 +78,15 @@ public class ModelOptionVisibilityTests
             Snapshot(features: new[] { Feature.FeatureVocabulary })));
     }
 
+    [Fact]
+    public void TranscriptStyleShowsUnlessTheModelSaysItHasNone()
+    {
+        Assert.True(ModelOptionVisibility.ShowTranscriptStyle(null));
+        Assert.False(ModelOptionVisibility.ShowTranscriptStyle(Snapshot()));
+        Assert.True(ModelOptionVisibility.ShowTranscriptStyle(
+            Snapshot(features: new[] { Feature.FeatureTranscriptStyle })));
+    }
+
     /// <summary>
     /// The diarization picker is for a model that transcribes *and* can diarize. A
     /// model whose whole job is speaker turns runs the DIARIZE role, where there is

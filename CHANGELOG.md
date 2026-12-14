@@ -50,10 +50,14 @@ Visible through the wrapper:
   Nemotron-3-Diarization Q8_0 for the N3DD extension and streaming (`Flush == Run`,
   presets, `metadata_only`); `scripts/run-integration-tests.sh` fetches both with pinned
   revisions and SHA-256.
-- **0.6 follow-up coverage.** `--transcript-style` is wired in the CLI; the UI capability
-  probe now loads models with `metadata_only`; language-gate, truncated-header
-  `metadata_only`, streaming cancellation and all Nemotron presets are tested against
-  real models. The `WithLanguage` documentation reflects 0.6 hints/aliases.
+- **0.6 follow-up coverage.** `--transcript-style` is wired in the CLI and the transcript
+  style picker is in the UI; the UI capability probe now loads models with
+  `metadata_only`; language-gate, truncated-header `metadata_only`, streaming
+  cancellation (including mid-feed abort) and all Nemotron presets are tested against
+  real models. A fourth adapted model (nemotron-labs-unified-asr-0.6b Q4_K_M) verifies
+  the buffered Parakeet v0.6 rules: off-menu tuple accepted, zero chunk rejected,
+  120 s window cap and `< -1` sentinel rejection. The `WithLanguage` documentation
+  reflects 0.6 hints/aliases.
 
 ## [0.5.0] - wrapper release
 

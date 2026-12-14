@@ -338,6 +338,7 @@ public partial class TranscriptionViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(ShowTargetLanguage))]
     [NotifyPropertyChangedFor(nameof(ShowAdvanced))]
     [NotifyPropertyChangedFor(nameof(ShowAllowedLanguages))]
+    [NotifyPropertyChangedFor(nameof(ShowTranscriptStyle))]
     [NotifyPropertyChangedFor(nameof(CanProbeThisRole))]
     [NotifyPropertyChangedFor(nameof(VadSatisfied))]
     [NotifyPropertyChangedFor(nameof(NeedsVadModelDownload))]
@@ -566,6 +567,24 @@ public partial class TranscriptionViewModel : ObservableObject
         TranscriptionTask.Translate,
     };
 
+    /// <summary>One choice with no code: the model/family decides.</summary>
+    private static readonly TranscriptStyleOption DefaultTranscriptStyleOption =
+        new(TranscriptStyle.TranscriptStyleDefault, "Model default");
+
+    public ObservableCollection<TranscriptStyleOption> TranscriptStyles { get; } = new()
+    {
+        DefaultTranscriptStyleOption,
+        new(TranscriptStyle.TranscriptStyleVerbatim, "Verbatim (keep fillers)"),
+        new(TranscriptStyle.TranscriptStyleClean, "Clean (drop fillers)"),
+    };
+
+    /// <summary>The transcript-style row the picker shows.</summary>
+    [ObservableProperty]
+    private TranscriptStyleOption? _selectedTranscriptStyle;
+
+    partial void OnSelectedTranscriptStyleChanged(TranscriptStyleOption? value)
+        => OnPropertyChanged(nameof(RunSummary));
+
     /// <summary>Whether the Whisper-only controls apply to the selected model.</summary>
     public bool ShowWhisperExtensions => ModelOptionVisibility.ShowWhisperExtensions(_selectedCapabilities);
 
@@ -627,7 +646,7 @@ public partial class TranscriptionViewModel : ObservableObject
                 or TranscriptionGoal.TranscribeWithSpeakers
                 or TranscriptionGoal.DetectSpeech)
             && (_selectedCapabilities is not null
-                ? ShowTask || ShowWindow
+                ? ShowTask || ShowWindow || ShowTranscriptStyle
                 : HasDownloadedModels);
 
     /// <summary>
@@ -652,6 +671,13 @@ public partial class TranscriptionViewModel : ObservableObject
 
     /// <summary>Whether the vocabulary field applies to the selected model.</summary>
     public bool ShowVocabulary => ModelOptionVisibility.ShowVocabulary(_selectedCapabilities);
+
+    /// <summary>
+    /// Whether the transcript-style picker applies: an ASR model that declares
+    /// TRANSCRIPT_STYLE (unknown shows it, like every other option group).
+    /// </summary>
+    public bool ShowTranscriptStyle
+        => GoalIsAsr && ModelOptionVisibility.ShowTranscriptStyle(_selectedCapabilities);
 
     /// <summary>
     /// Whether the tab shows the speaker group at all: a model that transcribes,
@@ -1422,6 +1448,7 @@ public partial class TranscriptionViewModel : ObservableObject
         // shows a real choice instead of an empty box, and the target-language
         // picker is hidden until Translate is picked.
         _selectedTask = TranscriptionTask.Transcribe;
+        _selectedTranscriptStyle = DefaultTranscriptStyleOption;
 
         // The memory warning depends on the backend and the pinned device, which
         // live on the Settings tab. The event is the only way this tab learns that

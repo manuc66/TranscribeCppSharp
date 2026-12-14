@@ -191,6 +191,8 @@ public partial class TranscriptionService
             builder.WithPnc(options.PncMode.Value);
         if (options.ItnMode.HasValue)
             builder.WithItn(options.ItnMode.Value);
+        if (options.TranscriptStyle.HasValue)
+            builder.WithTranscriptStyle(options.TranscriptStyle.Value);
         if (options.Task.HasValue)
             builder.WithTask(options.Task.Value);
         if (options.TargetLanguage != null)

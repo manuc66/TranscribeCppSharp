@@ -158,6 +158,14 @@ fetch_verified \
     "8bb6dbb3de10c94f2b413e83e0219f6a7c4a86e3a9be3074e2b46e17b9770028" \
     "Nemotron-3-Diarization Q8_0 (~109 MB)"
 
+# The unified Parakeet checkpoint carries v0.6's chunked-attention buffered
+# streaming rules (off-menu tuples accepted, chunk >= 1 frame, 120 s window cap).
+fetch_verified \
+    "https://huggingface.co/handy-computer/nemotron-labs-unified-asr-0.6b-gguf/resolve/b4e9896606dea32ab54d35ad8751e54864fb1af2/nemotron-labs-unified-asr-0.6b-Q4_K_M.gguf" \
+    "$MODEL_DIR/nemotron-labs-unified-asr-0.6b-Q4_K_M.gguf" \
+    "60135c7fea8cfcce6df60da3edfc2de7cd372238b6dc32f8308d1e1b78eb3e21" \
+    "nemotron-labs-unified-asr-0.6b Q4_K_M (~485 MB)"
+
 # Set library path for native library (the CopyNativeLib target also places the
 # libs in the app output dir, which the DllImportResolver checks first; these env
 # vars are a belt-and-braces fallback and are only meaningful on Unix).

@@ -21,6 +21,9 @@ public class UpstreamV06Tests
     private static string NemotronDiarPath =>
         Path.Combine(TestConfig.RepoRoot, "test-models", "Nemotron-3-Diarization-Q8_0.gguf");
 
+    private static string UnifiedAsrPath =>
+        Path.Combine(TestConfig.RepoRoot, "test-models", "nemotron-labs-unified-asr-0.6b-Q4_K_M.gguf");
+
     private static bool IsIntegrationEnv => TestConfig.IsIntegrationTestEnvironment();
 
     private static bool HasSortformer => File.Exists(SortformerPath) && File.Exists(TestConfig.AudioPath);
@@ -28,6 +31,8 @@ public class UpstreamV06Tests
     private static bool HasCohereNano => File.Exists(CohereNanoPath) && File.Exists(TestConfig.AudioPath);
 
     private static bool HasNemotronDiar => File.Exists(NemotronDiarPath) && File.Exists(TestConfig.AudioPath);
+
+    private static bool HasUnifiedAsr => File.Exists(UnifiedAsrPath);
 
     private static float[] Pcm() => PcmExtensions.ReadWavToPcm(TestConfig.AudioPath);
 
@@ -372,6 +377,55 @@ public class UpstreamV06Tests
     }
 
     [SkippableFact]
+    public void UnifiedParakeet_BufferedStream_AcceptsOffMenuTuple_AndRejectsInvalidContexts()
+    {
+        Skip.IfNot(HasUnifiedAsr, "nemotron-labs-unified-asr-0.6b model not present.");
+
+        using var model = Model.Load(UnifiedAsrPath, p => p.WithBackend(BackendRequest.BackendCpu));
+        Assert.True(model.Roles.HasFlag(TranscribeRole.Asr));
+        Assert.True(model.GetCapabilities().SupportsStreaming);
+        using var session = model.CreateSession();
+
+        // 70/2/5 encoder frames (5600/160/400 ms) is off the training menu and
+        // accepted since v0.6; before v0.6 it was rejected.
+        using (var offMenu = new ParakeetBufferedStreamExtBuilder()
+            .WithLeftMs(5600).WithChunkMs(160).WithRightMs(400))
+        using (var stream = session.CreateStream())
+        {
+            stream.Begin(streamConfig: p => p.WithParakeetBufferedStreamExt(offMenu));
+            stream.Reset();
+        }
+
+        // chunk_ms = 0 (no encoder frame) is rejected.
+        using (var noChunk = new ParakeetBufferedStreamExtBuilder().WithChunkMs(0))
+        using (var stream = session.CreateStream())
+        {
+            var ex = Assert.Throws<TranscribeException>(
+                () => stream.Begin(streamConfig: p => p.WithParakeetBufferedStreamExt(noChunk)));
+            Assert.Equal(Status.ErrInvalidArg, ex.StatusCode);
+        }
+
+        // A left + chunk + right window over the 120 s full-attention limit is rejected.
+        using (var tooLong = new ParakeetBufferedStreamExtBuilder()
+            .WithLeftMs(120_000).WithChunkMs(160).WithRightMs(400))
+        using (var stream = session.CreateStream())
+        {
+            var ex = Assert.Throws<TranscribeException>(
+                () => stream.Begin(streamConfig: p => p.WithParakeetBufferedStreamExt(tooLong)));
+            Assert.Equal(Status.ErrInvalidArg, ex.StatusCode);
+        }
+
+        // Values below the -1 sentinel are caller bugs.
+        using (var belowSentinel = new ParakeetBufferedStreamExtBuilder().WithLeftMs(-2))
+        using (var stream = session.CreateStream())
+        {
+            var ex = Assert.Throws<TranscribeException>(
+                () => stream.Begin(streamConfig: p => p.WithParakeetBufferedStreamExt(belowSentinel)));
+            Assert.Equal(Status.ErrInvalidArg, ex.StatusCode);
+        }
+    }
+
+    [SkippableFact]
     public void Nemotron3Diarization_ReportsItsInfo_AndRunsAPreset()
     {
         Skip.IfNot(HasNemotronDiar, "Nemotron-3-Diarization model or audio not present.");
@@ -509,6 +563,28 @@ public class UpstreamV06Tests
         Assert.True(update.ProcessedMs >= 0);
         DiarizeSession.DiarizeResult end = diarize.Flush(cts.Token);
         Assert.True(end.ProcessedMs > 0);
+    }
+
+    [SkippableFact]
+    public void DiarizeStream_AbortedMidFeed_ThrowsOperationCanceledException()
+    {
+        Skip.IfNot(HasSortformer, "Sortformer model or audio not present.");
+
+        using var model = Model.Load(SortformerPath, p => p.WithBackend(BackendRequest.BackendCpu));
+        using var diarize = model.CreateDiarizeSession();
+        using var preset = new SortformerDiarizeExtBuilder()
+            .WithPreset(SortformerPreset.SortformerPresetLowLatency);
+        diarize.BeginStream(p => p.WithSortformerExt(preset));
+
+        float[] pcm = Pcm();
+        float[] longPcm = SyntheticAudio.Repeat(pcm, times: 6);
+        using var cts = new CancellationTokenSource();
+        cts.CancelAfter(20);
+        Assert.False(cts.IsCancellationRequested);
+
+        // The native stream polls the abort callback per feed chunk; cancel the
+        // token while it processes the long buffer.
+        Assert.Throws<OperationCanceledException>(() => diarize.Feed(longPcm, cts.Token));
     }
 
     [SkippableFact]
