@@ -24,19 +24,19 @@
       },
       "org.k2fsa.sherpa.onnx": {
         "type": "Direct",
-        "requested": "[2.0.3, )",
-        "resolved": "2.0.3",
-        "contentHash": "nk2Ti6+UTqWC6dfq6IFapxRxjAKK7CVHDsuQlKK4+XNiIH7UafFFLumQ/3fnQL1ZpT1rEtRVrP/Um08WmJ4dpw==",
+        "requested": "[2.0.4, )",
+        "resolved": "2.0.4",
+        "contentHash": "/l7K+1Cs6AgozeUO65qX/WFSmVuYeHH9Y6m58Nf7kGmbgI6mL8MjIzn6NQkJerzMYznyyrQ3OnC2SERP5FLZsQ==",
         "dependencies": {
-          "org.k2fsa.sherpa.onnx.runtime.android-arm64": "2.0.3",
-          "org.k2fsa.sherpa.onnx.runtime.android-x64": "2.0.3",
-          "org.k2fsa.sherpa.onnx.runtime.linux-arm64": "2.0.3",
-          "org.k2fsa.sherpa.onnx.runtime.linux-x64": "2.0.3",
-          "org.k2fsa.sherpa.onnx.runtime.osx-arm64": "2.0.3",
-          "org.k2fsa.sherpa.onnx.runtime.osx-x64": "2.0.3",
-          "org.k2fsa.sherpa.onnx.runtime.win-arm64": "2.0.3",
-          "org.k2fsa.sherpa.onnx.runtime.win-x64": "2.0.3",
-          "org.k2fsa.sherpa.onnx.runtime.win-x86": "2.0.3"
+          "org.k2fsa.sherpa.onnx.runtime.android-arm64": "2.0.4",
+          "org.k2fsa.sherpa.onnx.runtime.android-x64": "2.0.4",
+          "org.k2fsa.sherpa.onnx.runtime.linux-arm64": "2.0.4",
+          "org.k2fsa.sherpa.onnx.runtime.linux-x64": "2.0.4",
+          "org.k2fsa.sherpa.onnx.runtime.osx-arm64": "2.0.4",
+          "org.k2fsa.sherpa.onnx.runtime.osx-x64": "2.0.4",
+          "org.k2fsa.sherpa.onnx.runtime.win-arm64": "2.0.4",
+          "org.k2fsa.sherpa.onnx.runtime.win-x64": "2.0.4",
+          "org.k2fsa.sherpa.onnx.runtime.win-x86": "2.0.4"
         }
       },
       "StyleCop.Analyzers": {
@@ -60,48 +60,48 @@
       },
       "org.k2fsa.sherpa.onnx.runtime.android-arm64": {
         "type": "Transitive",
-        "resolved": "2.0.3",
-        "contentHash": "pEHXRQpkaHmya03Uw/fpsq53urHr1jRaobXeUx6qvMWQF6PZAo9zSoeNKGYhOXE72YcO59n8Qa969yyvtxJ+aQ=="
+        "resolved": "2.0.4",
+        "contentHash": "81vy4s8DFIofiynAGj6DBN1b6ZxOWsCwicHjVmulPArMiFpw4o//mtgske/JsUzYs3ZtDJEQ/7eSxWv6gEdJ/w=="
       },
       "org.k2fsa.sherpa.onnx.runtime.android-x64": {
         "type": "Transitive",
-        "resolved": "2.0.3",
-        "contentHash": "e1lTRLo0718SmfMFgRAanE7P39AguarOjSf6Y6WJxkOMrEl/Kh0svRGEH683XwqpbYWFwIbgYmJ6fDHOx993sg=="
+        "resolved": "2.0.4",
+        "contentHash": "2TKWl8YgRojMu91JtYy0mwYQ6/U/Rol/JXGOKr4Twjf1Vzq3TAuL7MlvtDMjFe23RxbaYbu/FZpZrViSKReYKw=="
       },
       "org.k2fsa.sherpa.onnx.runtime.linux-arm64": {
         "type": "Transitive",
-        "resolved": "2.0.3",
-        "contentHash": "Gz2709IJekV6M5Yqd1K2Qvy2ubOXSa+6J9sndFetzkRsHT8mAADUG0PmoZCcgLLsNqkofuTkFwZ+5c1xE//3Iw=="
+        "resolved": "2.0.4",
+        "contentHash": "E/fZRzd1V6Y0tPmHexJkgXpUVmfbRr8rI1AvfyAZOoOOe+0ivGseslgQbOn2nJoUCzF9PTo895OIY8gOAx7k/g=="
       },
       "org.k2fsa.sherpa.onnx.runtime.linux-x64": {
         "type": "Transitive",
-        "resolved": "2.0.3",
-        "contentHash": "vrw/PsKb5vKcmLXXrZTGOacVd67Cm/YxdPCmuq3/FvwUjLmB+c4qIgVat/ukFfI+E5Ve/C2L8SScLhEwkOCblA=="
+        "resolved": "2.0.4",
+        "contentHash": "F+1zUKkR5JKE0ed/cng+lN3crQ+tkLDRIImCkLWmWQThVe0mEuXU4sNVdirimh2f8RBxhyhX+jEXwbx/wqsU9w=="
       },
       "org.k2fsa.sherpa.onnx.runtime.osx-arm64": {
         "type": "Transitive",
-        "resolved": "2.0.3",
-        "contentHash": "6DvfnIUxNEHJLG/hwB6tny4cx+tHaN+8l+ZBGUKx5EySzS4ZntCyJSEPq3/ZFUg/CTm2Z4uq4G5Z3Fqy4Hk91A=="
+        "resolved": "2.0.4",
+        "contentHash": "NYrGgwYdpFaX1iqExDHM9IY8KVDSmbirnu0e2Oih13InGFtNq/jtIUFr0e4CAWZkvi3RXMhuGRDB1HCzCl9mOw=="
       },
       "org.k2fsa.sherpa.onnx.runtime.osx-x64": {
         "type": "Transitive",
-        "resolved": "2.0.3",
-        "contentHash": "JZrWsW/0kzzD9JWQ8Km0n9P6KA1dgukvYIRPxVhApxF4r9/kTESTQaI650Jx2r8Bk/TakHvAa5MDRLYlBi2etA=="
+        "resolved": "2.0.4",
+        "contentHash": "qu6mTptmCT5uwtpAqXCE6yjAfUNa2rXVhsT5y+xhYNCdq7tLqC3D24CWWDDzqyTMGiOzaSbKAcz9f5wR3tkK4A=="
       },
       "org.k2fsa.sherpa.onnx.runtime.win-arm64": {
         "type": "Transitive",
-        "resolved": "2.0.3",
-        "contentHash": "zOx6PHAW0L7zYrv+fBar+M9cvyJCPsSIZHwprsfPQ53sm/QvHQOepuymFa7afm3gidmte/eDkdz0qIK7HeA5LA=="
+        "resolved": "2.0.4",
+        "contentHash": "ZVqTnyUqEcM7FJgac1lWf1vwYsjdYD6fEVZucSbUOL2d0IQuV/ixTLsXXLlTrfZAYM0VE0zl9wbtexul0QiHww=="
       },
       "org.k2fsa.sherpa.onnx.runtime.win-x64": {
         "type": "Transitive",
-        "resolved": "2.0.3",
-        "contentHash": "oJ4+JBSOqNnd8RYJrmM8gvwpvjm4F9cYmtFkNKHoe8i0dT+HoOSKj65VEPdFJ/PifhZMXm0FhHDjSquy7+j6zw=="
+        "resolved": "2.0.4",
+        "contentHash": "9QKazotTPz5XeuuYV+fz8w7bNyGFZYc5rHjIL/g6/6f5aBwnw9fK45vy8u5YS/0vH0TBW21TevpKn6/ztPpS0w=="
       },
       "org.k2fsa.sherpa.onnx.runtime.win-x86": {
         "type": "Transitive",
-        "resolved": "2.0.3",
-        "contentHash": "u5Tf2GP1PPdsb57X45Stp/ZBV82JC1G7iuxH3PWtX/iv4qhgLY6yDujlrOcxXDh6JjkvuPCT7cTBCTXeTvwzXw=="
+        "resolved": "2.0.4",
+        "contentHash": "SB0RbHixoblMbEAz8nMv5iHo+zAfVHQDt9upAdvav2nRa6+ygilTNQdAvSZahcAAqhOyV7Mehat1gdGq8/me/Q=="
       },
       "System.IO.Hashing": {
         "type": "Transitive",
@@ -116,7 +116,7 @@
       "transcribecppsharp": {
         "type": "Project",
         "dependencies": {
-          "TranscribeCppSharp.Interop": "[0.4.4, )"
+          "TranscribeCppSharp.Interop": "[0.5.0, )"
         }
       },
       "transcribecppsharp.interop": {
@@ -146,19 +146,19 @@
       },
       "org.k2fsa.sherpa.onnx": {
         "type": "Direct",
-        "requested": "[2.0.3, )",
-        "resolved": "2.0.3",
-        "contentHash": "nk2Ti6+UTqWC6dfq6IFapxRxjAKK7CVHDsuQlKK4+XNiIH7UafFFLumQ/3fnQL1ZpT1rEtRVrP/Um08WmJ4dpw==",
+        "requested": "[2.0.4, )",
+        "resolved": "2.0.4",
+        "contentHash": "/l7K+1Cs6AgozeUO65qX/WFSmVuYeHH9Y6m58Nf7kGmbgI6mL8MjIzn6NQkJerzMYznyyrQ3OnC2SERP5FLZsQ==",
         "dependencies": {
-          "org.k2fsa.sherpa.onnx.runtime.android-arm64": "2.0.3",
-          "org.k2fsa.sherpa.onnx.runtime.android-x64": "2.0.3",
-          "org.k2fsa.sherpa.onnx.runtime.linux-arm64": "2.0.3",
-          "org.k2fsa.sherpa.onnx.runtime.linux-x64": "2.0.3",
-          "org.k2fsa.sherpa.onnx.runtime.osx-arm64": "2.0.3",
-          "org.k2fsa.sherpa.onnx.runtime.osx-x64": "2.0.3",
-          "org.k2fsa.sherpa.onnx.runtime.win-arm64": "2.0.3",
-          "org.k2fsa.sherpa.onnx.runtime.win-x64": "2.0.3",
-          "org.k2fsa.sherpa.onnx.runtime.win-x86": "2.0.3"
+          "org.k2fsa.sherpa.onnx.runtime.android-arm64": "2.0.4",
+          "org.k2fsa.sherpa.onnx.runtime.android-x64": "2.0.4",
+          "org.k2fsa.sherpa.onnx.runtime.linux-arm64": "2.0.4",
+          "org.k2fsa.sherpa.onnx.runtime.linux-x64": "2.0.4",
+          "org.k2fsa.sherpa.onnx.runtime.osx-arm64": "2.0.4",
+          "org.k2fsa.sherpa.onnx.runtime.osx-x64": "2.0.4",
+          "org.k2fsa.sherpa.onnx.runtime.win-arm64": "2.0.4",
+          "org.k2fsa.sherpa.onnx.runtime.win-x64": "2.0.4",
+          "org.k2fsa.sherpa.onnx.runtime.win-x86": "2.0.4"
         }
       },
       "StyleCop.Analyzers": {
@@ -182,48 +182,48 @@
       },
       "org.k2fsa.sherpa.onnx.runtime.android-arm64": {
         "type": "Transitive",
-        "resolved": "2.0.3",
-        "contentHash": "pEHXRQpkaHmya03Uw/fpsq53urHr1jRaobXeUx6qvMWQF6PZAo9zSoeNKGYhOXE72YcO59n8Qa969yyvtxJ+aQ=="
+        "resolved": "2.0.4",
+        "contentHash": "81vy4s8DFIofiynAGj6DBN1b6ZxOWsCwicHjVmulPArMiFpw4o//mtgske/JsUzYs3ZtDJEQ/7eSxWv6gEdJ/w=="
       },
       "org.k2fsa.sherpa.onnx.runtime.android-x64": {
         "type": "Transitive",
-        "resolved": "2.0.3",
-        "contentHash": "e1lTRLo0718SmfMFgRAanE7P39AguarOjSf6Y6WJxkOMrEl/Kh0svRGEH683XwqpbYWFwIbgYmJ6fDHOx993sg=="
+        "resolved": "2.0.4",
+        "contentHash": "2TKWl8YgRojMu91JtYy0mwYQ6/U/Rol/JXGOKr4Twjf1Vzq3TAuL7MlvtDMjFe23RxbaYbu/FZpZrViSKReYKw=="
       },
       "org.k2fsa.sherpa.onnx.runtime.linux-arm64": {
         "type": "Transitive",
-        "resolved": "2.0.3",
-        "contentHash": "Gz2709IJekV6M5Yqd1K2Qvy2ubOXSa+6J9sndFetzkRsHT8mAADUG0PmoZCcgLLsNqkofuTkFwZ+5c1xE//3Iw=="
+        "resolved": "2.0.4",
+        "contentHash": "E/fZRzd1V6Y0tPmHexJkgXpUVmfbRr8rI1AvfyAZOoOOe+0ivGseslgQbOn2nJoUCzF9PTo895OIY8gOAx7k/g=="
       },
       "org.k2fsa.sherpa.onnx.runtime.linux-x64": {
         "type": "Transitive",
-        "resolved": "2.0.3",
-        "contentHash": "vrw/PsKb5vKcmLXXrZTGOacVd67Cm/YxdPCmuq3/FvwUjLmB+c4qIgVat/ukFfI+E5Ve/C2L8SScLhEwkOCblA=="
+        "resolved": "2.0.4",
+        "contentHash": "F+1zUKkR5JKE0ed/cng+lN3crQ+tkLDRIImCkLWmWQThVe0mEuXU4sNVdirimh2f8RBxhyhX+jEXwbx/wqsU9w=="
       },
       "org.k2fsa.sherpa.onnx.runtime.osx-arm64": {
         "type": "Transitive",
-        "resolved": "2.0.3",
-        "contentHash": "6DvfnIUxNEHJLG/hwB6tny4cx+tHaN+8l+ZBGUKx5EySzS4ZntCyJSEPq3/ZFUg/CTm2Z4uq4G5Z3Fqy4Hk91A=="
+        "resolved": "2.0.4",
+        "contentHash": "NYrGgwYdpFaX1iqExDHM9IY8KVDSmbirnu0e2Oih13InGFtNq/jtIUFr0e4CAWZkvi3RXMhuGRDB1HCzCl9mOw=="
       },
       "org.k2fsa.sherpa.onnx.runtime.osx-x64": {
         "type": "Transitive",
-        "resolved": "2.0.3",
-        "contentHash": "JZrWsW/0kzzD9JWQ8Km0n9P6KA1dgukvYIRPxVhApxF4r9/kTESTQaI650Jx2r8Bk/TakHvAa5MDRLYlBi2etA=="
+        "resolved": "2.0.4",
+        "contentHash": "qu6mTptmCT5uwtpAqXCE6yjAfUNa2rXVhsT5y+xhYNCdq7tLqC3D24CWWDDzqyTMGiOzaSbKAcz9f5wR3tkK4A=="
       },
       "org.k2fsa.sherpa.onnx.runtime.win-arm64": {
         "type": "Transitive",
-        "resolved": "2.0.3",
-        "contentHash": "zOx6PHAW0L7zYrv+fBar+M9cvyJCPsSIZHwprsfPQ53sm/QvHQOepuymFa7afm3gidmte/eDkdz0qIK7HeA5LA=="
+        "resolved": "2.0.4",
+        "contentHash": "ZVqTnyUqEcM7FJgac1lWf1vwYsjdYD6fEVZucSbUOL2d0IQuV/ixTLsXXLlTrfZAYM0VE0zl9wbtexul0QiHww=="
       },
       "org.k2fsa.sherpa.onnx.runtime.win-x64": {
         "type": "Transitive",
-        "resolved": "2.0.3",
-        "contentHash": "oJ4+JBSOqNnd8RYJrmM8gvwpvjm4F9cYmtFkNKHoe8i0dT+HoOSKj65VEPdFJ/PifhZMXm0FhHDjSquy7+j6zw=="
+        "resolved": "2.0.4",
+        "contentHash": "9QKazotTPz5XeuuYV+fz8w7bNyGFZYc5rHjIL/g6/6f5aBwnw9fK45vy8u5YS/0vH0TBW21TevpKn6/ztPpS0w=="
       },
       "org.k2fsa.sherpa.onnx.runtime.win-x86": {
         "type": "Transitive",
-        "resolved": "2.0.3",
-        "contentHash": "u5Tf2GP1PPdsb57X45Stp/ZBV82JC1G7iuxH3PWtX/iv4qhgLY6yDujlrOcxXDh6JjkvuPCT7cTBCTXeTvwzXw=="
+        "resolved": "2.0.4",
+        "contentHash": "SB0RbHixoblMbEAz8nMv5iHo+zAfVHQDt9upAdvav2nRa6+ygilTNQdAvSZahcAAqhOyV7Mehat1gdGq8/me/Q=="
       },
       "System.IO.Hashing": {
         "type": "Transitive",
@@ -238,7 +238,7 @@
       "transcribecppsharp": {
         "type": "Project",
         "dependencies": {
-          "TranscribeCppSharp.Interop": "[0.4.4, )"
+          "TranscribeCppSharp.Interop": "[0.5.0, )"
         }
       },
       "transcribecppsharp.interop": {
@@ -268,19 +268,19 @@
       },
       "org.k2fsa.sherpa.onnx": {
         "type": "Direct",
-        "requested": "[2.0.3, )",
-        "resolved": "2.0.3",
-        "contentHash": "nk2Ti6+UTqWC6dfq6IFapxRxjAKK7CVHDsuQlKK4+XNiIH7UafFFLumQ/3fnQL1ZpT1rEtRVrP/Um08WmJ4dpw==",
+        "requested": "[2.0.4, )",
+        "resolved": "2.0.4",
+        "contentHash": "/l7K+1Cs6AgozeUO65qX/WFSmVuYeHH9Y6m58Nf7kGmbgI6mL8MjIzn6NQkJerzMYznyyrQ3OnC2SERP5FLZsQ==",
         "dependencies": {
-          "org.k2fsa.sherpa.onnx.runtime.android-arm64": "2.0.3",
-          "org.k2fsa.sherpa.onnx.runtime.android-x64": "2.0.3",
-          "org.k2fsa.sherpa.onnx.runtime.linux-arm64": "2.0.3",
-          "org.k2fsa.sherpa.onnx.runtime.linux-x64": "2.0.3",
-          "org.k2fsa.sherpa.onnx.runtime.osx-arm64": "2.0.3",
-          "org.k2fsa.sherpa.onnx.runtime.osx-x64": "2.0.3",
-          "org.k2fsa.sherpa.onnx.runtime.win-arm64": "2.0.3",
-          "org.k2fsa.sherpa.onnx.runtime.win-x64": "2.0.3",
-          "org.k2fsa.sherpa.onnx.runtime.win-x86": "2.0.3"
+          "org.k2fsa.sherpa.onnx.runtime.android-arm64": "2.0.4",
+          "org.k2fsa.sherpa.onnx.runtime.android-x64": "2.0.4",
+          "org.k2fsa.sherpa.onnx.runtime.linux-arm64": "2.0.4",
+          "org.k2fsa.sherpa.onnx.runtime.linux-x64": "2.0.4",
+          "org.k2fsa.sherpa.onnx.runtime.osx-arm64": "2.0.4",
+          "org.k2fsa.sherpa.onnx.runtime.osx-x64": "2.0.4",
+          "org.k2fsa.sherpa.onnx.runtime.win-arm64": "2.0.4",
+          "org.k2fsa.sherpa.onnx.runtime.win-x64": "2.0.4",
+          "org.k2fsa.sherpa.onnx.runtime.win-x86": "2.0.4"
         }
       },
       "StyleCop.Analyzers": {
@@ -304,48 +304,48 @@
       },
       "org.k2fsa.sherpa.onnx.runtime.android-arm64": {
         "type": "Transitive",
-        "resolved": "2.0.3",
-        "contentHash": "pEHXRQpkaHmya03Uw/fpsq53urHr1jRaobXeUx6qvMWQF6PZAo9zSoeNKGYhOXE72YcO59n8Qa969yyvtxJ+aQ=="
+        "resolved": "2.0.4",
+        "contentHash": "81vy4s8DFIofiynAGj6DBN1b6ZxOWsCwicHjVmulPArMiFpw4o//mtgske/JsUzYs3ZtDJEQ/7eSxWv6gEdJ/w=="
       },
       "org.k2fsa.sherpa.onnx.runtime.android-x64": {
         "type": "Transitive",
-        "resolved": "2.0.3",
-        "contentHash": "e1lTRLo0718SmfMFgRAanE7P39AguarOjSf6Y6WJxkOMrEl/Kh0svRGEH683XwqpbYWFwIbgYmJ6fDHOx993sg=="
+        "resolved": "2.0.4",
+        "contentHash": "2TKWl8YgRojMu91JtYy0mwYQ6/U/Rol/JXGOKr4Twjf1Vzq3TAuL7MlvtDMjFe23RxbaYbu/FZpZrViSKReYKw=="
       },
       "org.k2fsa.sherpa.onnx.runtime.linux-arm64": {
         "type": "Transitive",
-        "resolved": "2.0.3",
-        "contentHash": "Gz2709IJekV6M5Yqd1K2Qvy2ubOXSa+6J9sndFetzkRsHT8mAADUG0PmoZCcgLLsNqkofuTkFwZ+5c1xE//3Iw=="
+        "resolved": "2.0.4",
+        "contentHash": "E/fZRzd1V6Y0tPmHexJkgXpUVmfbRr8rI1AvfyAZOoOOe+0ivGseslgQbOn2nJoUCzF9PTo895OIY8gOAx7k/g=="
       },
       "org.k2fsa.sherpa.onnx.runtime.linux-x64": {
         "type": "Transitive",
-        "resolved": "2.0.3",
-        "contentHash": "vrw/PsKb5vKcmLXXrZTGOacVd67Cm/YxdPCmuq3/FvwUjLmB+c4qIgVat/ukFfI+E5Ve/C2L8SScLhEwkOCblA=="
+        "resolved": "2.0.4",
+        "contentHash": "F+1zUKkR5JKE0ed/cng+lN3crQ+tkLDRIImCkLWmWQThVe0mEuXU4sNVdirimh2f8RBxhyhX+jEXwbx/wqsU9w=="
       },
       "org.k2fsa.sherpa.onnx.runtime.osx-arm64": {
         "type": "Transitive",
-        "resolved": "2.0.3",
-        "contentHash": "6DvfnIUxNEHJLG/hwB6tny4cx+tHaN+8l+ZBGUKx5EySzS4ZntCyJSEPq3/ZFUg/CTm2Z4uq4G5Z3Fqy4Hk91A=="
+        "resolved": "2.0.4",
+        "contentHash": "NYrGgwYdpFaX1iqExDHM9IY8KVDSmbirnu0e2Oih13InGFtNq/jtIUFr0e4CAWZkvi3RXMhuGRDB1HCzCl9mOw=="
       },
       "org.k2fsa.sherpa.onnx.runtime.osx-x64": {
         "type": "Transitive",
-        "resolved": "2.0.3",
-        "contentHash": "JZrWsW/0kzzD9JWQ8Km0n9P6KA1dgukvYIRPxVhApxF4r9/kTESTQaI650Jx2r8Bk/TakHvAa5MDRLYlBi2etA=="
+        "resolved": "2.0.4",
+        "contentHash": "qu6mTptmCT5uwtpAqXCE6yjAfUNa2rXVhsT5y+xhYNCdq7tLqC3D24CWWDDzqyTMGiOzaSbKAcz9f5wR3tkK4A=="
       },
       "org.k2fsa.sherpa.onnx.runtime.win-arm64": {
         "type": "Transitive",
-        "resolved": "2.0.3",
-        "contentHash": "zOx6PHAW0L7zYrv+fBar+M9cvyJCPsSIZHwprsfPQ53sm/QvHQOepuymFa7afm3gidmte/eDkdz0qIK7HeA5LA=="
+        "resolved": "2.0.4",
+        "contentHash": "ZVqTnyUqEcM7FJgac1lWf1vwYsjdYD6fEVZucSbUOL2d0IQuV/ixTLsXXLlTrfZAYM0VE0zl9wbtexul0QiHww=="
       },
       "org.k2fsa.sherpa.onnx.runtime.win-x64": {
         "type": "Transitive",
-        "resolved": "2.0.3",
-        "contentHash": "oJ4+JBSOqNnd8RYJrmM8gvwpvjm4F9cYmtFkNKHoe8i0dT+HoOSKj65VEPdFJ/PifhZMXm0FhHDjSquy7+j6zw=="
+        "resolved": "2.0.4",
+        "contentHash": "9QKazotTPz5XeuuYV+fz8w7bNyGFZYc5rHjIL/g6/6f5aBwnw9fK45vy8u5YS/0vH0TBW21TevpKn6/ztPpS0w=="
       },
       "org.k2fsa.sherpa.onnx.runtime.win-x86": {
         "type": "Transitive",
-        "resolved": "2.0.3",
-        "contentHash": "u5Tf2GP1PPdsb57X45Stp/ZBV82JC1G7iuxH3PWtX/iv4qhgLY6yDujlrOcxXDh6JjkvuPCT7cTBCTXeTvwzXw=="
+        "resolved": "2.0.4",
+        "contentHash": "SB0RbHixoblMbEAz8nMv5iHo+zAfVHQDt9upAdvav2nRa6+ygilTNQdAvSZahcAAqhOyV7Mehat1gdGq8/me/Q=="
       },
       "System.IO.Hashing": {
         "type": "Transitive",
@@ -360,7 +360,7 @@
       "transcribecppsharp": {
         "type": "Project",
         "dependencies": {
-          "TranscribeCppSharp.Interop": "[0.4.4, )"
+          "TranscribeCppSharp.Interop": "[0.5.0, )"
         }
       },
       "transcribecppsharp.interop": {
