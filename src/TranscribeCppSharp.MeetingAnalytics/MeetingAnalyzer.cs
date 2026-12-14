@@ -215,6 +215,7 @@ public static class MeetingAnalyzer
     {
         TurnInterval? best = null;
         long bestOverlap = 0;
+        int bestSpeakerId = int.MaxValue;
         foreach (TurnInterval turn in turns)
         {
             long overlap = OverlapTicks(word.Start, word.End, turn.Start, turn.End);
@@ -223,11 +224,14 @@ public static class MeetingAnalyzer
                 continue;
             }
 
+            // A non-zero overlap always beats a null best, whose bestOverlap is 0,
+            // so the tie-break only ever compares against a chosen turn.
             if (overlap > bestOverlap
-                || (best is not null && overlap == bestOverlap && turn.SpeakerId < best.SpeakerId))
+                || (overlap == bestOverlap && turn.SpeakerId < bestSpeakerId))
             {
                 best = turn;
                 bestOverlap = overlap;
+                bestSpeakerId = turn.SpeakerId;
             }
         }
 
