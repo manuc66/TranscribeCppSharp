@@ -15,9 +15,9 @@
       },
       "org.k2fsa.sherpa.onnx.runtime.linux-x64": {
         "type": "Direct",
-        "requested": "[2.0.3, )",
-        "resolved": "2.0.3",
-        "contentHash": "vrw/PsKb5vKcmLXXrZTGOacVd67Cm/YxdPCmuq3/FvwUjLmB+c4qIgVat/ukFfI+E5Ve/C2L8SScLhEwkOCblA=="
+        "requested": "[2.0.4, )",
+        "resolved": "2.0.4",
+        "contentHash": "F+1zUKkR5JKE0ed/cng+lN3crQ+tkLDRIImCkLWmWQThVe0mEuXU4sNVdirimh2f8RBxhyhX+jEXwbx/wqsU9w=="
       },
       "TranscribeCppSharp.Native.linux-x64": {
         "type": "Direct",

@@ -136,8 +136,8 @@
       },
       "org.k2fsa.sherpa.onnx.runtime.linux-x64": {
         "type": "Transitive",
-        "resolved": "2.0.3",
-        "contentHash": "vrw/PsKb5vKcmLXXrZTGOacVd67Cm/YxdPCmuq3/FvwUjLmB+c4qIgVat/ukFfI+E5Ve/C2L8SScLhEwkOCblA=="
+        "resolved": "2.0.4",
+        "contentHash": "F+1zUKkR5JKE0ed/cng+lN3crQ+tkLDRIImCkLWmWQThVe0mEuXU4sNVdirimh2f8RBxhyhX+jEXwbx/wqsU9w=="
       },
       "org.k2fsa.sherpa.onnx.runtime.osx-arm64": {
         "type": "Transitive",
@@ -235,7 +235,7 @@
         "type": "Project",
         "dependencies": {
           "TranscribeCppSharp.Voiceprint": "[0.5.2, )",
-          "org.k2fsa.sherpa.onnx.runtime.linux-x64": "[2.0.3, )"
+          "org.k2fsa.sherpa.onnx.runtime.linux-x64": "[2.0.4, )"
         }
       }
     }
