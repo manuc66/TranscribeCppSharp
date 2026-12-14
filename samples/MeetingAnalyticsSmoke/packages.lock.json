@@ -21,9 +21,9 @@
       },
       "TranscribeCppSharp.Native.linux-x64": {
         "type": "Direct",
-        "requested": "[0.4.2, )",
-        "resolved": "0.4.2",
-        "contentHash": "bD9HKQ1ioFo4rHZuVJD2Z8gW6DKqf8OTAP4tr2XnyAmIXH1IRcQYBEIPAec6qB4Iv6hLd1beFCpdMZ43unnTXQ=="
+        "requested": "[0.5.2, )",
+        "resolved": "0.5.2",
+        "contentHash": "IINKMUgtTLpg6Fcrnh9Dp8pkxKHSOnFNa6d/BGr0QlVk4lKfxTUrXdOF7cmJSpYrIaWFeE1EQVA7JGdkxgjc3A=="
       },
       "Microsoft.Build.Tasks.Git": {
         "type": "Transitive",
@@ -115,7 +115,7 @@
       "transcribecppsharp": {
         "type": "Project",
         "dependencies": {
-          "TranscribeCppSharp.Interop": "[0.4.4, )"
+          "TranscribeCppSharp.Interop": "[0.5.0, )"
         }
       },
       "transcribecppsharp.interop": {
@@ -124,7 +124,7 @@
       "transcribecppsharp.meetinganalytics": {
         "type": "Project",
         "dependencies": {
-          "TranscribeCppSharp": "[0.4.4, )"
+          "TranscribeCppSharp": "[0.5.0, )"
         }
       },
       "transcribecppsharp.meetinganalytics.voiceprint": {
@@ -138,7 +138,7 @@
         "type": "Project",
         "dependencies": {
           "Microsoft.ML.OnnxRuntime.Managed": "[1.32.0, )",
-          "TranscribeCppSharp": "[0.4.4, )",
+          "TranscribeCppSharp": "[0.5.0, )",
           "org.k2fsa.sherpa.onnx": "[2.0.3, )"
         }
       }
