@@ -64,6 +64,9 @@ internal sealed record CliOptions
     /// <summary>--no-diarize turns attribution off; otherwise it is requested.</summary>
     internal DiarizeMode Diarize { get; init; } = DiarizeMode.DiarizeModeOn;
 
+    /// <summary>--transcript-style, or null when the flag is not given.</summary>
+    internal TranscriptStyle? TranscriptStyle { get; init; }
+
     /// <summary>
     /// --vad: a VAD model used to skip non-speech before transcription, as given
     /// (path, alias or HuggingFace spec). Null means the whole file is windowed.
@@ -140,6 +143,8 @@ internal sealed record CliOptions
                 return TakeValue(args, ref i, args[i], out pending.quant, out error);
             case "--lang":
                 return TakeValue(args, ref i, args[i], out pending.languageArg, out error);
+            case "--transcript-style":
+                return TakeValue(args, ref i, args[i], out pending.transcriptStyleArg, out error);
             case "--chunk":
                 return TakeValue(args, ref i, args[i], out pending.chunkArg, out error);
             case "--out":
@@ -235,6 +240,11 @@ internal sealed record CliOptions
             return false;
         }
 
+        if (!TryParseTranscriptStyle(pending.transcriptStyleArg, out TranscribeCppSharp.Interop.TranscriptStyle? transcriptStyle, out error))
+        {
+            return false;
+        }
+
         if (!TryParseAllowed(pending.allowedArg, out string[]? allowedCodes, out error))
         {
             return false;
@@ -253,6 +263,7 @@ internal sealed record CliOptions
             Language = language,
             ChunkSeconds = chunkSeconds,
             Diarize = pending.noDiarize ? DiarizeMode.DiarizeModeOff : DiarizeMode.DiarizeModeOn,
+            TranscriptStyle = transcriptStyle,
             VadSpec = string.IsNullOrWhiteSpace(pending.vadArg) ? null : pending.vadArg,
             OutPath = outFile,
             Format = format,
@@ -387,6 +398,33 @@ internal sealed record CliOptions
         }
     }
 
+    private static bool TryParseTranscriptStyle(
+        string? name,
+        out TranscribeCppSharp.Interop.TranscriptStyle? style,
+        out string? error)
+    {
+        style = null;
+        error = null;
+
+        switch (name)
+        {
+            case null:
+                return true;
+            case "default":
+                style = TranscribeCppSharp.Interop.TranscriptStyle.TranscriptStyleDefault;
+                return true;
+            case "verbatim":
+                style = TranscribeCppSharp.Interop.TranscriptStyle.TranscriptStyleVerbatim;
+                return true;
+            case "clean":
+                style = TranscribeCppSharp.Interop.TranscriptStyle.TranscriptStyleClean;
+                return true;
+            default:
+                error = $"unknown --transcript-style: {name} (expected default, verbatim or clean)";
+                return false;
+        }
+    }
+
     private static bool TryParseDevice(string? name, out int? index, out string? error)
     {
         index = null;
@@ -511,6 +549,7 @@ internal sealed record CliOptions
         internal string? model;
         internal string? quant;
         internal string? languageArg;
+        internal string? transcriptStyleArg;
         internal string? chunkArg;
         internal string? outArg;
         internal string? formatArg;

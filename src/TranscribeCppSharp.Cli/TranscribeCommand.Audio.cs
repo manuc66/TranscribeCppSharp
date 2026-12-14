@@ -231,6 +231,10 @@ internal static partial class TranscribeCommand
             {
                 r.WithDiarize(options.Diarize);
                 r.WithLanguage(options.Language);
+                if (options.TranscriptStyle is { } style)
+                {
+                    r.WithTranscriptStyle(style);
+                }
             });
         }
         catch (TranscribeException ex)

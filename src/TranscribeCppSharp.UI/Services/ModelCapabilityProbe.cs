@@ -7,10 +7,12 @@ namespace TranscribeCppSharp.UI.Services;
 /// What a loaded model reports about itself, gathered in a single load.
 /// </summary>
 /// <remarks>
-/// The manifest declares no capabilities, so this can only be filled by loading
-/// the weights. It is the authoritative answer, preferred over guessing a family
-/// from the alias — which is wrong for a Whisper-derived model whose name does
-/// not say "whisper".
+/// The manifest declares no capabilities, so this is read from the model file
+/// itself. Since transcribe.cpp 0.6 the probe uses a metadata-only load (GGUF
+/// header + tensor infos, no weights or backend), which answers every
+/// introspection query while staying fast even for multi-gigabyte models. It is
+/// the authoritative answer, preferred over guessing a family from the alias —
+/// which is wrong for a Whisper-derived model whose name does not say "whisper".
 /// </remarks>
 public sealed record ModelCapabilitySnapshot(
     string Architecture,
@@ -33,16 +35,19 @@ public sealed record ModelCapabilitySnapshot(
 public static class ModelCapabilityProbe
 {
     /// <summary>
-    /// Loads <paramref name="modelPath"/> on the CPU and returns its
+    /// Loads <paramref name="modelPath"/> metadata-only and returns its
     /// capabilities. The model is disposed before returning, so the caller pays
-    /// the load and not the memory. The CPU is used so the probe does not take
-    /// the GPU from a run that is already using it.
+    /// neither the weights nor the backend. The CPU backend is still requested
+    /// on the load params for callers/probes that may read a full load; a
+    /// metadata-only load does not initialize it.
     /// </summary>
     public static ModelCapabilitySnapshot Probe(string modelPath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(modelPath);
 
-        using var model = Model.Load(modelPath, p => p.WithBackend(BackendRequest.BackendCpu));
+        using var model = Model.Load(
+            modelPath,
+            p => p.WithBackend(BackendRequest.BackendCpu).WithMetadataOnly());
         var roles = model.Roles;
 
         // Capabilities are an ASR concept in transcribe.cpp 0.4: for a model

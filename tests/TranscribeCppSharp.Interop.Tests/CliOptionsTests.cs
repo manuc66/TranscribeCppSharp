@@ -271,6 +271,42 @@ public class CliOptionsTests
         Assert.Contains("--lang", error);
     }
 
+    [Theory]
+    [InlineData("default", TranscriptStyle.TranscriptStyleDefault)]
+    [InlineData("verbatim", TranscriptStyle.TranscriptStyleVerbatim)]
+    [InlineData("clean", TranscriptStyle.TranscriptStyleClean)]
+    public void TryParse_AcceptsTheDocumentedTranscriptStyles(string name, TranscriptStyle expected)
+    {
+        using var temp = new TempWorkspace();
+        string audio = temp.WriteWav("a.wav", new float[16000]);
+
+        Assert.True(CliOptions.TryParse([audio, "--transcript-style", name], out var options, out _));
+
+        Assert.Equal(expected, options!.TranscriptStyle);
+    }
+
+    [Fact]
+    public void TryParse_WithoutTranscriptStyle_LeavesItUnset()
+    {
+        using var temp = new TempWorkspace();
+        string audio = temp.WriteWav("a.wav", new float[16000]);
+
+        Assert.True(CliOptions.TryParse([audio], out var options, out _));
+
+        Assert.Null(options!.TranscriptStyle);
+    }
+
+    [Fact]
+    public void TryParse_RejectsAnUnknownTranscriptStyle()
+    {
+        using var temp = new TempWorkspace();
+        string audio = temp.WriteWav("a.wav", new float[16000]);
+
+        Assert.False(CliOptions.TryParse([audio, "--transcript-style", "polished"], out _, out var error));
+
+        Assert.Contains("--transcript-style", error);
+    }
+
     [Fact]
     public void TryParse_KeepsTheLanguageAsTyped()
     {

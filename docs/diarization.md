@@ -106,7 +106,8 @@ The default preset is the offline one; pass a low-latency preset for live use
 (`SortformerPreset.*`, or `Nemotron3DiarDiarizeExtBuilder` with
 `Nemotron3DiarPreset.*` for Nemotron-3-Diarization). An ASR `StreamSession` still has no
 `diarize` field in transcribe.cpp v0.6.0, so an ASR stream cannot request speaker
-attribution; diarization streams through its own role session.
+attribution; diarization streams through its own role session. The CLI and desktop app
+still run diarization offline over the whole file.
 
 ## Combining a diarizer with a transcriber
 

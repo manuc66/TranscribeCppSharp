@@ -96,9 +96,12 @@ public sealed class RunParamsBuilder : IDisposable
 
     /// <summary>
     /// Source language of the audio as a BCP-47-ish short code (e.g. "fr",
-    /// "en"). Per the upstream API, the value must be a language code — there
-    /// is no "auto" sentinel: pass NULL (do not call this method) to
-    /// autodetect, only if the model supports language detection.
+    /// "en"). When the model advertises languages, the hint must be one of them
+    /// or an alias the family accepts without advertising (region forms such as
+    /// "en-US" for "en", or "auto" on models with an explicit language-agnostic
+    /// mode, equivalent to leaving it unset); anything else fails with
+    /// <see cref="Status.ErrUnsupportedLanguage"/>. Leave it unset to let the
+    /// model autodetect when it supports that.
     /// </summary>
     public RunParamsBuilder WithLanguage(string language)
     {

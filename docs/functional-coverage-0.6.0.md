@@ -36,14 +36,18 @@ restantes sont couvertes autrement, comme en 0.5.2 :
 
 Sortformer et Nemotron-3-Diarization exposent le stream ; `Flush` produit les mêmes
 segments que `Run` sur le même audio. Les tests réels (`UpstreamV06Tests`) tournent sur les
-deux modèles adaptés du dépôt : Sortformer et **Nemotron-3-Diarization Q8_0** (presets,
-`Flush == Run`, `Reset`, extension N3DD, chargement `metadata_only`).
+deux modèles adaptés du dépôt : Sortformer et **Nemotron-3-Diarization Q8_0** (les cinq
+presets + preset invalide, `Flush == Run`, `Reset`, annulation pré-appel et jeton actif,
+extension N3DD, chargement `metadata_only`).
 
 ### Chargement `metadata_only`
 
 `ModelLoadParamsBuilder.WithMetadataOnly` lit uniquement l'en-tête GGUF : rôles,
 capacités, métadonnées, `Tokenize` et infos de rôle répondent comme après un chargement
 complet, sans poids ni backend. Toute création de session échoue en `ErrInvalidArg`.
+Testé sur Whisper, Sortformer et Nemotron-3-Diarization, y compris sur un GGUF tronqué à
+1 Mio (en-tête seul) et sur un fichier invalide ; le `ModelCapabilityProbe` de l'UI
+l'utilise désormais aussi pour sonder les modèles sans charger leurs poids.
 
 ### Style de transcription
 
@@ -51,7 +55,12 @@ complet, sans poids ni backend. Toute création de session échoue en `ErrInvali
 `transcript_style` (`Default`, `Verbatim`, `Clean`) ; `Feature.FeatureTranscriptStyle`
 sonde le support du modèle. Les familles qui ne le prennent pas en charge warning et
 gardent leur défaut. Testé avec **Cohere Transcribe 2 Nano Q4_K_M** (DEFAULT == VERBATIM,
-CLEAN retire les disfluences d'un audio dédié) et sur Whisper pour le repli sans style.
+CLEAN retire les disfluences d'un audio dédié, batch et timestamps mot) et sur Whisper
+pour le repli sans style. La CLI expose `--transcript-style default|verbatim|clean`,
+testé bout-en-bout sur le modèle Cohere.
+
+La barrière de langue 0.6 est testée sur Whisper (langue annoncée acceptée, code inconnu
+rejeté en `ErrUnsupportedLanguage`) ; le commentaire de `WithLanguage` a été mis à jour.
 
 ### Catalogue
 
@@ -67,3 +76,17 @@ nemotron-labs-unified-asr-0.6b. Seul `phonon-2` reste absent : son dépôt Huggi
 `handy-computer/phonon-2-gguf` répond 401 et n'apparaît plus dans la liste publique,
 donc il n'y a ni révision ni sha256 à épingler. Le rôle `turn` est aussi étiqueté dans
 la grille et le filtre de rôles de l'UI.
+
+## Reste non couvert (0.6)
+
+- `phonon-2` absent du manifeste : dépôt HuggingFace en 401.
+- Pas de test réel de Cohere Transcribe 2 complet (1,4–4,3 Go), GigaAM-v4,
+  GigaAM Multilingual-v2 ni nemotron-labs-unified-asr-0.6b ; le streaming buffered
+  Parakeet (tuples hors menu, plafond 120 s, `chunk=0`) n'est donc pas exercé sur un
+  modèle réel.
+- Pas de modèle DIARIZE non-streaming pour tester le chemin `SupportsStreaming == false`.
+- Alias régionaux/`auto` de langue non exercés (les modèles disponibles n'acceptent pas
+  `en-US`).
+- UI : pas de contrôle `transcript_style`, pas de streaming diarisation, pas de goal TURN ;
+  CLI : pas de commande TURN ni de streaming diarisation.
+- GPU (Vulkan/Metal/CUDA) non exercés en CI.

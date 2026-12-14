@@ -50,6 +50,10 @@ Visible through the wrapper:
   Nemotron-3-Diarization Q8_0 for the N3DD extension and streaming (`Flush == Run`,
   presets, `metadata_only`); `scripts/run-integration-tests.sh` fetches both with pinned
   revisions and SHA-256.
+- **0.6 follow-up coverage.** `--transcript-style` is wired in the CLI; the UI capability
+  probe now loads models with `metadata_only`; language-gate, truncated-header
+  `metadata_only`, streaming cancellation and all Nemotron presets are tested against
+  real models. The `WithLanguage` documentation reflects 0.6 hints/aliases.
 
 ## [0.5.0] - wrapper release
 

@@ -63,6 +63,10 @@ internal static partial class TranscribeCommand
                          never falls back to another device
           --list-devices list the compute devices this build and machine can see
           --lang <code>  language code for the decoder (default: en)
+          --transcript-style <s>  ASR models that support it (e.g. Cohere \
+                         Transcribe 2): default, verbatim (keep fillers) or \
+                         clean (drop fillers, repetitions, false starts).
+                         Other models warn and keep their default
           --allowed <codes>  language-identification model only: comma-separated
                          codes to rank (e.g. en,fr,de); default is all labels
           --chunk <sec>  max per-transcription window in seconds (default: 300);
