@@ -30,6 +30,25 @@ public sealed class ModelLoadParamsBuilder : IDisposable
     }
 
     /// <summary>
+    /// Load only the model metadata: the GGUF header (key/values and tensor
+    /// infos), with no tensor data, backend or weight memory. Introspection
+    /// calls (<see cref="Model.Roles"/>,
+    /// <see cref="Model.GetCapabilities"/>, <see cref="Model.GetMetaValue"/>,
+    /// <see cref="Model.Supports"/>, <see cref="Model.Tokenize"/> and the
+    /// role info queries) answer as after a full load, but every session
+    /// creation is refused with <see cref="Status.ErrInvalidArg"/>.
+    /// </summary>
+    /// <param name="metadataOnly">
+    /// Whether to load metadata only; defaults to <see langword="true"/>.
+    /// Pass <see langword="false"/> to restore a full load.
+    /// </param>
+    public ModelLoadParamsBuilder WithMetadataOnly(bool metadataOnly = true)
+    {
+        @params.metadataOnly = metadataOnly;
+        return this;
+    }
+
+    /// <summary>
     /// Select an exact compute device (handle from
     /// <see cref="Backends.EnumerateDevices"/>). NULL (default) means
     /// automatic selection. Exact selection never falls back to another

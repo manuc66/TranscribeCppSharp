@@ -130,9 +130,9 @@ Stated plainly, so nothing is implied. Each item has its own page with the detai
   of that model's sessions; parallel workers each need their own `Model`. This is an
   upstream 0.x limitation, not one this wrapper imposes
   ([Concurrency](concurrency.md#thread-safety)).
-- **Streaming cannot attribute speakers.** `transcribe_stream_params` has no `diarize`
-  field in transcribe.cpp v0.5.2, so the streaming API cannot request it; we do not
-  invent one ([Diarization](diarization.md#diarization-models-and-the-diarize-role)).
+- **ASR streaming cannot attribute speakers.** `transcribe_stream_params` has no `diarize`
+  field in transcribe.cpp v0.6.0, so an ASR stream cannot request it. The separate DIARIZE
+  role has its own push-audio stream in 0.6 ([Diarization](diarization.md#diarization-models-and-the-diarize-role)).
 - **No CUDA runtime ships in the packages.** The bundled binaries are CPU + Vulkan on
   Windows/Linux and Metal on macOS; an NVIDIA GPU means supplying your own CUDA build
   ([Using CUDA](compute.md#using-cuda)).

@@ -98,7 +98,7 @@ public sealed class Model : IDisposable
             }
 
             var info = Marshal.PtrToStructure<Interop.DiarizeInfo>(ptr);
-            return new DiarizeSession.DiarizeInfo(info.sampleRate, info.maxSpeakers);
+            return new DiarizeSession.DiarizeInfo(info.sampleRate, info.maxSpeakers, info.supportsStreaming);
         });
     }
 

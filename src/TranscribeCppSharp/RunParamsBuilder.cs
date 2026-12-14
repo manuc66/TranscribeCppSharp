@@ -83,6 +83,18 @@ public sealed class RunParamsBuilder : IDisposable
     }
 
     /// <summary>
+    /// Transcript style: verbatim keeps disfluencies, clean removes fillers,
+    /// repetitions and false starts. A non-default value against a model
+    /// without <c>FeatureTranscriptStyle</c> emits a native WARN and keeps the
+    /// model's default behavior.
+    /// </summary>
+    public RunParamsBuilder WithTranscriptStyle(TranscriptStyle style)
+    {
+        @params.transcriptStyle = style;
+        return this;
+    }
+
+    /// <summary>
     /// Source language of the audio as a BCP-47-ish short code (e.g. "fr",
     /// "en"). Per the upstream API, the value must be a language code — there
     /// is no "auto" sentinel: pass NULL (do not call this method) to

@@ -86,12 +86,14 @@ audio**, **no speaker recognition**, **no voiceprint store**, **no speaker re-id
   (speaker-attribution task), `multitalker-parakeet-streaming-0.6b-v1`.
 - `moss-transcribe-diarize` CLI default in docs; `Speaker 0` on models that cannot attribute.
 - `DIARIZE`-role models: `diar_streaming_sortformer_4spk-v2.1` (Sortformer); no ASR session.
-- Sortformer produces **speaker turns, no text**. **Offline**, whole buffer, no streaming.
+- Sortformer produces **speaker turns, no text**. The wrapper's `DiarizeSession` supports the
+  v0.6 push-audio stream; this app path still runs the diarizer **offline**, whole buffer.
 - **No combined ASR + diarization entry point.** Run separately and join.
 - App two-pass: transcriber windows -> diarizer whole buffer -> join; **sequential**;
   one model in memory at a time. **CPU still additive.**
-- `transcribe_stream_params` has no `diarize`; **no streaming diarization** in `transcribe.cpp`
-  0.5.2. No `transcribe_stream` diarize flag. The app does not invent one.
+- `transcribe_stream_params` has no `diarize`; an ASR stream cannot request speaker
+  attribution. Streaming diarization is a separate DIARIZE-role API (`DiarizeSession`),
+  not an ASR stream flag, and the app does not use it yet.
 - **No `SpeakerAssignment` inside `VoiceprintMatcher`.**
 - `SpeakerAssignment` is **not** speaker identity.
 

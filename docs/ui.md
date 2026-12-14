@@ -804,8 +804,9 @@ or class changes what the app does, and none carries a claim about it.
   names only after an explicit action. It does not upload audio, rewrite raw transcripts, or identify
   speakers in Batch/Streaming.
 - **It cannot attribute speakers while streaming.** `transcribe_stream_params` has no
-  `diarize` field in transcribe.cpp v0.5.2, so the streaming API cannot request it
-  ([Diarization](diarization.md#diarization-models-and-the-diarize-role)). The Speakers tab belongs to the
+  `diarize` field in transcribe.cpp v0.6.0, so the ASR stream cannot request speaker
+  attribution; the separate DIARIZE role has its own stream, which the desktop app does not
+  use yet ([Diarization](diarization.md#diarization-models-and-the-diarize-role)). The Speakers tab belongs to the
   Transcription tab, which runs offline.
 - **It does not time models for you against published numbers.** `Measure` runs on your
   machine, over your audio.

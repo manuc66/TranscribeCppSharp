@@ -223,9 +223,10 @@ Stated plainly, so nothing is implied. Each item has its own page with the detai
   (s)** setting closes a stream into bounded utterances to avoid both; the
   numbers, the controls and the reproduction are in
   [Streaming benchmarks](docs/streaming-bench.md).
-- **Streaming cannot attribute speakers.** `transcribe_stream_params` has no `diarize`
-  field in transcribe.cpp v0.5.2, so the streaming API cannot request it; we do not
-  invent one ([Diarization](docs/diarization.md#not-available-streaming)).
+- **ASR streaming cannot attribute speakers.** `transcribe_stream_params` has no `diarize`
+  field in transcribe.cpp v0.6.0, so an ASR stream cannot request it; the separate DIARIZE
+  role has its own push-audio stream (`DiarizeSession.BeginStream`/`Feed`/`Flush`), which
+  this wrapper exposes ([Diarization](docs/diarization.md#streaming-diarization)).
 - **No CUDA runtime ships in the packages.** The bundled binaries are CPU + Vulkan on
   Windows/Linux and Metal on macOS; an NVIDIA GPU means supplying your own CUDA build
   ([Using CUDA](docs/compute.md#using-cuda)).
@@ -294,7 +295,7 @@ The models you load are *not* covered by it — see
 [Model licenses](docs/models.md#model-licenses).
 
 **Versioning**: the wrapper and the native runtime are versioned separately on purpose;
-`TranscribeCppSharp 0.5.0` binds `transcribe.cpp` v0.5.2 (the Interop assembly follows
+`TranscribeCppSharp 0.6.0` binds `transcribe.cpp` v0.6.0 (the Interop assembly follows
 the wrapper, the `Native.*` packages follow upstream). See
 [Versioning & compatibility](docs/architecture.md#versioning--compatibility) and
 [CHANGELOG.md](CHANGELOG.md).

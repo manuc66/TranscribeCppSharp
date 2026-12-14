@@ -8,6 +8,38 @@ CLI follow the wrapper's SemVer, while the `TranscribeCppSharp.Native.*` runtime
 packages track the upstream
 [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp) version they bind to.
 
+## Unreleased
+
+### Upstream pin: transcribe.cpp v0.6.0
+
+The pin moves from v0.5.2 to v0.6.0 (commit `fcdf11ce`). The ABI changes: a new
+`transcribe_diarize_result` struct (ABI id 33), `transcribe_diarize_info` gains
+`supports_streaming`, `transcribe_model_load_params` gains `metadata_only` in former
+padding, `transcribe_run_params` gains a trailing `transcript_style`, and a new
+`transcribe_nemotron3_diar_diarize_ext` extension header is added. The C, Rust and
+generated .NET bindings are regenerated (171 functions, 49 structs, 20 enums), the five
+native archives are re-fetched and re-pinned, and the upstream catalog is re-pinned to
+v0.6.0 (85 models, adding the two Cohere Transcribe 2 models, GigaAM-v4, GigaAM
+Multilingual-v2, Nemotron-3-Diarization, and nemotron-labs-unified-asr-0.6b).
+
+Visible through the wrapper:
+
+- **Streaming diarization.** `DiarizeSession.BeginStream`, `Feed`, `Flush`, `Reset` and
+  `ReadResult` wrap the new push-audio stream (`DiarizeResult` carries `ProcessedMs`,
+  `SegmentCount` and the segments); `DiarizeSession.DiarizeInfo.SupportsStreaming` reports
+  whether a model supports it. Sortformer and Nemotron-3-Diarization serve it in the
+  pinned catalog, and `Flush` equals `Run` on the same audio.
+- **Metadata-only model loads.** `ModelLoadParamsBuilder.WithMetadataOnly` reads only the
+  GGUF header for introspection (roles, capabilities, info queries) with no weights or
+  backend; session creation is refused with `ErrInvalidArg`.
+- **Transcript style.** `RunParamsBuilder.WithTranscriptStyle(TranscriptStyle)` selects
+  DEFAULT / VERBATIM / CLEAN; `Feature.FeatureTranscriptStyle` probes support.
+- **Nemotron-3-Diarization extension.** `Nemotron3DiarDiarizeExtBuilder` and
+  `DiarizeParamsBuilder.WithNemotron3DiarExt` select the streaming preset.
+- **Upstream fixes carried:** GigaAM-v4/Multilingual-v2, Parakeet quantized 2-D pointwise
+  convs, Cohere Transcribe 2, Parakeet buffered-stream tuple validation, language alias and
+  implicit-detection fixes, and CUDA batch flash-mask clamping.
+
 ## [0.5.0] - wrapper release
 
 ### Upstream pin: transcribe.cpp v0.5.2
@@ -2229,7 +2261,8 @@ Wrapper SemVer baseline. This release binds to **transcribe.cpp v0.1.3**.
 
 ## Upstream version history (transcribe.cpp)
 
-- **v0.5.2** — current version packaged by this project (wrapper 0.5.0).
+- **v0.6.0** — current version packaged by this project (unreleased wrapper 0.6.0).
+- **v0.5.2** — packaged by wrapper 0.5.0.
 - **v0.4.2** — packaged by wrapper 0.4.4.
 - **v0.2.4** — packaged by earlier 0.2.x/0.3.x releases.
 - **v0.2.3** — packaged by 0.2.0 and 0.3.0.

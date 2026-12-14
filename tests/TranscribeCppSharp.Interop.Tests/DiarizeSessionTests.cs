@@ -37,6 +37,7 @@ public class DiarizeSessionTests
         var info = model.GetDiarizeInfo();
         Assert.Equal(16000, info.SampleRate);
         Assert.Equal(4, info.MaxSpeakers);
+        Assert.True(info.SupportsStreaming);
     }
 
     [SkippableFact]

@@ -27,7 +27,7 @@ public class UpstreamCatalogEmbeddingTests
         Assert.NotNull(stream);
 
         using var zip = new ZipArchive(stream!, ZipArchiveMode.Read);
-        Assert.Equal(79, zip.Entries.Count(e => !string.IsNullOrEmpty(e.Name)));
+        Assert.Equal(85, zip.Entries.Count(e => !string.IsNullOrEmpty(e.Name)));
     }
 
     [Fact]
