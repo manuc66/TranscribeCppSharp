@@ -168,7 +168,7 @@ result, not the prose.
 ## Mutation testing
 
 [Stryker.NET](https://stryker-mutator.io/docs/stryker-net/) is pinned as a local
-tool in `.config/dotnet-tools.json`. There are five scopes:
+tool in `.config/dotnet-tools.json`. There are six scopes:
 
 - `tests/TranscribeCppSharp.Interop.Tests/stryker-config.json` mutates the four
   pure wrapper files (`WindowPlanner`, `TranscriptMerger`, `PcmExtensions`,
@@ -179,6 +179,12 @@ tool in `.config/dotnet-tools.json`. There are five scopes:
   `TranscribeCppSharp.Cli.csproj`;
 - `tests/TranscribeCppSharp.Interop.Tests/stryker-cli-options-config.json`
   mutates `CliOptions.cs` (argument parsing, including `--transcript-style`);
+- `tests/TranscribeCppSharp.UI.Tests/stryker-options-config.json` mutates
+  `Services/ModelCapabilityProbe.cs` (option visibility and the capability
+  probe). The UI suite is xUnit v3, so this scope must use the MTP test runner
+  (`"test-runner": "mtp"`): the default VsTest runner does not activate
+  mutations under xUnit v3 (stryker-net#3920/#3117) and reports every mutant as
+  surviving. It also needs the test models fetched by the integration script;
 - `tests/TranscribeCppSharp.Voiceprint.Tests/stryker-config.json` mutates the
   pure voiceprint core (matcher, tracker, snippet/quality, JSON stores);
 - `tests/TranscribeCppSharp.Interop.Tests/stryker-io-config.json` mutates the
@@ -195,6 +201,8 @@ dotnet stryker
 dotnet stryker --config-file stryker-cli-config.json
 dotnet stryker --config-file stryker-cli-options-config.json
 dotnet stryker --config-file stryker-io-config.json
+cd ../TranscribeCppSharp.UI.Tests
+dotnet stryker --config-file stryker-options-config.json
 cd ../TranscribeCppSharp.Voiceprint.Tests
 dotnet stryker
 ```
@@ -306,7 +314,7 @@ parsing is upstream's.
 
 `ci.yml` runs the example and property tests on Linux, macOS and Windows, plus
 the integration tests that need the native library and models. `mutation.yml`
-runs all five Stryker scopes weekly and on demand, on Linux only, and uploads
+runs the five model-free Stryker scopes weekly and on demand, on Linux only, and uploads
 the reports. The mutation job is intentionally not a pull-request gate: a 4–6
 minute run per pull request buys little over running it on a schedule, and a
 falling score is a prompt to look, not a build failure.

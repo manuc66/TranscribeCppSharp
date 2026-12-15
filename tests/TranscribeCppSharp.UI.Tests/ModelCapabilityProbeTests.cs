@@ -45,4 +45,34 @@ public class ModelCapabilityProbeTests
         Assert.Contains("en", snapshot.Languages);
         Assert.Contains(Feature.FeatureVocabulary, snapshot.Features);
     }
+
+    [Fact]
+    public void Probe_NonAsrModel_LeavesAsrCapabilitiesEmpty()
+    {
+        string modelPath = Path.Combine(
+            RepoRoot, "test-models", "diar_streaming_sortformer_4spk-v2.1-Q8_0.gguf");
+        if (!File.Exists(modelPath))
+        {
+            Assert.Skip("Sortformer test model not present.");
+            return;
+        }
+
+        ModelCapabilitySnapshot snapshot = ModelCapabilityProbe.Probe(modelPath);
+
+        Assert.True(snapshot.Roles.HasFlag(TranscribeRole.Diarize));
+        Assert.False(snapshot.Roles.HasFlag(TranscribeRole.Asr));
+        Assert.False(snapshot.SupportsTranslate);
+        Assert.False(snapshot.SupportsLanguageDetect);
+        Assert.False(snapshot.SupportsStreaming);
+        Assert.False(snapshot.SupportsSpecDecode);
+        Assert.Empty(snapshot.Languages);
+        Assert.Empty(snapshot.TranslateTargetLanguages);
+        Assert.Equal(TimestampKind.TimestampsNone, snapshot.MaxTimestampKind);
+    }
+
+    [Fact]
+    public void Probe_EmptyPath_Throws()
+    {
+        Assert.Throws<ArgumentException>(() => ModelCapabilityProbe.Probe(""));
+    }
 }
