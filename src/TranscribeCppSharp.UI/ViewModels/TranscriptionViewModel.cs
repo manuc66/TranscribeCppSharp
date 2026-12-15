@@ -1517,7 +1517,6 @@ public partial class TranscriptionViewModel : ObservableObject
         UpdateMemoryWarning();
     }
 
-
     partial void OnAudioPathChanged(string value)
     {
         OnPropertyChanged(nameof(HasAudioFile));
@@ -1554,7 +1553,6 @@ public partial class TranscriptionViewModel : ObservableObject
         OnPropertyChanged(nameof(RunBlockedReason));
         OnPropertyChanged(nameof(HasRunBlockedReason));
     }
-
 
     partial void OnLabelSpeakersChanged(bool value)
     {
@@ -1601,7 +1599,6 @@ public partial class TranscriptionViewModel : ObservableObject
     partial void OnPauseThresholdSecondsChanged(int value) => PersistExportOptions();
 
     partial void OnTimestampIntervalSecondsChanged(int value) => PersistExportOptions();
-
 
     [RelayCommand]
     private async System.Threading.Tasks.Task BrowseAudioAsync()
@@ -2694,5 +2691,4 @@ public partial class TranscriptionViewModel : ObservableObject
 
         return sb.ToString();
     }
-
 }

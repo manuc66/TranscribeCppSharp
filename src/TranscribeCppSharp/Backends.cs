@@ -184,6 +184,7 @@ public static class Backends
     /// Resolve metadata for a runtime-owned device handle (e.g. from
     /// <see cref="Model.Device"/>). Returns null when handle is zero.
     /// </summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
     public static BackendDevice? GetDeviceInfo(IntPtr handle)
     {
         if (handle == IntPtr.Zero)

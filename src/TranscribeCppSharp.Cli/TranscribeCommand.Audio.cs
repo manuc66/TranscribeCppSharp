@@ -369,5 +369,4 @@ internal static partial class TranscribeCommand
 
     /// <summary>The planned windows plus the two numbers the report header and summary need.</summary>
     private sealed record WindowRun(IReadOnlyList<AudioWindow> Windows, long TotalSamples, int WindowSeconds);
-
 }

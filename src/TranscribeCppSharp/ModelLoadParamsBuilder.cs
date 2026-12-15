@@ -30,6 +30,17 @@ public sealed class ModelLoadParamsBuilder : IDisposable
     }
 
     /// <summary>
+    /// Whether to memory-map the model file instead of reading it into memory.
+    /// Defaults to <see langword="true"/> in native transcribe.cpp; the
+    /// <c>TRANSCRIBE_NO_MMAP</c> environment variable can override it.
+    /// </summary>
+    public ModelLoadParamsBuilder WithNoMmap(bool noMmap = true)
+    {
+        @params.noMmap = noMmap;
+        return this;
+    }
+
+    /// <summary>
     /// Load only the model metadata: the GGUF header (key/values and tensor
     /// infos), with no tensor data, backend or weight memory. Introspection
     /// calls (<see cref="Model.Roles"/>,
@@ -73,7 +84,10 @@ public sealed class ModelLoadParamsBuilder : IDisposable
         return this;
     }
 
+    internal bool MetadataOnly => @params.metadataOnly;
+
     /// <summary>Select an exact compute device by its runtime-owned handle.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
     public ModelLoadParamsBuilder WithDevice(IntPtr deviceHandle)
     {
         @params.device = deviceHandle;

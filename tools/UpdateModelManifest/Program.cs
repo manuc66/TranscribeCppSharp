@@ -253,7 +253,6 @@ static string UpstreamName(string alias)
         _ => alias,
     };
 
-
 /// <summary>
 /// Reads a model card's <c>language</c> list out of an existing manifest.
 /// </summary>

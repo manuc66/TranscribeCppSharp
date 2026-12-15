@@ -343,5 +343,4 @@ public partial class TranscriptionViewModel
 
         return languages.Contains(language, StringComparer.Ordinal);
     }
-
 }

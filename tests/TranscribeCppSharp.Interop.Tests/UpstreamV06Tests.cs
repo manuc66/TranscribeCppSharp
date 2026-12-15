@@ -116,6 +116,8 @@ public class UpstreamV06Tests
             TestConfig.ModelPath,
             p => p.WithBackend(BackendRequest.BackendCpu).WithMetadataOnly());
 
+        Assert.False(full.IsMetadataOnly);
+        Assert.True(metadata.IsMetadataOnly);
         Assert.Equal(full.Roles, metadata.Roles);
         var fullCaps = full.GetCapabilities();
         var metadataCaps = metadata.GetCapabilities();
@@ -192,6 +194,8 @@ public class UpstreamV06Tests
 
         using var model = Model.Load(SortformerPath, p => p.WithBackend(BackendRequest.BackendCpu));
         Assert.True(model.GetDiarizeInfo().SupportsStreaming);
+        Assert.True(model.AcceptsExtKind(ExtSlot.ExtSlotDiarizeRun, ExtensionKind.SortformerDiarize));
+        Assert.False(model.AcceptsExtKind(ExtSlot.ExtSlotDiarizeRun, ExtensionKind.Nemotron3DiarDiarize));
     }
 
     [SkippableFact]
@@ -247,7 +251,6 @@ public class UpstreamV06Tests
         Assert.Equal(end.SegmentCount, end.Segments.Count);
     }
 
-
     [SkippableFact]
     public void CohereV2_ReportsTranscriptStyle_AndHonorsVerbatimAndClean()
     {
@@ -270,7 +273,6 @@ public class UpstreamV06Tests
         Assert.Contains("country", clean.FullText, StringComparison.OrdinalIgnoreCase);
         // Upstream documents that DEFAULT resolves to VERBATIM for cohere_v2.
         Assert.Equal(verbatim.FullText, byDefault.FullText);
-
     }
 
     [SkippableFact]

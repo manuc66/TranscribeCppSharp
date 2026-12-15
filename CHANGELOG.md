@@ -45,6 +45,12 @@ Visible through the wrapper:
   `gigaam-multilingual-v2-e2e-rnnt`, `nemotron-labs-unified-asr-0.6b`), bringing it to
   84 curated models; `phonon-2` stays out because its HuggingFace repository returns 401.
   The UI labels and filters the new `turn` role.
+- **Client-surface polish.** `Model.Load` no longer initializes backends for a
+  `metadata_only` load, and `Model.IsMetadataOnly` exposes the load mode;
+  `ModelLoadParamsBuilder.WithNoMmap` covers the existing upstream `no_mmap` field;
+  `ExtensionKind` gives typed FourCC values for `Model.AcceptsExtKind`, while the raw
+  `IntPtr` device/extension helpers are hidden from IntelliSense and guarded by a
+  public-surface reflection test.
 - **Adapted-model coverage.** New tests run against real pinned models: Cohere
   Transcribe 2 Nano Q4_K_M for `TRANSCRIPT_STYLE` (including disfluency removal) and
   Nemotron-3-Diarization Q8_0 for the N3DD extension and streaming (`Flush == Run`,
