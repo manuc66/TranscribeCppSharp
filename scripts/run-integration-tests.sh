@@ -144,6 +144,28 @@ fetch_verified \
     "b44d5ce86b6d45e53284b134b498d3f785c873e36cdc41befe848f00f68620b8" \
     "SAVA end-of-turn + VAD streaming Q8_0 (~28.5 MB)"
 
+# The v0.6 surface has its own adapted models: Cohere Transcribe 2 Nano carries
+# TRANSCRIPT_STYLE, and Nemotron-3-Diarization carries the N3DD streaming ext.
+fetch_verified \
+    "https://huggingface.co/handy-computer/cohere-transcribe-2.0-nano-gguf/resolve/e964315c3683c5c767418452ccce0819f455ac11/cohere-transcribe-2.0-nano-Q4_K_M.gguf" \
+    "$MODEL_DIR/cohere-transcribe-2.0-nano-Q4_K_M.gguf" \
+    "96685bb54510d43e6cd7c729d02931a232466721cc4de3cec5d5d4f3438bcf81" \
+    "Cohere Transcribe 2 Nano Q4_K_M (~335 MB)"
+
+fetch_verified \
+    "https://huggingface.co/handy-computer/Nemotron-3-Diarization-gguf/resolve/dfb4385f5adcd8a108821404b787dbf3835b4590/Nemotron-3-Diarization-Q8_0.gguf" \
+    "$MODEL_DIR/Nemotron-3-Diarization-Q8_0.gguf" \
+    "8bb6dbb3de10c94f2b413e83e0219f6a7c4a86e3a9be3074e2b46e17b9770028" \
+    "Nemotron-3-Diarization Q8_0 (~109 MB)"
+
+# The unified Parakeet checkpoint carries v0.6's chunked-attention buffered
+# streaming rules (off-menu tuples accepted, chunk >= 1 frame, 120 s window cap).
+fetch_verified \
+    "https://huggingface.co/handy-computer/nemotron-labs-unified-asr-0.6b-gguf/resolve/b4e9896606dea32ab54d35ad8751e54864fb1af2/nemotron-labs-unified-asr-0.6b-Q4_K_M.gguf" \
+    "$MODEL_DIR/nemotron-labs-unified-asr-0.6b-Q4_K_M.gguf" \
+    "60135c7fea8cfcce6df60da3edfc2de7cd372238b6dc32f8308d1e1b78eb3e21" \
+    "nemotron-labs-unified-asr-0.6b Q4_K_M (~485 MB)"
+
 # Set library path for native library (the CopyNativeLib target also places the
 # libs in the app output dir, which the DllImportResolver checks first; these env
 # vars are a belt-and-braces fallback and are only meaningful on Unix).

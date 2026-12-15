@@ -78,6 +78,15 @@ public class ModelOptionVisibilityTests
             Snapshot(features: new[] { Feature.FeatureVocabulary })));
     }
 
+    [Fact]
+    public void TranscriptStyleShowsUnlessTheModelSaysItHasNone()
+    {
+        Assert.True(ModelOptionVisibility.ShowTranscriptStyle(null));
+        Assert.False(ModelOptionVisibility.ShowTranscriptStyle(Snapshot()));
+        Assert.True(ModelOptionVisibility.ShowTranscriptStyle(
+            Snapshot(features: new[] { Feature.FeatureTranscriptStyle })));
+    }
+
     /// <summary>
     /// The diarization picker is for a model that transcribes *and* can diarize. A
     /// model whose whole job is speaker turns runs the DIARIZE role, where there is
@@ -129,6 +138,7 @@ public class ModelOptionVisibilityTests
         Assert.False(ModelOptionVisibility.ShowParakeetExtensions(offlineParakeet));
 
         ModelCapabilitySnapshot streamingParakeet = Snapshot(architecture: "parakeet", streaming: true);
+        Assert.True(ModelOptionVisibility.ShowStreamingExtensions(streamingParakeet));
         Assert.True(ModelOptionVisibility.ShowParakeetExtensions(streamingParakeet));
         Assert.False(ModelOptionVisibility.ShowMoonshineExtensions(streamingParakeet));
 
@@ -139,6 +149,7 @@ public class ModelOptionVisibilityTests
 
         // Non-realtime Voxtral has a different architecture and does not stream.
         ModelCapabilitySnapshot voxtralRealtime = Snapshot(architecture: "voxtral_realtime", streaming: true);
+        Assert.True(ModelOptionVisibility.ShowStreamingExtensions(voxtralRealtime));
         Assert.True(ModelOptionVisibility.ShowVoxtralExtensions(voxtralRealtime));
         Assert.False(ModelOptionVisibility.ShowVoxtralExtensions(Snapshot(architecture: "voxtral")));
     }

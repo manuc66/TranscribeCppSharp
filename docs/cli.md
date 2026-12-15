@@ -94,6 +94,10 @@ Usage: transcribe <audio> [model] [options]
                  never falls back to another device
   --list-devices list the compute devices this build and machine can see
   --lang <code>  language code for the decoder (default: en)
+  --transcript-style <s>  ASR models that support it (e.g. Cohere \
+                         Transcribe 2): default, verbatim (keep fillers) or \
+                         clean (drop fillers, repetitions, false starts).
+                         Other models warn and keep their default
   --allowed <codes>  language-identification model only: comma-separated
                  codes to rank (e.g. en,fr,de); default is all labels
   --chunk <sec>  max per-transcription window in seconds (default: 300);
@@ -129,8 +133,8 @@ options were missing here and present in the tool — which is why the check exi
 model, a network or a download:
 
 ```
-ok    tool      0.5.0+bb8e6aa
-ok    native    transcribe.cpp 0.5.2 (af4ea6d)
+ok    tool      0.6.0+bb8e6aa
+ok    native    transcribe.cpp 0.6.0 (fcdf11c)
 ok    abi       RunParams and ModelLoadParams match the native library
 ok    ffmpeg    /usr/bin/ffmpeg
 warn  ffplay    not found on PATH; only the desktop app plays excerpts
@@ -163,6 +167,9 @@ Stated plainly, so nothing is implied:
   does batch, but that is a library API, not a tool flag.
 - **No interactive/streaming mode.** Each window is transcribed to completion;
   see [Real-time streaming](streaming.md) for the incremental library API.
+- **No streaming diarization or end-of-turn command.** A DIARIZE-role model runs
+  the whole file (though `DiarizeSession` has a push-audio stream in the library),
+  and TURN-role models are listed but not run by this tool.
 - **Blocking.** Transcription runs on the calling thread, as in the native
   library ([Concurrency](concurrency.md)).
 - **No GPU in CI.** The test suite does run the tool end to end — argument
@@ -205,7 +212,7 @@ unit tested without a model.
 
 ## What it supports
 
-76 curated model aliases across every family transcribe.cpp supports, on the GPU
+84 curated model aliases across every family transcribe.cpp supports, on the GPU
 by default, with speaker diarization and plain/WebVTT/JSON export. Which model
 families those are, and how their licenses differ, is on
 [Models](models.md#model-licenses).

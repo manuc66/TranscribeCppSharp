@@ -1,9 +1,9 @@
 name: Mutation testing
 
-# Diagnostic signal, not a pull-request gate. Stryker mutates four pure C#
-# files and replays the focused test selection for each mutant; that is a
-# 3-4 minute run, so it belongs on a schedule rather than on every PR. The
-# report is uploaded as an artifact, and the score is only a prompt to look.
+# Diagnostic signal, not a pull-request gate. Each Stryker scope mutates its
+# focused pure files and replays the focused test selection for each mutant, so
+# it belongs on a schedule rather than on every PR. The report is uploaded as an
+# artifact, and the score is only a prompt to look.
 #
 # The coverage mode is `off` on purpose: see docs/testing.md for the two
 # per-test modes that produced wrong results on this suite.
@@ -63,6 +63,10 @@ jobs:
       - name: Run Stryker (subtitles)
         working-directory: tests/TranscribeCppSharp.Interop.Tests
         run: dotnet stryker --config-file stryker-cli-config.json
+
+      - name: Run Stryker (CLI option parsing)
+        working-directory: tests/TranscribeCppSharp.Interop.Tests
+        run: dotnet stryker --config-file stryker-cli-options-config.json
 
       - name: Run Stryker (voiceprint)
         working-directory: tests/TranscribeCppSharp.Voiceprint.Tests

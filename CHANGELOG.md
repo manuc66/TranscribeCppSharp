@@ -8,6 +8,63 @@ CLI follow the wrapper's SemVer, while the `TranscribeCppSharp.Native.*` runtime
 packages track the upstream
 [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp) version they bind to.
 
+## Unreleased
+
+### Upstream pin: transcribe.cpp v0.6.0
+
+The pin moves from v0.5.2 to v0.6.0 (commit `fcdf11ce`). The ABI changes: a new
+`transcribe_diarize_result` struct (ABI id 33), `transcribe_diarize_info` gains
+`supports_streaming`, `transcribe_model_load_params` gains `metadata_only` in former
+padding, `transcribe_run_params` gains a trailing `transcript_style`, and a new
+`transcribe_nemotron3_diar_diarize_ext` extension header is added. The C, Rust and
+generated .NET bindings are regenerated (171 functions, 49 structs, 20 enums), the five
+native archives are re-fetched and re-pinned, and the upstream catalog is re-pinned to
+v0.6.0 (85 models, adding the two Cohere Transcribe 2 models, GigaAM-v4, GigaAM
+Multilingual-v2, Nemotron-3-Diarization, and nemotron-labs-unified-asr-0.6b).
+
+Visible through the wrapper:
+
+- **Streaming diarization.** `DiarizeSession.BeginStream`, `Feed`, `Flush`, `Reset` and
+  `ReadResult` wrap the new push-audio stream (`DiarizeResult` carries `ProcessedMs`,
+  `SegmentCount` and the segments); `DiarizeSession.DiarizeInfo.SupportsStreaming` reports
+  whether a model supports it. Sortformer and Nemotron-3-Diarization serve it in the
+  pinned catalog, and `Flush` equals `Run` on the same audio.
+- **Metadata-only model loads.** `ModelLoadParamsBuilder.WithMetadataOnly` reads only the
+  GGUF header for introspection (roles, capabilities, info queries) with no weights or
+  backend; session creation is refused with `ErrInvalidArg`.
+- **Transcript style.** `RunParamsBuilder.WithTranscriptStyle(TranscriptStyle)` selects
+  DEFAULT / VERBATIM / CLEAN; `Feature.FeatureTranscriptStyle` probes support.
+- **Nemotron-3-Diarization extension.** `Nemotron3DiarDiarizeExtBuilder` and
+  `DiarizeParamsBuilder.WithNemotron3DiarExt` select the streaming preset.
+- **Upstream fixes carried:** GigaAM-v4/Multilingual-v2, Parakeet quantized 2-D pointwise
+  convs, Cohere Transcribe 2, Parakeet buffered-stream tuple validation, language alias and
+  implicit-detection fixes, and CUDA batch flash-mask clamping.
+- **Model manifest completed.** `models.json` gains the 8 missing aliases from the 0.5.2
+  and 0.6.0 catalogs (`smart-turn-v3.2`, `sava`, `Nemotron-3-Diarization`,
+  `cohere-transcribe-2.0`, `cohere-transcribe-2.0-nano`, `gigaam-v4-e2e-rnnt`,
+  `gigaam-multilingual-v2-e2e-rnnt`, `nemotron-labs-unified-asr-0.6b`), bringing it to
+  84 curated models; `phonon-2` stays out because its HuggingFace repository returns 401.
+  The UI labels and filters the new `turn` role.
+- **Client-surface polish.** `Model.Load` no longer initializes backends for a
+  `metadata_only` load, and `Model.IsMetadataOnly` exposes the load mode;
+  `ModelLoadParamsBuilder.WithNoMmap` covers the existing upstream `no_mmap` field;
+  `ExtensionKind` gives typed FourCC values for `Model.AcceptsExtKind`, while the raw
+  `IntPtr` device/extension helpers are hidden from IntelliSense and guarded by a
+  public-surface reflection test.
+- **Adapted-model coverage.** New tests run against real pinned models: Cohere
+  Transcribe 2 Nano Q4_K_M for `TRANSCRIPT_STYLE` (including disfluency removal) and
+  Nemotron-3-Diarization Q8_0 for the N3DD extension and streaming (`Flush == Run`,
+  presets, `metadata_only`); `scripts/run-integration-tests.sh` fetches both with pinned
+  revisions and SHA-256.
+- **0.6 follow-up coverage.** `--transcript-style` is wired in the CLI and the transcript
+  style picker is in the UI; the UI capability probe now loads models with
+  `metadata_only`; language-gate, truncated-header `metadata_only`, streaming
+  cancellation (including mid-feed abort) and all Nemotron presets are tested against
+  real models. A fourth adapted model (nemotron-labs-unified-asr-0.6b Q4_K_M) verifies
+  the buffered Parakeet v0.6 rules: off-menu tuple accepted, zero chunk rejected,
+  120 s window cap and `< -1` sentinel rejection. The `WithLanguage` documentation
+  reflects 0.6 hints/aliases.
+
 ## [0.5.0] - wrapper release
 
 ### Upstream pin: transcribe.cpp v0.5.2
@@ -2229,7 +2286,8 @@ Wrapper SemVer baseline. This release binds to **transcribe.cpp v0.1.3**.
 
 ## Upstream version history (transcribe.cpp)
 
-- **v0.5.2** — current version packaged by this project (wrapper 0.5.0).
+- **v0.6.0** — current version packaged by this project (unreleased wrapper 0.6.0).
+- **v0.5.2** — packaged by wrapper 0.5.0.
 - **v0.4.2** — packaged by wrapper 0.4.4.
 - **v0.2.4** — packaged by earlier 0.2.x/0.3.x releases.
 - **v0.2.3** — packaged by 0.2.0 and 0.3.0.

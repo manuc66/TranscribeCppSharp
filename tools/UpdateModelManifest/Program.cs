@@ -244,10 +244,14 @@ static async Task EnrichFromCatalogAsync(string zipPath, string outPath)
         $"Wrote {existing.Models.Count} models to {outPath} ({matched} enriched from upstream).");
 }
 
-/// <summary>Our alias, as upstream spells it. Only one of the seventy-two differs.</summary>
+/// <summary>Our alias, as upstream spells it. Two aliases differ in case or punctuation.</summary>
 static string UpstreamName(string alias)
-    => alias == "sensevoicesmall" ? "sensevoice-small" : alias;
-
+    => alias switch
+    {
+        "sensevoicesmall" => "sensevoice-small",
+        "nemotron-3-diarization" => "Nemotron-3-Diarization",
+        _ => alias,
+    };
 
 /// <summary>
 /// Reads a model card's <c>language</c> list out of an existing manifest.

@@ -29,7 +29,7 @@ public class CatalogPinningTests
         Assert.True(File.Exists(pinPath), $"missing {pinPath}");
 
         using JsonDocument pin = JsonDocument.Parse(File.ReadAllText(pinPath));
-        Assert.Equal("v0.5.2", pin.RootElement.GetProperty("tag").GetString());
+        Assert.Equal("v0.6.0", pin.RootElement.GetProperty("tag").GetString());
 
         // Same version as the native library this project binds, or the catalog
         // would describe models the pinned transcribe.cpp build has never seen.
@@ -85,13 +85,19 @@ public class CatalogPinningTests
     }
 
     /// <summary>
-    /// Our alias is derived from the repository name, upstream's is theirs, and one
-    /// of the seventy-two does not agree (<c>sensevoicesmall</c> vs
-    /// <c>sensevoice-small</c>). The join key in this project is the alias, so the
-    /// mapping is spelled out rather than guessed at each call site.
+    /// Our alias is derived from the repository name, upstream's is theirs, and two
+    /// do not agree (<c>sensevoicesmall</c> vs <c>sensevoice-small</c>,
+    /// <c>nemotron-3-diarization</c> vs <c>Nemotron-3-Diarization</c>). The join key
+    /// in this project is the alias, so the mapping is spelled out rather than
+    /// guessed at each call site.
     /// </summary>
     private static string UpstreamName(string alias)
-        => alias == "sensevoicesmall" ? "sensevoice-small" : alias;
+        => alias switch
+        {
+            "sensevoicesmall" => "sensevoice-small",
+            "nemotron-3-diarization" => "Nemotron-3-Diarization",
+            _ => alias,
+        };
 
     private static Dictionary<string, string> ReadSums()
     {

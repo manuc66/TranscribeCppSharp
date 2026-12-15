@@ -231,6 +231,10 @@ internal static partial class TranscribeCommand
             {
                 r.WithDiarize(options.Diarize);
                 r.WithLanguage(options.Language);
+                if (options.TranscriptStyle is { } style)
+                {
+                    r.WithTranscriptStyle(style);
+                }
             });
         }
         catch (TranscribeException ex)
@@ -365,5 +369,4 @@ internal static partial class TranscribeCommand
 
     /// <summary>The planned windows plus the two numbers the report header and summary need.</summary>
     private sealed record WindowRun(IReadOnlyList<AudioWindow> Windows, long TotalSamples, int WindowSeconds);
-
 }

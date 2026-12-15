@@ -265,6 +265,13 @@ public enum AbiStruct
     AbiTurnSessionParams = 30,
     AbiTurnParams = 31,
     AbiTurnResult = 32,
+
+    /// <summary>
+    /// <para>
+    /// include/transcribe/diarize.h
+    /// </para>
+    /// </summary>
+    AbiDiarizeResult = 33,
 }
 
 /// <summary>
@@ -461,6 +468,38 @@ public enum DiarizeMode
     DiarizeModeDefault = 0,
     DiarizeModeOff = 1,
     DiarizeModeOn = 2,
+}
+
+/// <summary>
+/// <para>
+/// Transcript style on the run params: whether the transcript keeps
+/// disfluencies (fillers such as "um" / "uh", repetitions, false starts)
+/// or removes them.
+/// </para>
+/// <para>
+/// Symmetric semantics to transcribe_pnc_mode / transcribe_itn_mode. Each
+/// family whose model takes the style as a decoding condition (e.g. a
+/// prompt slot) reads this field; families that do not ignore it. A
+/// non-DEFAULT value against a model for which
+/// transcribe_model_supports(model, TRANSCRIBE_FEATURE_TRANSCRIPT_STYLE)
+/// returns false emits a WARN and proceeds with the model's default
+/// behavior.
+/// </para>
+/// <para>
+/// DEFAULT (0): the family's shipped default (the style its reference
+/// implementation uses when none is given). Zero-init via
+/// transcribe_run_params_init() gives this value.
+/// <c>cohere_v2</c> resolves DEFAULT to VERBATIM.
+/// VERBATIM:    keep disfluencies: what was said, as said.
+/// CLEAN:       remove disfluencies: fillers, repetitions and false
+/// starts are dropped from the transcript.
+/// </para>
+/// </summary>
+public enum TranscriptStyle
+{
+    TranscriptStyleDefault = 0,
+    TranscriptStyleVerbatim = 1,
+    TranscriptStyleClean = 2,
 }
 
 /// <summary>
@@ -678,6 +717,12 @@ public enum Role
 /// TRANSCRIPT_PREFIX    transcribe_run_params::prefix is honored.
 /// </para>
 /// <para>
+/// TRANSCRIPT_STYLE     transcribe_run_params::transcript_style selects
+/// a verbatim or a clean transcript. Non-DEFAULT
+/// transcript_style against a model where this
+/// returns false emits a WARN and proceeds.
+/// </para>
+/// <para>
 /// Returns false on NULL model or unknown feature enum.
 /// </para>
 /// </summary>
@@ -694,6 +739,7 @@ public enum Feature
     FeatureContextPrompt = 8,
     FeatureInstruct = 9,
     FeatureTranscriptPrefix = 10,
+    FeatureTranscriptStyle = 11,
 }
 
 /// <summary>
@@ -801,6 +847,41 @@ public enum StreamCommitPolicy
     StreamCommitAuto = 0,
     StreamCommitOnFinalize = 1,
     StreamCommitStablePrefix = 2,
+}
+
+/// <summary>
+/// <para>
+/// Streaming operating point (latency / accuracy trade-off).
+/// </para>
+/// <para>
+/// The model processes audio in fixed chunks with a fixed lookahead and
+/// carries speaker identity across chunks in a bounded cache. Each named
+/// preset is a jointly-tuned bundle published on the upstream model card
+/// (chunk length, lookahead, FIFO and speaker-cache geometry); the menu is
+/// discrete, not a continuous latency dial. Latency = chunk + lookahead.
+/// </para>
+/// <para>
+/// DEFAULT             The GGUF-shipped configuration (= VERY_HIGH_LATENCY).
+/// VERY_HIGH_LATENCY   30.4 s (chunk 340 + lookahead 40 frames @ 80 ms).
+/// Highest accuracy; the offline operating point.
+/// LOW_LATENCY         1.04 s (chunk 9 + lookahead 4).
+/// VERY_LOW_LATENCY    0.64 s (chunk 6 + lookahead 2).
+/// ULTRA_LOW_LATENCY   0.32 s (chunk 3 + lookahead 1).
+/// </para>
+/// <para>
+/// Smaller chunks cost more compute per audio second (the whole speaker
+/// cache is re-encoded every chunk). Values outside the enum range are
+/// rejected by transcribe_diarize_run with TRANSCRIBE_ERR_INVALID_ARG before
+/// the previous result is cleared.
+/// </para>
+/// </summary>
+public enum Nemotron3DiarPreset
+{
+    NEMOTRON3DiarPresetDefault = 0,
+    NEMOTRON3DiarPresetVeryHighLatency = 1,
+    NEMOTRON3DiarPresetLowLatency = 2,
+    NEMOTRON3DiarPresetVeryLowLatency = 3,
+    NEMOTRON3DiarPresetUltraLowLatency = 4,
 }
 
 /// <summary>
@@ -1113,6 +1194,12 @@ public struct DeviceInfo
 /// Setting the TRANSCRIBE_NO_MMAP environment variable (to anything
 /// but "0") forces no_mmap for every load in the process.
 /// </para>
+/// <para>
+/// metadata_only: reads only the GGUF header; info calls answer as after a full
+/// load, session inits refuse it (INVALID_ARG). A legacy .bin must be
+/// complete (tensor table checked, bytes not read). Uses former
+/// padding: initialise with transcribe_model_load_params_init.
+/// </para>
 /// </summary>
 [StructLayout(LayoutKind.Sequential, Pack = 8)]
 public struct ModelLoadParams
@@ -1122,6 +1209,8 @@ public struct ModelLoadParams
     public IntPtr device;
     [MarshalAs(UnmanagedType.I1)]
     public bool noMmap;
+    [MarshalAs(UnmanagedType.I1)]
+    public bool metadataOnly;
 }
 
 /// <summary>
@@ -1218,8 +1307,25 @@ public struct SessionParams
 /// behavior.
 /// </para>
 /// <para>
+/// transcript_style: verbatim / clean transcript style. See
+/// transcribe_transcript_style. DEFAULT is always safe.
+/// Non-DEFAULT values against models for which
+/// transcribe_model_supports(model,
+/// TRANSCRIBE_FEATURE_TRANSCRIPT_STYLE) is false emit a WARN
+/// and proceed with the model's default behavior. Appended
+/// after <c>prefix</c>: a caller built against an older header
+/// (smaller struct_size) gets DEFAULT.
+/// </para>
+/// <para>
 /// language:        source language hint as a BCP-47-ish short code, or
 /// NULL to autodetect (only if the model supports it).
+/// When the model advertises languages, the hint must be
+/// one of them or an alias the family accepts without
+/// advertising (region forms of an advertised code, e.g.
+/// "en-US" for "en", or "auto" on models with an explicit
+/// language-agnostic mode, equivalent to NULL there);
+/// anything else fails with
+/// TRANSCRIBE_ERR_UNSUPPORTED_LANGUAGE.
 /// </para>
 /// <para>
 /// target_language: target language for translation tasks, or NULL.
@@ -1307,6 +1413,7 @@ public struct RunParams
     public int nVocabulary;
     public IntPtr prompt;
     public IntPtr prefix;
+    public TranscriptStyle transcriptStyle;
 }
 
 /// <summary>
@@ -1356,9 +1463,14 @@ public struct Capabilities
     /// </para>
     /// <para>
     /// supports_language_detect: gates the languages[] array's role.
-    /// False means the autodetect path is unavailable; the listed
-    /// languages (if any) are still the model's supported set when
-    /// the caller passes a hint via transcribe_run_params::language.
+    /// True means the model transcribes any listed language without
+    /// a hint (language NULL). It does not promise that
+    /// transcribe_detected_language reports the language: families
+    /// that detect implicitly (parakeet v3, nemotron-labs-unified)
+    /// leave it empty. False means the autodetect path is
+    /// unavailable; the listed languages (if any) are still the
+    /// model's supported set when the caller passes a hint via
+    /// transcribe_run_params::language.
     /// </para>
     /// <para>
     /// supports_translate: gates TRANSCRIBE_TASK_TRANSLATE on
@@ -1878,6 +1990,14 @@ public struct DiarizeInfo
     public ulong structSize;
     public int sampleRate;
     public int maxSpeakers;
+
+    /// <summary>
+    /// <para>
+    /// false: transcribe_diarize_stream_* return NOT_IMPLEMENTED
+    /// </para>
+    /// </summary>
+    [MarshalAs(UnmanagedType.I1)]
+    public bool supportsStreaming;
 }
 
 [StructLayout(LayoutKind.Sequential, Pack = 8)]
@@ -1892,6 +2012,26 @@ public struct DiarizeParams
 {
     public ulong structSize;
     public IntPtr /* transcribe_ext */ family;
+}
+
+/// <summary>
+/// <para>
+/// Summary of the last run, begin, feed or flush.
+/// </para>
+/// </summary>
+[StructLayout(LayoutKind.Sequential, Pack = 8)]
+public struct DiarizeResult
+{
+    public ulong structSize;
+
+    /// <summary>
+    /// <para>
+    /// Audio covered by final output; the clip length after run or flush.
+    /// During a stream a segment with t1_ms == processed_ms is still open.
+    /// </para>
+    /// </summary>
+    public long processedMs;
+    public int nSegments;
 }
 
 /// <summary>
@@ -2007,6 +2147,19 @@ public struct MoonshineStreamingStreamExt
 
 /// <summary>
 /// <para>
+/// transcribe_diarize_params::family: the operating point for
+/// transcribe_diarize_run.
+/// </para>
+/// </summary>
+[StructLayout(LayoutKind.Sequential, Pack = 8)]
+public struct Nemotron3DiarDiarizeExt
+{
+    public Ext ext;
+    public Nemotron3DiarPreset preset;
+}
+
+/// <summary>
+/// <para>
 /// Cache-aware streaming knob (nemotron-speech-streaming-en-0.6b).
 /// </para>
 /// <para>
@@ -2049,10 +2202,11 @@ public struct ParakeetStreamExt
 
 /// <summary>
 /// <para>
-/// Chunked-attention (buffered) streaming knob (parakeet-unified-en-0.6b).
+/// Chunked-attention (buffered) streaming knob (parakeet-unified-en-0.6b,
+/// nemotron-labs-unified-asr-0.6b).
 /// </para>
 /// <para>
-/// parakeet-unified-en-0.6b is trained with chunked_limited_with_rc
+/// The unified models are trained with chunked_limited_with_rc
 /// attention over a menu of (left, chunk, right) context tuples
 /// expressed in 80ms encoder frames. The user picks the active tuple at
 /// stream_begin time; the encoder re-runs over each new
@@ -2068,18 +2222,25 @@ public struct ParakeetStreamExt
 /// which the published WER numbers correspond to.
 /// &lt; -1   caller bug; transcribe_stream_begin returns
 /// TRANSCRIBE_ERR_INVALID_ARG.
-/// 0      a legitimate requested value when 0 frames is in the model's
-/// menu for that field. Not all fields admit 0.
+/// 0      a legitimate requested value for left and right; the chunk
+/// must be at least one encoder frame.
 /// > 0    must be an exact positive multiple of the encoder frame size
 /// (80 ms for every shipped FastConformer streaming variant).
 /// A value that does not divide the frame returns
 /// TRANSCRIBE_ERR_INVALID_ARG; the runtime never silently floors.
 /// </para>
 /// <para>
-/// After per-field resolution the (L, C, R) frame tuple is validated
-/// against the model's training menu
-/// (stt.parakeet.encoder.att_chunk_{left,chunk,right}_choices); tuples
-/// outside the menu return TRANSCRIBE_ERR_INVALID_ARG.
+/// Any resolved tuple with left >= 0, chunk >= 1 and right >= 0 frames
+/// is accepted (chunk = 0 returns TRANSCRIBE_ERR_INVALID_ARG), up to a
+/// window cap: every chunk re-encodes the whole left + chunk + right
+/// window with full attention, so a window longer than 120 s of audio
+/// (the offline full-attention limit) returns TRANSCRIBE_ERR_INVALID_ARG. The
+/// model's training menu
+/// (stt.parakeet.encoder.att_chunk_{left,chunk,right}_choices) only
+/// supplies the defaults; a tuple outside it runs as requested and is
+/// reported with an INFO log line, matching NeMo's buffered loop, which
+/// takes any context and whose model cards recommend off-menu rows
+/// (e.g. 70/2/5 frames for 0.56 s latency).
 /// </para>
 /// </summary>
 [StructLayout(LayoutKind.Sequential, Pack = 8)]
@@ -2573,9 +2734,9 @@ internal static class AbiLayout
         ("Ext", 16, 8, [("size", 0), ("kind", 8)]),
         ("BackendInitParams", 24, 8, [("structSize", 0), ("artifactDir", 8), ("allowedBackends", 16)]),
         ("DeviceInfo", 72, 8, [("structSize", 0), ("name", 8), ("description", 16), ("kind", 24), ("deviceId", 32), ("memoryTotal", 40), ("memoryFree", 48), ("deviceType", 56), ("deviceUuid", 64)]),
-        ("ModelLoadParams", 32, 8, [("structSize", 0), ("backend", 8), ("device", 16), ("noMmap", 24)]),
+        ("ModelLoadParams", 32, 8, [("structSize", 0), ("backend", 8), ("device", 16), ("noMmap", 24), ("metadataOnly", 25)]),
         ("SessionParams", 24, 8, [("structSize", 0), ("nThreads", 8), ("kvType", 12), ("nCtx", 16)]),
-        ("RunParams", 104, 8, [("structSize", 0), ("task", 8), ("timestamps", 12), ("pnc", 16), ("itn", 20), ("diarize", 24), ("language", 32), ("targetLanguage", 40), ("keepSpecialTags", 48), ("family", 56), ("specKDrafts", 64), ("vocabulary", 72), ("nVocabulary", 80), ("prompt", 88), ("prefix", 96)]),
+        ("RunParams", 112, 8, [("structSize", 0), ("task", 8), ("timestamps", 12), ("pnc", 16), ("itn", 20), ("diarize", 24), ("language", 32), ("targetLanguage", 40), ("keepSpecialTags", 48), ("family", 56), ("specKDrafts", 64), ("vocabulary", 72), ("nVocabulary", 80), ("prompt", 88), ("prefix", 96), ("transcriptStyle", 104)]),
         ("Capabilities", 56, 8, [("structSize", 0), ("nativeSampleRate", 8), ("nLanguages", 12), ("languages", 16), ("maxTimestampKind", 24), ("supportsLanguageDetect", 28), ("supportsTranslate", 29), ("supportsStreaming", 30), ("supportsSpecDecode", 31), ("maxAudioMs", 32), ("nTranslateTargetLanguages", 40), ("translateTargetLanguages", 48)]),
         ("SessionLimits", 32, 8, [("structSize", 0), ("effectiveNCtx", 8), ("effectiveMaxAudioMs", 16), ("maxKvBytes", 24)]),
         ("StreamParams", 24, 8, [("structSize", 0), ("family", 8), ("commitPolicy", 16), ("stablePrefixAgreementN", 20)]),
@@ -2586,15 +2747,17 @@ internal static class AbiLayout
         ("Word", 48, 8, [("structSize", 0), ("t0Ms", 8), ("t1Ms", 16), ("segIndex", 24), ("firstToken", 28), ("nTokens", 32), ("text", 40)]),
         ("Token", 48, 8, [("structSize", 0), ("id", 8), ("p", 12), ("t0Ms", 16), ("t1Ms", 24), ("segIndex", 32), ("wordIndex", 36), ("text", 40)]),
         ("SpeakerSegment", 32, 8, [("structSize", 0), ("t0Ms", 8), ("t1Ms", 16), ("speakerId", 24), ("p", 28)]),
-        ("DiarizeInfo", 16, 8, [("structSize", 0), ("sampleRate", 8), ("maxSpeakers", 12)]),
+        ("DiarizeInfo", 24, 8, [("structSize", 0), ("sampleRate", 8), ("maxSpeakers", 12), ("supportsStreaming", 16)]),
         ("DiarizeSessionParams", 16, 8, [("structSize", 0), ("nThreads", 8)]),
         ("DiarizeParams", 16, 8, [("structSize", 0), ("family", 8)]),
+        ("DiarizeResult", 24, 8, [("structSize", 0), ("processedMs", 8), ("nSegments", 16)]),
         ("LangidInfo", 24, 8, [("structSize", 0), ("sampleRate", 8), ("nLabels", 12), ("minAudioMs", 16), ("maxAudioMs", 20)]),
         ("LangidSessionParams", 16, 8, [("structSize", 0), ("nThreads", 8)]),
         ("LangidParams", 24, 8, [("structSize", 0), ("allowed", 8), ("nAllowed", 16)]),
         ("LangidResult", 16, 8, [("structSize", 0), ("nCandidates", 8), ("allowedMass", 12)]),
         ("LangidCandidate", 40, 8, [("structSize", 0), ("index", 8), ("code", 16), ("name", 24), ("p", 32), ("logit", 36)]),
         ("MoonshineStreamingStreamExt", 24, 8, [("ext", 0), ("minDecodeIntervalMs", 16)]),
+        ("Nemotron3DiarDiarizeExt", 24, 8, [("ext", 0), ("preset", 16)]),
         ("ParakeetStreamExt", 24, 8, [("ext", 0), ("attContextRight", 16)]),
         ("ParakeetBufferedStreamExt", 32, 8, [("ext", 0), ("leftMs", 16), ("chunkMs", 20), ("rightMs", 24)]),
         ("SortformerDiarizeExt", 24, 8, [("ext", 0), ("preset", 16)]),
@@ -3799,8 +3962,9 @@ internal static partial class NativeMethods
     /// </item>
     /// <item>
     /// <description>
-    /// the model does not support language detection (English-only
-    /// Whispers, families without an LID head), or
+    /// the model does not report a detected language (English-only
+    /// Whispers, families without an LID head or language tags, even
+    /// when supports_language_detect is true), or
     /// </description>
     /// </item>
     /// <item>
@@ -3986,6 +4150,9 @@ internal static partial class NativeMethods
     [LibraryImport(LibName, EntryPoint = "transcribe_diarize_params_init", StringMarshalling = StringMarshalling.Utf8)]
     public static partial void DiarizeParamsInit(IntPtr /* transcribe_diarize_params */ @params);
 
+    [LibraryImport(LibName, EntryPoint = "transcribe_diarize_result_init", StringMarshalling = StringMarshalling.Utf8)]
+    public static partial void DiarizeResultInit(IntPtr /* transcribe_diarize_result */ @out);
+
     /// <summary>
     /// <para>
     /// UNSUPPORTED_ROLE when the model does not serve TRANSCRIBE_ROLE_DIARIZE.
@@ -4013,7 +4180,7 @@ internal static partial class NativeMethods
 
     /// <summary>
     /// <para>
-    /// Polled during a run; returning true stops it with TRANSCRIBE_ERR_ABORTED.
+    /// Polled during a run, feed or flush; true stops it with ABORTED.
     /// </para>
     /// </summary>
     [LibraryImport(LibName, EntryPoint = "transcribe_diarize_set_abort_callback", StringMarshalling = StringMarshalling.Utf8)]
@@ -4022,9 +4189,9 @@ internal static partial class NativeMethods
     /// <summary>
     /// <para>
     /// Diarize one recording: 16 kHz mono float32 PCM, every sample finite.
-    /// params may be NULL for defaults. Replaces the previous result. Malformed
-    /// input (NULL pointers, n_samples &lt;= 0, NaN / Inf, a bad extension) returns
-    /// an error before the previous result is touched.
+    /// params may be NULL for defaults. Replaces the previous result and ends a
+    /// live stream. Malformed input (NULL pointers, n_samples &lt;= 0, NaN / Inf, a
+    /// bad extension) is rejected before either is touched.
     /// </para>
     /// </summary>
     [LibraryImport(LibName, EntryPoint = "transcribe_diarize_run", StringMarshalling = StringMarshalling.Utf8)]
@@ -4032,10 +4199,59 @@ internal static partial class NativeMethods
 
     /// <summary>
     /// <para>
-    /// Speaker segments of the last run, grouped by speaker and time-ordered
-    /// within a speaker; segments of different speakers may overlap. 0 before any
-    /// run, and 0 after a run that passed input validation but then failed
-    /// (aborted, backend error). An out-of-range index returns OK with a zeroed row.
+    /// Start a stream (required before feed); params as for run, NULL = defaults.
+    /// The default preset is the offline one: pass a low-latency preset for live
+    /// use. Ends any live stream and clears the result; invalid params change
+    /// nothing.
+    /// </para>
+    /// </summary>
+    [LibraryImport(LibName, EntryPoint = "transcribe_diarize_stream_begin", StringMarshalling = StringMarshalling.Utf8)]
+    public static partial Status DiarizeStreamBegin(IntPtr /* transcribe_diarize_session */ session, IntPtr /* transcribe_diarize_params */ @params);
+
+    /// <summary>
+    /// <para>
+    /// Append 16 kHz mono float audio (n_samples >= 0) and run every chunk whose
+    /// window is complete. The segments become every turn since begin; only open
+    /// ones (t1_ms == processed_ms) may still change. INVALID_ARG without a live
+    /// stream; invalid input changes nothing; abort or an error ends the stream.
+    /// </para>
+    /// </summary>
+    [LibraryImport(LibName, EntryPoint = "transcribe_diarize_stream_feed", StringMarshalling = StringMarshalling.Utf8)]
+    public static partial Status DiarizeStreamFeed(IntPtr /* transcribe_diarize_session */ session, ReadOnlySpan<float> pcm, int nSamples);
+
+    /// <summary>
+    /// <para>
+    /// Process the rest, close open turns and end the stream: the segments then
+    /// equal transcribe_diarize_run on all fed audio (under 160 samples flushes to
+    /// none; run rejects that). INVALID_ARG without a live stream.
+    /// </para>
+    /// </summary>
+    [LibraryImport(LibName, EntryPoint = "transcribe_diarize_stream_flush", StringMarshalling = StringMarshalling.Utf8)]
+    public static partial Status DiarizeStreamFlush(IntPtr /* transcribe_diarize_session */ session);
+
+    /// <summary>
+    /// <para>
+    /// End the stream, drop pending audio, keep the last result. NULL or no live
+    /// stream: no-op.
+    /// </para>
+    /// </summary>
+    [LibraryImport(LibName, EntryPoint = "transcribe_diarize_stream_reset", StringMarshalling = StringMarshalling.Utf8)]
+    public static partial void DiarizeStreamReset(IntPtr /* transcribe_diarize_session */ session);
+
+    /// <summary>
+    /// <para>
+    /// Empty before any call and after one that failed past validation.
+    /// </para>
+    /// </summary>
+    [LibraryImport(LibName, EntryPoint = "transcribe_diarize_get_result", StringMarshalling = StringMarshalling.Utf8)]
+    public static partial Status DiarizeGetResult(IntPtr /* transcribe_diarize_session */ session, IntPtr /* transcribe_diarize_result */ @out);
+
+    /// <summary>
+    /// <para>
+    /// Speaker segments of the last run, begin, feed or flush, grouped by speaker
+    /// and time-ordered within a speaker; segments of different speakers may
+    /// overlap. 0 before any call, and 0 after one that passed input validation
+    /// but then failed. An out-of-range index returns OK with a zeroed row.
     /// </para>
     /// </summary>
     [LibraryImport(LibName, EntryPoint = "transcribe_diarize_n_segments", StringMarshalling = StringMarshalling.Utf8)]
@@ -4046,7 +4262,7 @@ internal static partial class NativeMethods
 
     /// <summary>
     /// <para>
-    /// load_ms plus the last run's stage times.
+    /// load_ms plus the stage times of the last run, begin, feed or flush.
     /// </para>
     /// </summary>
     [LibraryImport(LibName, EntryPoint = "transcribe_diarize_get_timings", StringMarshalling = StringMarshalling.Utf8)]
@@ -4167,6 +4383,14 @@ internal static partial class NativeMethods
     /// </summary>
     [LibraryImport(LibName, EntryPoint = "transcribe_moonshine_streaming_stream_ext_init", StringMarshalling = StringMarshalling.Utf8)]
     public static partial void MoonshineStreamingStreamExtInit(IntPtr /* transcribe_moonshine_streaming_stream_ext */ ext);
+
+    /// <summary>
+    /// <para>
+    /// Fills ext.size/kind and preset = DEFAULT.
+    /// </para>
+    /// </summary>
+    [LibraryImport(LibName, EntryPoint = "transcribe_nemotron3_diar_diarize_ext_init", StringMarshalling = StringMarshalling.Utf8)]
+    public static partial void Nemotron3DiarDiarizeExtInit(IntPtr /* transcribe_nemotron3_diar_diarize_ext */ ext);
 
     /// <summary>
     /// <para>

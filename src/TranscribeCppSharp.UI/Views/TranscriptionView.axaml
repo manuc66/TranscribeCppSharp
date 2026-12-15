@@ -210,6 +210,22 @@
               </ComboBox>
             </StackPanel>
           </Grid>
+          <StackPanel IsVisible="{Binding ShowTranscriptStyle}">
+            <TextBlock Text="Transcript style" Classes="label"
+                       ToolTip.Tip="Verbatim keeps disfluencies (fillers, repetitions, false starts); Clean removes them. Only models that declare the transcript-style feature use it (Cohere Transcribe 2); other models ignore it with a native warning." />
+            <ComboBox ItemsSource="{Binding TranscriptStyles}"
+                      SelectedItem="{Binding SelectedTranscriptStyle}"
+                      HorizontalAlignment="Stretch"
+                      IsEnabled="{Binding CanEditSettings}"
+                      AutomationProperties.AutomationId="transcription-transcript-style"
+                      AutomationProperties.Name="Transcript style">
+              <ComboBox.ItemTemplate>
+                <DataTemplate>
+                  <TextBlock Text="{Binding Label}" />
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+          </StackPanel>
           <StackPanel IsVisible="{Binding ShowWindow}">
             <TextBlock Text="Window (sec)" Classes="label"
                        ToolTip.Tip="Longest audio passed to the model in one call, in seconds. Longer audio is split into windows of this size overlapping by 1 s, and the results are merged with the overlap removed. The compute buffer grows with this value, and the native API does not report its size: start small, and use Test memory before raising it." />

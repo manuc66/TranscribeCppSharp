@@ -11,9 +11,14 @@ using TranscribeCppSharp.Interop;
 public sealed class Model : IDisposable
 {
     private readonly ModelHandle handle;
+    private readonly bool metadataOnly;
     private bool disposed;
 
-    private Model(ModelHandle handle) => this.handle = handle;
+    private Model(ModelHandle handle, bool metadataOnly)
+    {
+        this.handle = handle;
+        this.metadataOnly = metadataOnly;
+    }
 
     /// <summary>
     /// Load a model from a GGUF file.
@@ -22,10 +27,15 @@ public sealed class Model : IDisposable
     {
         ArgumentNullException.ThrowIfNull(modelPath);
 
-        Backends.EnsureInitialized();
-
         using var buildParams = new ModelLoadParamsBuilder();
         configure?.Invoke(buildParams);
+
+        // A metadata-only load reads the GGUF header and returns before any
+        // backend initialization upstream; do not defeat that promise here.
+        if (!buildParams.MetadataOnly)
+        {
+            Backends.EnsureInitialized();
+        }
 
         var outModel = Marshal.AllocHGlobal(IntPtr.Size);
         try
@@ -37,7 +47,7 @@ public sealed class Model : IDisposable
             }
 
             var handle = new ModelHandle(Marshal.ReadIntPtr(outModel));
-            return new Model(handle);
+            return new Model(handle, buildParams.MetadataOnly);
         }
         finally
         {
@@ -48,6 +58,20 @@ public sealed class Model : IDisposable
     private void ThrowIfDisposed()
     {
         ObjectDisposedException.ThrowIf(disposed, this);
+    }
+
+    /// <summary>
+    /// True when this model was loaded with
+    /// <see cref="ModelLoadParamsBuilder.WithMetadataOnly"/>: introspection works,
+    /// but creating any session throws <see cref="Status.ErrInvalidArg"/>.
+    /// </summary>
+    public bool IsMetadataOnly
+    {
+        get
+        {
+            ThrowIfDisposed();
+            return metadataOnly;
+        }
     }
 
     /// <summary>Create a new transcription session from this model.</summary>
@@ -98,7 +122,7 @@ public sealed class Model : IDisposable
             }
 
             var info = Marshal.PtrToStructure<Interop.DiarizeInfo>(ptr);
-            return new DiarizeSession.DiarizeInfo(info.sampleRate, info.maxSpeakers);
+            return new DiarizeSession.DiarizeInfo(info.sampleRate, info.maxSpeakers, info.supportsStreaming);
         });
     }
 
@@ -163,6 +187,14 @@ public sealed class Model : IDisposable
     /// Whether the model accepts an extension of <paramref name="kind"/> in
     /// <paramref name="slot"/> (<c>transcribe_model_accepts_ext_kind</c>).
     /// </summary>
+    public bool AcceptsExtKind(ExtSlot slot, ExtensionKind kind)
+    {
+        ThrowIfDisposed();
+        return NativeMethods.ModelAcceptsExtKind(handle, slot, (uint)kind);
+    }
+
+    /// <summary>Raw FourCC overload; prefer <see cref="AcceptsExtKind(ExtSlot, ExtensionKind)"/>.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
     public bool AcceptsExtKind(ExtSlot slot, uint kind)
     {
         ThrowIfDisposed();
@@ -175,8 +207,14 @@ public sealed class Model : IDisposable
     /// or min_size, or kind mismatch, returns an error status. Returns
     /// <see cref="Status"/> rather than throwing.
     /// </summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
     public static Status CheckExt(IntPtr ext, uint expectedKind, ulong minSize)
         => NativeMethods.ExtCheck(ext, expectedKind, minSize);
+
+    /// <summary>Typed-kind overload of the raw extension shape check.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    public static Status CheckExt(IntPtr ext, ExtensionKind expectedKind, ulong minSize)
+        => NativeMethods.ExtCheck(ext, (uint)expectedKind, minSize);
 
     /// <summary>Create an end-of-turn detection session from this model (upstream transcribe.cpp 0.5).</summary>
     /// <exception cref="TranscribeException"><see cref="Status.ErrUnsupportedRole"/> when the model does not serve <see cref="TranscribeRole.Turn"/>.</exception>

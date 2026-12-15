@@ -110,11 +110,14 @@ internal static class UpstreamCatalog
         return records.TryGetValue(UpstreamName(alias), out Record? record) ? record : null;
     }
 
-    /// <summary>Our alias as upstream spells it. Only one of the seventy-two differs.</summary>
+    /// <summary>Our alias as upstream spells it. Two aliases differ in case or punctuation.</summary>
     private static string UpstreamName(string alias)
-        => string.Equals(alias, "sensevoicesmall", StringComparison.Ordinal)
-            ? "sensevoice-small"
-            : alias;
+        => alias switch
+        {
+            "sensevoicesmall" => "sensevoice-small",
+            "nemotron-3-diarization" => "Nemotron-3-Diarization",
+            _ => alias,
+        };
 
     /// <summary>
     /// What upstream records about a model. Deliberately partial: their records

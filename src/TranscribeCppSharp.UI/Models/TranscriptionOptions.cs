@@ -43,6 +43,12 @@ public class TranscriptionOptions
 
     public PncMode? PncMode { get; set; }
     public ItnMode? ItnMode { get; set; }
+
+    /// <summary>
+    /// Transcript style for models that support it (e.g. cohere_v2): DEFAULT,
+    /// VERBATIM (keep disfluencies) or CLEAN (drop them). Null leaves it unset.
+    /// </summary>
+    public TranscriptStyle? TranscriptStyle { get; set; }
     public BackendRequest? BackendRequest { get; set; }
     public BackendDevice? Device { get; set; }
 

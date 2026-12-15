@@ -21,6 +21,7 @@ public record BackendDevice(
     DeviceType DeviceType)
 {
     /// <summary>Opaque runtime-owned device handle (IntPtr.Zero = automatic selection).</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
     public IntPtr Handle { get; init; } = IntPtr.Zero;
 
     /// <summary>

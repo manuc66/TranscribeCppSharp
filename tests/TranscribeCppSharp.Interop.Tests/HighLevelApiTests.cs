@@ -222,6 +222,20 @@ public class HighLevelApiTests : IDisposable
     }
 
     [Fact]
+    public void ModelLoadParamsBuilder_WithNoMmap_SetsTheField()
+    {
+        using var builder = new ModelLoadParamsBuilder();
+        builder.WithNoMmap();
+
+        var p = Marshal.PtrToStructure<ModelLoadParams>(builder.Build());
+        Assert.True(p.noMmap);
+
+        builder.WithNoMmap(false);
+        p = Marshal.PtrToStructure<ModelLoadParams>(builder.Build());
+        Assert.False(p.noMmap);
+    }
+
+    [Fact]
     public void ModelLoadParamsBuilder_WithDevice_ShouldSetDevice()
     {
         using var builder = new ModelLoadParamsBuilder();

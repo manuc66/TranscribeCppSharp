@@ -82,11 +82,32 @@ latency/quality preset. `Model.Roles` tells you which a model is before you try.
 The speaker-attributing **ASR** models (MOSS, granite, multitalker parakeet) are
 unchanged: they still attribute speakers through the run-time toggle above.
 
-There is **no streaming diarization**: upstream has no stream entry point for the
-DIARIZE role, and the streaming Sortformer extension that existed in 0.3 was
-removed in 0.4. `transcribe_stream_params` has no `diarize` field in transcribe.cpp
-v0.5.2 either, so the streaming API cannot request speaker attribution; we do not
-invent one.
+## Streaming diarization
+
+transcribe.cpp 0.6 adds a push-audio stream to the DIARIZE role for models whose
+`DiarizeInfo.SupportsStreaming` is true (Sortformer and Nemotron-3-Diarization in the
+pinned catalog). Start it with `DiarizeSession.BeginStream`, feed 16 kHz mono float PCM
+with `Feed`, and finish with `Flush`; `Flush` produces the same segments as `Run` on the
+same audio. `Reset` ends a stream without keeping pending audio. Each `Feed`/`Flush`
+returns a `DiarizeResult` with the audio processed so far and every turn since begin; a
+turn whose `End` equals `ProcessedMs` is still open. `ReadResult` returns the last
+snapshot without feeding anything.
+
+```csharp
+using var diarize = model.CreateDiarizeSession();
+using var preset = new SortformerDiarizeExtBuilder()
+    .WithPreset(SortformerPreset.SortformerPresetLowLatency);
+diarize.BeginStream(p => p.WithSortformerExt(preset));
+DiarizeSession.DiarizeResult update = diarize.Feed(pcmChunk);
+DiarizeSession.DiarizeResult final = diarize.Flush();
+```
+
+The default preset is the offline one; pass a low-latency preset for live use
+(`SortformerPreset.*`, or `Nemotron3DiarDiarizeExtBuilder` with
+`Nemotron3DiarPreset.*` for Nemotron-3-Diarization). An ASR `StreamSession` still has no
+`diarize` field in transcribe.cpp v0.6.0, so an ASR stream cannot request speaker
+attribution; diarization streams through its own role session. The CLI and desktop app
+still run diarization offline over the whole file.
 
 ## Combining a diarizer with a transcriber
 
@@ -110,8 +131,9 @@ Two honest limits:
 - **The join is ours, not the library's**, and it is heuristic: the majority-word rule and the
   largest-overlap fallback are choices, not measurements. Nothing here claims they are verified
   against a reference alignment.
-- **The diarizer is offline and whole-buffer.** Sortformer reads the whole file at once and
-  the app loads it in memory for that pass; the transcriber's windowing does not apply to it.
+- **The app path for the diarizer is offline and whole-buffer.** TranscribeCppSharp 0.6
+  exposes the DIARIZE role's push-audio stream, but the app still reads the whole file at
+  once and loads it in memory for that pass; the transcriber's windowing does not apply to it.
 
 The wrapper exposes the two halves: `Model.CreateSession` with `WithDiarize` for an ASR model
 that can diarize, and `Model.CreateDiarizeSession` for one that only does. Pairing them is the
@@ -122,7 +144,7 @@ caller's job.
 The **Speech to text + speakers** goal is offered only for a transcriber that reports at least
 segment timestamps. A model that emits no timings cannot be joined — there is nothing to
 overlap a speaker turn with — so the tab shows a note in the speaker card instead of a control
-that would silently leave every segment as `Speaker 0`. (37 of the 73 ASR aliases in the pinned
+that would silently leave every segment as `Speaker 0`. (37 of the 78 ASR aliases in the pinned
 catalog declare no timestamps.) The text-only goal has no speaker card at all.
 
 A plan line states the outcome in one sentence, before the run. With a self-diarizing model it

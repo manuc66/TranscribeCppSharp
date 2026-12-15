@@ -48,9 +48,10 @@ can run for minutes.
 
 ## Two limits worth knowing
 
-- **No speaker attribution.** `transcribe_stream_params` has no `diarize` field
-  in transcribe.cpp v0.5.2, so a stream cannot request it; we do not invent one.
-  The full reasoning is under [Diarization models and the DIARIZE role](diarization.md#diarization-models-and-the-diarize-role).
+- **No speaker attribution on an ASR stream.** `transcribe_stream_params` has no `diarize`
+  field in transcribe.cpp v0.6.0, so a `StreamSession` cannot request it. The separate
+  DIARIZE role has its own push-audio stream in 0.6; see
+  [Streaming diarization](diarization.md#streaming-diarization).
 - **Not thread-safe.** A `StreamSession` is a view over a `Session` and shares
   its state — see [Concurrency](concurrency.md#thread-safety).
 

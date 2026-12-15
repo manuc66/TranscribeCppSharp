@@ -68,12 +68,12 @@ build of transcribe.cpp and place it next to your app; the wrapper prefers
 native binaries in the app output directory over the packaged ones.
 
 1. **Download** the upstream CUDA archive for your platform (this project is
-   bound to transcribe.cpp v0.5.2):
+   bound to transcribe.cpp v0.6.0):
 
-   - Linux x64: `transcribe-native-0.5.2-linux-x86_64-cuda.tar.gz`
-   - Windows x64: `transcribe-native-0.5.2-windows-x86_64-cuda.tar.gz`
+   - Linux x64: `transcribe-native-0.6.0-linux-x86_64-cuda.tar.gz`
+   - Windows x64: `transcribe-native-0.6.0-windows-x86_64-cuda.tar.gz`
 
-   from the [transcribe.cpp v0.5.2 release](https://github.com/handy-computer/transcribe.cpp/releases/tag/v0.5.2).
+   from the [transcribe.cpp v0.6.0 release](https://github.com/handy-computer/transcribe.cpp/releases/tag/v0.6.0).
 
 2. **Extract** it and copy `libtranscribe.so` (Linux) or `transcribe.dll`
    (Windows) — plus the sibling `libggml*.so` / `ggml*.dll` files — into your

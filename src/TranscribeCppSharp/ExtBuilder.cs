@@ -30,8 +30,8 @@ public abstract class ExtBuilder<TParams> : IDisposable
     /// <summary>Throws if the builder has been disposed.</summary>
     protected void ThrowIfDisposed() => buffer.ThrowIfDisposed();
 
-    /// <summary>Builds the native extension pointer.</summary>
-    protected internal IntPtr Build() => buffer.Build();
+    /// <summary>Builds the native extension pointer (same-assembly builders only).</summary>
+    private protected IntPtr Build() => buffer.Build();
 
     /// <summary>
     /// Releases native resources owned by the derived builder (pointers, etc.).

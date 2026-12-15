@@ -12,7 +12,7 @@ public sealed class DiarizeParamsBuilder : IDisposable
 {
     private readonly IntPtr handle;
     private DiarizeParams @params;
-    private SortformerDiarizeExtBuilder? sortformerExt;
+    private IDisposable? familyExt;
     private bool disposed;
 
     /// <inheritdoc/>
@@ -32,9 +32,26 @@ public sealed class DiarizeParamsBuilder : IDisposable
     public DiarizeParamsBuilder WithSortformerExt(SortformerDiarizeExtBuilder ext)
     {
         ArgumentNullException.ThrowIfNull(ext);
-        sortformerExt?.Dispose();
-        sortformerExt = ext;
-        @params.family = ext.Build();
+        return WithFamilyExt(ext, ext.Build());
+    }
+
+    /// <summary>
+    /// Nemotron-3-Diarization family extension parameters (the streaming
+    /// operating point). Takes ownership of the builder — it is disposed when
+    /// this builder is disposed or when another ext is set. Do not reuse it
+    /// after passing it here.
+    /// </summary>
+    public DiarizeParamsBuilder WithNemotron3DiarExt(Nemotron3DiarDiarizeExtBuilder ext)
+    {
+        ArgumentNullException.ThrowIfNull(ext);
+        return WithFamilyExt(ext, ext.Build());
+    }
+
+    private DiarizeParamsBuilder WithFamilyExt(IDisposable ext, IntPtr native)
+    {
+        familyExt?.Dispose();
+        familyExt = ext;
+        @params.family = native;
         return this;
     }
 
@@ -50,8 +67,8 @@ public sealed class DiarizeParamsBuilder : IDisposable
     {
         if (!disposed)
         {
-            sortformerExt?.Dispose();
-            sortformerExt = null;
+            familyExt?.Dispose();
+            familyExt = null;
             Marshal.FreeHGlobal(handle);
             disposed = true;
         }
