@@ -34,6 +34,7 @@ public class CliOptionsTests
         Assert.Equal("moss-transcribe-diarize", options.ModelSpec);
         Assert.Null(options.Quant);
         Assert.Equal("en", options.Language);
+        Assert.Equal("auto", options.BackendName);
         Assert.Equal(300, options.ChunkSeconds);
         Assert.Equal(DiarizeMode.DiarizeModeOn, options.Diarize);
         Assert.Null(options.OutPath);
@@ -261,6 +262,64 @@ public class CliOptionsTests
     }
 
     [Fact]
+    public void TryParse_KeepsAnExplicitUsableChunk()
+    {
+        using var temp = new TempWorkspace();
+        string audio = temp.WriteWav("a.wav", new float[16000]);
+
+        Assert.True(CliOptions.TryParse([audio, "--chunk", "120"], out var options, out _));
+
+        Assert.Equal(120, options!.ChunkSeconds);
+    }
+
+    [Fact]
+    public void TryParse_WhitespaceVad_MeansNoVad()
+    {
+        using var temp = new TempWorkspace();
+        string audio = temp.WriteWav("a.wav", new float[16000]);
+
+        Assert.True(CliOptions.TryParse([audio, "--vad", "   "], out var options, out _));
+
+        Assert.Null(options!.VadSpec);
+    }
+
+    [Fact]
+    public void TryParse_RejectsAnUnknownBackend()
+    {
+        using var temp = new TempWorkspace();
+        string audio = temp.WriteWav("a.wav", new float[16000]);
+
+        Assert.False(CliOptions.TryParse([audio, "--backend", "quantum"], out _, out var error));
+        Assert.Contains("--backend", error);
+    }
+
+    [Fact]
+    public void TryParse_Allowed_SplitsCodesAndRejectsEmptyEntries()
+    {
+        using var temp = new TempWorkspace();
+        string audio = temp.WriteWav("a.wav", new float[16000]);
+
+        Assert.True(CliOptions.TryParse([audio, "--allowed", " en, fr ,de "], out var options, out _));
+        Assert.Equal(["en", "fr", "de"], options!.Allowed!);
+
+        Assert.False(CliOptions.TryParse([audio, "--allowed", "en,,fr"], out _, out var empty));
+        Assert.Contains("--allowed", empty);
+        Assert.False(CliOptions.TryParse([audio, "--allowed", ""], out _, out var blank));
+        Assert.Contains("--allowed", blank);
+    }
+
+    [Fact]
+    public void TryParse_KeepsZeroDeviceIndex()
+    {
+        using var temp = new TempWorkspace();
+        string audio = temp.WriteWav("a.wav", new float[16000]);
+
+        Assert.True(CliOptions.TryParse([audio, "--device", "0"], out var options, out _));
+
+        Assert.Equal(0, options!.DeviceIndex);
+    }
+
+    [Fact]
     public void TryParse_RejectsAnEmptyLanguage()
     {
         using var temp = new TempWorkspace();
@@ -384,6 +443,13 @@ public class CliOptionsTests
         Assert.Null(version);
         Assert.True(CliOptions.TryParse([audio, "--list-models"], out _, out var list));
         Assert.Null(list);
+        foreach (string flag in new[]
+        {
+            "-h", "--list-devices", "--cache-size", "--doctor", "--json", "--verify-cache",
+        })
+        {
+            Assert.True(CliOptions.TryParse([audio, flag], out _, out _), flag);
+        }
         // The value of --model-info is consumed, not mistaken for the audio file.
         Assert.False(CliOptions.TryParse(["--model-info", "whisper-tiny"], out _, out var info));
         Assert.Contains("no audio file", info);
