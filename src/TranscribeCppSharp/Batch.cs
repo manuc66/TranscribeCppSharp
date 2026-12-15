@@ -1,6 +1,7 @@
 namespace TranscribeCppSharp;
 
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -47,38 +48,48 @@ public static class Batch
         }
 
         var n = pcmBuffers.Count;
-        var pcmPtrs = new IntPtr[n];
-        var sampleCounts = new int[n];
-        var handles = new GCHandle[n];
+
+        // Everything the native call needs is pinned managed memory rented from
+        // ArrayPool, rather than three fresh arrays plus two AllocHGlobal blocks
+        // freed after every batch call.
+        var pcmPtrs = ArrayPool<IntPtr>.Shared.Rent(n);
+        var sampleCounts = ArrayPool<int>.Shared.Rent(n);
+        var handles = ArrayPool<GCHandle>.Shared.Rent(n);
+        Array.Clear(handles, 0, n);
+        GCHandle pcmPtrArrayHandle = default;
+        GCHandle sampleCountArrayHandle = default;
 
         try
         {
             PinBuffers(pcmBuffers, handles, pcmPtrs, sampleCounts);
 
-            // Allocate arrays for native call
-            var pcmPtrArray = Marshal.AllocHGlobal(n * IntPtr.Size);
-            var sampleCountArray = Marshal.AllocHGlobal(n * sizeof(int));
+            pcmPtrArrayHandle = GCHandle.Alloc(pcmPtrs, GCHandleType.Pinned);
+            sampleCountArrayHandle = GCHandle.Alloc(sampleCounts, GCHandleType.Pinned);
+            var pcmPtrArray = pcmPtrArrayHandle.AddrOfPinnedObject();
+            var sampleCountArray = sampleCountArrayHandle.AddrOfPinnedObject();
 
-            try
-            {
-                Marshal.Copy(pcmPtrs, 0, pcmPtrArray, n);
-                Marshal.Copy(sampleCounts, 0, sampleCountArray, n);
+            using var runParams = new RunParamsBuilder();
+            configure?.Invoke(runParams);
+            RunBatchWithCancellation(session, pcmPtrArray, sampleCountArray, n, runParams.Build(), ct);
 
-                using var runParams = new RunParamsBuilder();
-                configure?.Invoke(runParams);
-                RunBatchWithCancellation(session, pcmPtrArray, sampleCountArray, n, runParams.Build(), ct);
-
-                return ReadResults(session, session.GetBatchResultCount());
-            }
-            finally
-            {
-                Marshal.FreeHGlobal(pcmPtrArray);
-                Marshal.FreeHGlobal(sampleCountArray);
-            }
+            return ReadResults(session, session.GetBatchResultCount());
         }
         finally
         {
-            FreeHandles(handles);
+            if (pcmPtrArrayHandle.IsAllocated)
+            {
+                pcmPtrArrayHandle.Free();
+            }
+
+            if (sampleCountArrayHandle.IsAllocated)
+            {
+                sampleCountArrayHandle.Free();
+            }
+
+            FreeHandles(handles, n);
+            ArrayPool<IntPtr>.Shared.Return(pcmPtrs);
+            ArrayPool<int>.Shared.Return(sampleCounts);
+            ArrayPool<GCHandle>.Shared.Return(handles);
         }
     }
 
@@ -175,13 +186,14 @@ public static class Batch
         return results;
     }
 
-    private static void FreeHandles(GCHandle[] handles)
+    private static void FreeHandles(GCHandle[] handles, int count)
     {
-        for (int i = 0; i < handles.Length; i++)
+        for (int i = 0; i < count; i++)
         {
             if (handles[i].IsAllocated)
             {
                 handles[i].Free();
+                handles[i] = default;
             }
         }
     }

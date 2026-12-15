@@ -11,6 +11,7 @@
 // Shared source: compiled into both the CLI and the desktop app (see the csproj
 // Compile includes), like UpstreamCatalog.
 
+using System;
 using TranscribeCppSharp.Audio;
 
 namespace TranscribeCppSharp.SharedSource;
@@ -51,10 +52,21 @@ public static class VadWindowing
         var intervals = new List<VadSession.VadSegmentResult>();
         int frames = 0;
         int index = 0;
+
+        // Reuse one window-sized buffer for the whole file instead of letting
+        // each ReadWindow allocate a fresh array.
+        int maxWindowLength = 0;
+        foreach (var window in windows)
+        {
+            maxWindowLength = Math.Max(maxWindowLength, window.LengthSamples);
+        }
+
+        float[] buffer = GC.AllocateUninitializedArray<float>(maxWindowLength);
         foreach (var window in windows)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var result = session.Run(source.ReadWindow(window.OffsetSamples, window.LengthSamples), ct: cancellationToken);
+            int read = source.ReadWindow(window.OffsetSamples, buffer.AsSpan(0, window.LengthSamples));
+            var result = session.Run(buffer.AsSpan(0, read), ct: cancellationToken);
             frames += result.Probabilities.Count;
 
             long offset = window.OffsetSamples;

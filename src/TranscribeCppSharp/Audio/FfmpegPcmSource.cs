@@ -35,11 +35,23 @@ public sealed class FfmpegPcmSource : PcmSource
         }
 
         int toRead = (int)Math.Min(count, available);
-        var pcm = new float[toRead];
-
-        Span<float> samples = pcm;
-        ReadExactlyAt(stream, offset * BytesPerSample, MemoryMarshal.AsBytes(samples));
+        var pcm = GC.AllocateUninitializedArray<float>(toRead);
+        _ = ReadWindow(offset, pcm);
         return pcm;
+    }
+
+    /// <inheritdoc />
+    public override int ReadWindow(long offset, Span<float> destination)
+    {
+        long available = lengthSamples - offset;
+        if (available <= 0 || destination.IsEmpty)
+        {
+            return 0;
+        }
+
+        int toRead = (int)Math.Min((long)destination.Length, available);
+        ReadExactlyAt(stream, offset * BytesPerSample, MemoryMarshal.AsBytes(destination[..toRead]));
+        return toRead;
     }
 
     /// <inheritdoc />

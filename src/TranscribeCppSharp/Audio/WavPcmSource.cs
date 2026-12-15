@@ -212,35 +212,51 @@ public sealed class WavPcmSource : PcmSource
         }
 
         int toRead = (int)Math.Min(count, available);
+        var pcm = GC.AllocateUninitializedArray<float>(toRead);
+        _ = ReadWindow(offset, pcm);
+        return pcm;
+    }
+
+    /// <inheritdoc />
+    public override int ReadWindow(long offset, Span<float> destination)
+    {
+        long available = LengthSamples - offset;
+        if (available <= 0 || destination.IsEmpty)
+        {
+            return 0;
+        }
+
+        int toRead = (int)Math.Min((long)destination.Length, available);
         int frameBytes = BytesPerSample * channels;
-        var raw = ArrayPool<byte>.Shared.Rent(toRead * frameBytes);
+
+        // Convert a small fixed-size chunk at a time instead of renting a byte
+        // buffer the size of the whole window: a 300 s stereo window is 19 MB of
+        // 16-bit samples, which would otherwise allocate on the large object
+        // heap alongside the caller's destination span.
+        const int ConvertChunkBytes = 64 * 1024;
+        int framesPerChunk = Math.Max(1, ConvertChunkBytes / frameBytes);
+        int chunkBytes = framesPerChunk * frameBytes;
+        var raw = ArrayPool<byte>.Shared.Rent(chunkBytes);
         try
         {
-            ReadExactlyAt(stream, DataStart + (offset * frameBytes), raw.AsSpan(0, toRead * frameBytes));
-
-            var pcm = new float[toRead];
-            if (channels == 1)
+            int written = 0;
+            while (written < toRead)
             {
-                for (int i = 0; i < toRead; i++)
-                {
-                    pcm[i] = BinaryPrimitives.ReadInt16LittleEndian(raw.AsSpan(i * 2, 2)) / 32768f;
-                }
-            }
-            else
-            {
-                for (int i = 0; i < toRead; i++)
-                {
-                    int sum = 0;
-                    for (int ch = 0; ch < channels; ch++)
-                    {
-                        sum += BinaryPrimitives.ReadInt16LittleEndian(raw.AsSpan(((i * channels) + ch) * 2, 2));
-                    }
-
-                    pcm[i] = sum / (float)channels / 32768f;
-                }
+                int frames = Math.Min(framesPerChunk, toRead - written);
+                int bytes = frames * frameBytes;
+                ReadExactlyAt(
+                    stream,
+                    DataStart + ((offset + written) * frameBytes),
+                    raw.AsSpan(0, bytes));
+                PcmConversion.Convert16BitFrames(
+                    raw.AsSpan(0, bytes),
+                    frames,
+                    channels,
+                    destination.Slice(written, frames));
+                written += frames;
             }
 
-            return pcm;
+            return toRead;
         }
         finally
         {

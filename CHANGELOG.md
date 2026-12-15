@@ -8,6 +8,36 @@ CLI follow the wrapper's SemVer, while the `TranscribeCppSharp.Native.*` runtime
 packages track the upstream
 [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp) version they bind to.
 
+## [Unreleased]
+
+### Zero-GC buffers in the audio and batch paths
+
+Applied the pooling and span-oriented techniques from TinyFFR's "OnlySpans"
+write-up to the wrapper's own hot paths:
+
+- **`PcmSource.ReadWindow(long, Span<float>)`.** A new span-destination
+  overload reads directly into a caller-provided buffer and returns the sample
+  count. `WavPcmSource` converts in 64 KiB chunks straight into that span
+  instead of renting a byte buffer the size of the whole window, and
+  `FfmpegPcmSource` reads the raw f32 file straight into it. The existing
+  `float[]` overload remains and delegates to it.
+- **One reusable window buffer in long-audio loops.** The CLI, desktop app,
+  server and `VadWindowing` now allocate one window-sized buffer per run or
+  attempt and reuse it for every window, instead of producing a fresh
+  19 MB `float[]` per 300 s window on the large object heap. A new test pins
+  the span path as allocation-free after pool warm-up.
+- **Pooled batch marshalling.** `Batch.Run` rents its pointer/count/handle
+  arrays from `ArrayPool<T>` and pins them for the native call instead of
+  allocating three arrays plus two `AllocHGlobal` blocks per call.
+  `TurnSession.FeedBatch` now pins the input `float[]` buffers in place for the
+  synchronous native call instead of copying every buffer into unmanaged
+  memory on each feed, and validates distinct sessions without a per-call
+  `HashSet`.
+- **Shared 16-bit PCM conversion.** `PcmExtensions` and `WavPcmSource` use one
+  helper backed by `MemoryMarshal.Cast<byte, short>` on little-endian hosts,
+  removing per-sample span slicing and keeping the downmix arithmetic in one
+  place.
+
 ## [0.6.0] - wrapper release
 
 ### Upstream pin: transcribe.cpp v0.6.0

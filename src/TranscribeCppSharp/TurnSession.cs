@@ -1,6 +1,7 @@
 namespace TranscribeCppSharp;
 
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -239,36 +240,68 @@ public sealed class TurnSession : IDisposable
             throw new ArgumentException("pcm and nSamples must have one entry per session.");
         }
 
-        var seen = new HashSet<TurnSession>(ReferenceEqualityComparer.Instance);
-        foreach (var s in sessions)
+        // Nested loop rather than a HashSet: FeedBatch is meant for a live
+        // real-time loop, and a HashSet here would allocate on every call.
+        for (int i = 0; i < n; i++)
         {
-            ArgumentNullException.ThrowIfNull(s);
+            TurnSession s = sessions[i] ?? throw new ArgumentNullException(nameof(sessions));
             s.ThrowIfDisposed();
-            if (!seen.Add(s))
+            for (int j = 0; j < i; j++)
             {
-                throw new ArgumentException("sessions must be distinct.", nameof(sessions));
+                if (ReferenceEquals(sessions[j], s))
+                {
+                    throw new ArgumentException("sessions must be distinct.", nameof(sessions));
+                }
             }
         }
 
         return n;
     }
 
-    /// <summary>Unmanaged arrays for <c>transcribe_turn_stream_feed_batch</c>; freed on dispose.</summary>
+    /// <summary>
+    /// Pinned managed arrays for <c>transcribe_turn_stream_feed_batch</c>.
+    /// Inputs and pointer tables are pinned in place for the synchronous native
+    /// call instead of copying every PCM buffer into unmanaged memory on each
+    /// feed; the backing arrays are rented from <see cref="ArrayPool{T}"/>.
+    /// </summary>
     private sealed class BatchBuffers : IDisposable
     {
-        public IntPtr Sessions { get; private init; }
-        public IntPtr Pcm { get; private init; }
-        public IntPtr Counts { get; private init; }
+        private readonly IntPtr[] sessionPtrs;
+        private readonly IntPtr[] pcmPtrs;
+        private readonly int[] counts;
+        private readonly GCHandle[] pcmHandles;
+        private readonly int count;
+        private GCHandle sessionsHandle;
+        private GCHandle pcmArrayHandle;
+        private GCHandle countsHandle;
+        private bool disposed;
 
-        private readonly List<IntPtr> allocated;
-
-        private BatchBuffers(IntPtr sessions, IntPtr pcm, IntPtr counts, List<IntPtr> allocated)
+        private BatchBuffers(
+            IntPtr[] sessionPtrs,
+            IntPtr[] pcmPtrs,
+            int[] counts,
+            GCHandle[] pcmHandles,
+            int count,
+            GCHandle sessionsHandle,
+            GCHandle pcmArrayHandle,
+            GCHandle countsHandle)
         {
-            Sessions = sessions;
-            Pcm = pcm;
-            Counts = counts;
-            this.allocated = allocated;
+            this.sessionPtrs = sessionPtrs;
+            this.pcmPtrs = pcmPtrs;
+            this.counts = counts;
+            this.pcmHandles = pcmHandles;
+            this.count = count;
+            this.sessionsHandle = sessionsHandle;
+            this.pcmArrayHandle = pcmArrayHandle;
+            this.countsHandle = countsHandle;
+            Sessions = sessionsHandle.AddrOfPinnedObject();
+            Pcm = pcmArrayHandle.AddrOfPinnedObject();
+            Counts = countsHandle.AddrOfPinnedObject();
         }
+
+        public IntPtr Sessions { get; }
+        public IntPtr Pcm { get; }
+        public IntPtr Counts { get; }
 
         public static BatchBuffers Allocate(
             IReadOnlyList<TurnSession> sessions,
@@ -276,68 +309,126 @@ public sealed class TurnSession : IDisposable
             IReadOnlyList<int> nSamples,
             int n)
         {
-            var sessionPtrs = new IntPtr[n];
-            var pcmPtrs = new IntPtr[n];
-            var counts = new int[n];
-            var allocated = new List<IntPtr>(n);
+            var sessionPtrs = ArrayPool<IntPtr>.Shared.Rent(n);
+            var pcmPtrs = ArrayPool<IntPtr>.Shared.Rent(n);
+            var counts = ArrayPool<int>.Shared.Rent(n);
+            var pcmHandles = ArrayPool<GCHandle>.Shared.Rent(n);
+            Array.Clear(pcmHandles, 0, n);
+            GCHandle sessionsHandle = default;
+            GCHandle pcmArrayHandle = default;
+            GCHandle countsHandle = default;
 
-            for (int i = 0; i < n; i++)
+            try
             {
-                sessionPtrs[i] = sessions[i].handle;
-                int count = nSamples[i];
-                ArgumentOutOfRangeException.ThrowIfNegative(count);
-                float[] buffer = pcm[i] ?? Array.Empty<float>();
-                if (buffer.Length < count)
+                for (int i = 0; i < n; i++)
                 {
-                    throw new ArgumentException($"pcm[{i}] shorter than nSamples[{i}].", nameof(pcm));
+                    sessionPtrs[i] = sessions[i].handle;
+                    int sampleCount = nSamples[i];
+                    ArgumentOutOfRangeException.ThrowIfNegative(sampleCount);
+                    float[] buffer = pcm[i] ?? Array.Empty<float>();
+                    if (buffer.Length < sampleCount)
+                    {
+                        throw new ArgumentException($"pcm[{i}] shorter than nSamples[{i}].", nameof(pcm));
+                    }
+
+                    counts[i] = sampleCount;
+                    if (sampleCount > 0)
+                    {
+                        pcmHandles[i] = GCHandle.Alloc(buffer, GCHandleType.Pinned);
+                        pcmPtrs[i] = pcmHandles[i].AddrOfPinnedObject();
+                    }
+                    else
+                    {
+                        pcmPtrs[i] = IntPtr.Zero;
+                    }
                 }
 
-                counts[i] = count;
-                if (count > 0)
-                {
-                    var mem = Marshal.AllocHGlobal(count * sizeof(float));
-                    allocated.Add(mem);
-                    Marshal.Copy(buffer, 0, mem, count);
-                    pcmPtrs[i] = mem;
-                }
+                sessionsHandle = GCHandle.Alloc(sessionPtrs, GCHandleType.Pinned);
+                pcmArrayHandle = GCHandle.Alloc(pcmPtrs, GCHandleType.Pinned);
+                countsHandle = GCHandle.Alloc(counts, GCHandleType.Pinned);
+                return new BatchBuffers(
+                    sessionPtrs,
+                    pcmPtrs,
+                    counts,
+                    pcmHandles,
+                    n,
+                    sessionsHandle,
+                    pcmArrayHandle,
+                    countsHandle);
             }
-
-            int ptrSize = IntPtr.Size;
-            IntPtr sessionsPtr = Marshal.AllocHGlobal(n * ptrSize);
-            IntPtr pcmArrayPtr = Marshal.AllocHGlobal(n * ptrSize);
-            IntPtr countsPtr = Marshal.AllocHGlobal(n * sizeof(int));
-            for (int i = 0; i < n; i++)
+            catch
             {
-                Marshal.WriteIntPtr(sessionsPtr, i * ptrSize, sessionPtrs[i]);
-                Marshal.WriteIntPtr(pcmArrayPtr, i * ptrSize, pcmPtrs[i]);
-                Marshal.WriteInt32(countsPtr, i * sizeof(int), counts[i]);
-            }
+                if (sessionsHandle.IsAllocated)
+                {
+                    sessionsHandle.Free();
+                }
 
-            return new BatchBuffers(sessionsPtr, pcmArrayPtr, countsPtr, allocated);
+                if (pcmArrayHandle.IsAllocated)
+                {
+                    pcmArrayHandle.Free();
+                }
+
+                if (countsHandle.IsAllocated)
+                {
+                    countsHandle.Free();
+                }
+
+                for (int i = 0; i < n; i++)
+                {
+                    if (pcmHandles[i].IsAllocated)
+                    {
+                        pcmHandles[i].Free();
+                        pcmHandles[i] = default;
+                    }
+                }
+
+                ArrayPool<IntPtr>.Shared.Return(sessionPtrs);
+                ArrayPool<IntPtr>.Shared.Return(pcmPtrs);
+                ArrayPool<int>.Shared.Return(counts);
+                ArrayPool<GCHandle>.Shared.Return(pcmHandles);
+                throw;
+            }
         }
 
         public void Dispose()
         {
-            if (Sessions != IntPtr.Zero)
+            if (disposed)
             {
-                Marshal.FreeHGlobal(Sessions);
+                return;
             }
 
-            if (Pcm != IntPtr.Zero)
+            disposed = true;
+            if (sessionsHandle.IsAllocated)
             {
-                Marshal.FreeHGlobal(Pcm);
+                sessionsHandle.Free();
+                sessionsHandle = default;
             }
 
-            if (Counts != IntPtr.Zero)
+            if (pcmArrayHandle.IsAllocated)
             {
-                Marshal.FreeHGlobal(Counts);
+                pcmArrayHandle.Free();
+                pcmArrayHandle = default;
             }
 
-            foreach (var mem in allocated)
+            if (countsHandle.IsAllocated)
             {
-                Marshal.FreeHGlobal(mem);
+                countsHandle.Free();
+                countsHandle = default;
             }
 
+            for (int i = 0; i < count; i++)
+            {
+                if (pcmHandles[i].IsAllocated)
+                {
+                    pcmHandles[i].Free();
+                    pcmHandles[i] = default;
+                }
+            }
+
+            ArrayPool<IntPtr>.Shared.Return(sessionPtrs);
+            ArrayPool<IntPtr>.Shared.Return(pcmPtrs);
+            ArrayPool<int>.Shared.Return(counts);
+            ArrayPool<GCHandle>.Shared.Return(pcmHandles);
             GC.SuppressFinalize(this);
         }
     }

@@ -382,17 +382,30 @@ public partial class TranscriptionService : ITranscriptionService
         // rides on the step so a retry can tell the reader what it tries now.
         scope.Run.Sink.AnnounceStart(windows.Count, scope.WindowSeconds);
 
+        // One window-sized buffer for the whole attempt. Reading into a fresh
+        // float[] per window put a 19 MB array on the large object heap every
+        // time, for a value that is only live during the native call.
+        int maxWindowLength = 0;
+        foreach (AudioWindow window in windows)
+        {
+            maxWindowLength = Math.Max(maxWindowLength, window.LengthSamples);
+        }
+
+        float[] windowBuffer = GC.AllocateUninitializedArray<float>(maxWindowLength);
+
         int windowIndex = 0;
         foreach (AudioWindow window in windows)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var samples = scope.Run.AudioSource.ReadWindow(window.OffsetSamples, window.LengthSamples);
+            int read = scope.Run.AudioSource.ReadWindow(
+                window.OffsetSamples,
+                windowBuffer.AsSpan(0, window.LengthSamples));
 
             Transcript transcript;
             try
             {
                 transcript = RunWindow(
-                    scope.Session, samples, scope.Run.Options, scope.Memory,
+                    scope.Session, windowBuffer.AsSpan(0, read), scope.Run.Options, scope.Memory,
                     windowNumber: windowIndex + 1, windowCount: windows.Count,
                     cancellationToken: cancellationToken);
             }
@@ -426,13 +439,14 @@ public partial class TranscriptionService : ITranscriptionService
         CancellationToken cancellationToken)
     {
         scope.Run.Sink.AnnounceStart(1, scope.WindowSeconds);
-        var samples = scope.Run.AudioSource.ReadWindow(0, totalSamples);
+        float[] buffer = GC.AllocateUninitializedArray<float>(Math.Max(0, totalSamples));
+        int read = scope.Run.AudioSource.ReadWindow(0, buffer);
 
         Transcript transcript;
         try
         {
             transcript = RunWindow(
-                scope.Session, samples, scope.Run.Options, scope.Memory,
+                scope.Session, buffer.AsSpan(0, read), scope.Run.Options, scope.Memory,
                 windowNumber: 1, windowCount: 1, cancellationToken: cancellationToken);
         }
         catch (TranscribeException ex) when (
@@ -576,7 +590,7 @@ public partial class TranscriptionService : ITranscriptionService
     /// </summary>
     private static Transcript RunWindow(
         Session session,
-        float[] samples,
+        ReadOnlySpan<float> samples,
         TranscriptionOptions options,
         MemorySampler memory,
         int windowNumber,

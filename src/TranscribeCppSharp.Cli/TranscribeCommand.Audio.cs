@@ -150,6 +150,17 @@ internal static partial class TranscribeCommand
         var merger = new TranscriptMerger(retain: false);
         var overall = Stopwatch.StartNew();
 
+        // One window-sized buffer reused for every window. Each ReadWindow used
+        // to return a fresh float[] (19 MB at 300 s, on the large object heap),
+        // so a long file churned one such allocation per window.
+        int maxWindowLength = 0;
+        foreach (AudioWindow window in windows)
+        {
+            maxWindowLength = Math.Max(maxWindowLength, window.LengthSamples);
+        }
+
+        float[] windowBuffer = GC.AllocateUninitializedArray<float>(maxWindowLength);
+
         StreamWriter? outFile;
         try
         {
@@ -187,11 +198,13 @@ internal static partial class TranscribeCommand
                 // sliced the whole-file array here, which meant an hour of audio
                 // (219 MiB) was resident from the load until the last window
                 // finished; now the peak is one window, 19 MiB at 300 s.
-                var chunk = pcmSource.ReadWindow(window.OffsetSamples, window.LengthSamples);
+                int read = pcmSource.ReadWindow(
+                    window.OffsetSamples,
+                    windowBuffer.AsSpan(0, window.LengthSamples));
                 stdout.WriteLine($"\n=== window {chunkIndex + 1} @ {Fmt.Ts(window.StartMs)} ({Fmt.Samples(window.LengthSamples)} samples) ===");
                 var windowSw = Stopwatch.StartNew();
 
-                Transcript? transcript = TryTranscribeWindow(stderr, options, session, chunk);
+                Transcript? transcript = TryTranscribeWindow(stderr, options, session, windowBuffer.AsSpan(0, read));
                 if (transcript is null)
                 {
                     return 1;
@@ -223,7 +236,7 @@ internal static partial class TranscribeCommand
     }
 
     /// <summary>Runs one window; null when the model failed and the reason is on stderr.</summary>
-    private static Transcript? TryTranscribeWindow(TextWriter stderr, CliOptions options, Session session, float[] chunk)
+    private static Transcript? TryTranscribeWindow(TextWriter stderr, CliOptions options, Session session, ReadOnlySpan<float> chunk)
     {
         try
         {

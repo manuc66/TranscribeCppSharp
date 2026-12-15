@@ -16,6 +16,28 @@ public abstract class PcmSource : IDisposable
     /// </summary>
     public abstract float[] ReadWindow(long offset, int count);
 
+    /// <summary>
+    /// Reads up to <c>destination.Length</c> samples starting at
+    /// <paramref name="offset"/> directly into <paramref name="destination"/>,
+    /// and returns the number of samples written. No array is allocated.
+    /// </summary>
+    /// <remarks>
+    /// Callers reading a long file one window at a time can reuse one buffer
+    /// for the whole run instead of allocating a fresh window-sized array for
+    /// every call.
+    /// </remarks>
+    public virtual int ReadWindow(long offset, Span<float> destination)
+    {
+        if (destination.IsEmpty)
+        {
+            return 0;
+        }
+
+        float[] samples = ReadWindow(offset, destination.Length);
+        samples.AsSpan().CopyTo(destination);
+        return samples.Length;
+    }
+
     /// <inheritdoc />
     public void Dispose()
     {

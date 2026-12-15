@@ -181,9 +181,27 @@ internal sealed class NativeTranscriptionBackend : ITranscriptionBackend
         var words = new List<WordResult>();
         string language = string.Empty;
 
+        // Reuse one window-sized buffer for every window in this attempt; a
+        // fresh float[] per window would be a large object heap allocation
+        // just to carry the audio through one synchronous native call.
+        int maxWindowLength = 0;
         foreach (AudioWindow window in windows)
         {
-            WindowTranscript windowed = RunWindow(session, pcm, window, request, askModelForSpeakers, wantWords);
+            maxWindowLength = Math.Max(maxWindowLength, window.LengthSamples);
+        }
+
+        float[] windowBuffer = GC.AllocateUninitializedArray<float>(maxWindowLength);
+
+        foreach (AudioWindow window in windows)
+        {
+            int read = pcm.ReadWindow(window.OffsetSamples, windowBuffer.AsSpan(0, window.LengthSamples));
+            WindowTranscript windowed = RunWindow(
+                session,
+                windowBuffer.AsSpan(0, read),
+                window,
+                request,
+                askModelForSpeakers,
+                wantWords);
             merger.Add(window, windowed.Transcript);
             words.AddRange(windowed.Words);
 
@@ -212,13 +230,12 @@ internal sealed class NativeTranscriptionBackend : ITranscriptionBackend
     /// <summary>Runs one window and shifts its word timestamps into file time.</summary>
     private static WindowTranscript RunWindow(
         Session session,
-        PcmSource pcm,
+        ReadOnlySpan<float> chunk,
         AudioWindow window,
         TranscriptionRequest request,
         bool askModelForSpeakers,
         bool wantWords)
     {
-        float[] chunk = pcm.ReadWindow(window.OffsetSamples, window.LengthSamples);
         Transcript transcript = session.Run(
             chunk,
             r => ConfigureRun(r, request, askModelForSpeakers, wantWords),

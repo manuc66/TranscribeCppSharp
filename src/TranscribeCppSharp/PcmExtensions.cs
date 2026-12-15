@@ -2,9 +2,9 @@ namespace TranscribeCppSharp;
 
 using System;
 using System.Buffers;
-using System.Buffers.Binary;
 using System.IO;
 using System.Text;
+using TranscribeCppSharp.Audio;
 
 /// <summary>
 /// Extension methods for Span-based PCM loading from WAV files.
@@ -230,7 +230,11 @@ public static class PcmExtensions
 
                 int frames = filled / frameBytes;
                 int max = Math.Min(frames, nSamples - written);
-                Convert(buf, max, frameBytes, numChannels, pcm, written);
+                PcmConversion.Convert16BitFrames(
+                    buf.AsSpan(0, max * frameBytes),
+                    max,
+                    numChannels,
+                    pcm.AsSpan(written, max));
                 written += max;
                 if (filled < chunkBytes)
                 {
@@ -244,36 +248,6 @@ public static class PcmExtensions
         }
 
         return pcm;
-    }
-
-    /// <summary>
-    /// Converts <paramref name="frames"/> interleaved 16-bit LE frames from
-    /// <paramref name="buf"/> into <paramref name="dest"/>, downmixing
-    /// <paramref name="numChannels"/> channels to one average.
-    /// </summary>
-    private static void Convert(byte[] buf, int frames, int frameBytes, int numChannels, float[] dest, int destOffset)
-    {
-        if (numChannels == 1)
-        {
-            for (int i = 0; i < frames; i++)
-            {
-                dest[destOffset + i] = BinaryPrimitives.ReadInt16LittleEndian(buf.AsSpan(i * 2, 2)) / 32768f;
-            }
-
-            return;
-        }
-
-        for (int i = 0; i < frames; i++)
-        {
-            int baseOffset = i * frameBytes;
-            int sum = 0;
-            for (int ch = 0; ch < numChannels; ch++)
-            {
-                sum += BinaryPrimitives.ReadInt16LittleEndian(buf.AsSpan(baseOffset + (ch * 2), 2));
-            }
-
-            dest[destOffset + i] = sum / (float)numChannels / 32768f;
-        }
     }
 
     private readonly record struct WavFormat(short AudioFormat, int NumChannels, int SampleRate, int BitsPerSample);
