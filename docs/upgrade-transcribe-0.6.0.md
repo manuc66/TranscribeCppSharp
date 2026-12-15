@@ -1,6 +1,6 @@
 # Mise à jour transcribe.cpp v0.6.0
 
-Branche `feat/upgrade-transcribe-0.6.0`, wrapper/Interop/bundle/CLI **0.6.0**, natifs
+Branche `feat/upgrade-transcribe-0.6.0` mergée dans `main`, wrapper/Interop/bundle/CLI **0.6.0**, natifs
 `Native.*` **0.6.0**.
 
 ## Ce qui est en place

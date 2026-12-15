@@ -8,7 +8,7 @@ CLI follow the wrapper's SemVer, while the `TranscribeCppSharp.Native.*` runtime
 packages track the upstream
 [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp) version they bind to.
 
-## Unreleased
+## [0.6.0] - wrapper release
 
 ### Upstream pin: transcribe.cpp v0.6.0
 
@@ -2286,7 +2286,7 @@ Wrapper SemVer baseline. This release binds to **transcribe.cpp v0.1.3**.
 
 ## Upstream version history (transcribe.cpp)
 
-- **v0.6.0** — current version packaged by this project (unreleased wrapper 0.6.0).
+- **v0.6.0** — current version packaged by this project (wrapper 0.6.0).
 - **v0.5.2** — packaged by wrapper 0.5.0.
 - **v0.4.2** — packaged by wrapper 0.4.4.
 - **v0.2.4** — packaged by earlier 0.2.x/0.3.x releases.
