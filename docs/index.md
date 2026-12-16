@@ -62,7 +62,7 @@ generated from the app itself, not drawn by hand; see
 
 Because it is a front end over the wrapper rather than a second implementation, its limits
 are the wrapper's: the [thread-safety rule](concurrency.md#thread-safety) and the
-[native abort on long streams](streaming-bench.md) apply unchanged. What each tab does:
+[streaming limits](streaming-bench.md) apply unchanged. What each tab does:
 [Desktop app](ui.md).
 
 ## What the model pickers offer
@@ -164,7 +164,7 @@ Stated plainly, so nothing is implied. Each item has its own page with the detai
 | [Long audio and diarization](diarization.md) | windowing, the four diarization entry points, and what is not verified |
 | [Audio input](audio-input.md) | which formats are tested, ffmpeg, and the measured memory behaviour |
 | [Real-time streaming](streaming.md) | `StreamSession`, partial results, its two limits |
-| [Streaming benchmarks](streaming-bench.md) | measured RTF, the decode-interval lever, and the native crash on long streams |
+| [Streaming benchmarks](streaming-bench.md) | measured 0.6.0 latency, the 81.9 s model ceiling and long-stream cost |
 | [Concurrency](concurrency.md) | blocking calls, thread safety per type, dispose discipline |
 | [Architecture](architecture.md) | the layers, native library resolution, versioning vs. upstream |
 | [Error handling](error-handling.md) | `TranscribeException`, `StatusCode`, the failures you will actually meet |

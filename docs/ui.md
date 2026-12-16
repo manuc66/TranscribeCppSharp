@@ -8,7 +8,7 @@ nav_order: 15
 `TranscribeCppSharp.UI` is an [Avalonia](https://avaloniaui.net/) app on .NET 10 that drives
 the same wrapper and the same native library as the [command-line tool](cli.md). It adds no
 transcription logic of its own, so every limit documented on the other pages — the
-[thread-safety rule](concurrency.md#thread-safety), the [streaming abort](streaming-bench.md),
+[thread-safety rule](concurrency.md#thread-safety), the [streaming limits](streaming-bench.md),
 the [missing CUDA runtime](compute.md#using-cuda) — applies to it unchanged.
 
 ## Running it
@@ -405,15 +405,14 @@ initializes are exposed by the wrapper's builders and pinned by a test, rather t
 into this page.
 
 **Utterance (s)** closes the native stream and starts a new one on the same model after that
-many seconds of audio, so the memory the stream holds does not grow with how long you stream.
-The streaming API works on one utterance at a time and keeps that utterance's working set,
-which for a model that re-decodes from the start on every feed grows with its audio — measured
-at roughly 2.8 MiB per second of audio. The committed text of each closed utterance is kept and
-prepended to the next, so nothing already transcribed disappears, but the model loses its audio
-context across the boundary and a word split across it can be broken. The default is 30 s; `0`
-keeps one utterance for the whole session, which is the behaviour before this field existed.
-The numbers, the controls behind them, and what is still unverified are on
-[Streaming benchmarks](streaming-bench.md#4-memory-grows-with-the-stream-and-ending-the-utterance-bounds-it).
+many seconds of audio, keeping the stream under the model's per-stream audio ceiling (for
+example Moonshine streaming tiny reports `maxAudioMs = 81920`, 81.9 s) and bounding the
+per-utterance state. The committed text of each closed utterance is kept and prepended to the
+next, so nothing already transcribed disappears, but the model loses its audio context across
+the boundary and a word split across it can be broken. The default is 30 s; `0` keeps one
+utterance for the whole session, which is the behaviour before this field existed. Measured
+numbers and what is still unverified are on
+[Streaming benchmarks](streaming-bench.md#what-it-means-for-a-live-pipeline).
 
 Start is enabled only for a model that can stream. The picker offers only the downloaded
 models upstream records as able to stream — the same pinned-catalog source the Models tab's
@@ -434,14 +433,13 @@ name says "streaming" only after it has actually loaded it and confirmed the ASR
 there.
 
 Read [Real-time streaming](streaming.md) and [Streaming benchmarks](streaming-bench.md)
-before relying on this tab. In short, and unchanged by the GUI: the model default does not
-keep up with live audio on the CPU backend, setting a decode interval or the commit policy is
-not optional for a live pipeline, and on the CPU backend a stream of roughly 88 s of audio
-**aborts the process inside ggml**. That abort is native, so no `try`/`catch` in the app
-intercepts it and no status line will ever report it. It is upstream behaviour in
-transcribe.cpp, not a bug in this app. **Utterance (s)**, above, is the one mitigation the tab
-offers: the default 30 s closes the stream before a single utterance reaches the abort or
-grows the memory further, at a cost to the model's context across the boundary.
+before relying on this tab. In short, and unchanged by the GUI: the model's stream has an
+audio ceiling (Moonshine streaming tiny stops processing at 81.9 s; later audio is ignored
+and the transcript ends cleanly), and on the measured 8-CPU machine a long tiled CPU run
+reported RTF 1.28 with a worst feed of 23 s against a 1 000 ms budget. Only Moonshine on CPU
+was benchmarked, so measure other families/backends on your hardware. **Utterance (s)**,
+above, closes the stream before the model ceiling (default 30 s), at a cost to the model's
+context across the boundary.
 
 ### Batch
 

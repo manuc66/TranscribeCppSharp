@@ -34,37 +34,28 @@ the incremental API, and it is the reason the CLI does not expose streaming
 
 ## Before you build on it
 
-**The streaming numbers in this repo are historical and model-specific.** The
-original measurements in [Streaming benchmarks](streaming-bench.md) were taken
-against transcribe.cpp 0.2.4 with Moonshine streaming tiny. A recheck against
-the pinned 0.6.0 runtime is recorded on that page; the headline corrections are:
+The measurements in [Streaming benchmarks](streaming-bench.md) are from one
+machine (8 logical CPUs, tiled audio, pinned **transcribe.cpp 0.6.0**) and one
+model (`moonshine-streaming-tiny`). What they establish:
 
-- **The CPU crash at ~82 s is fixed upstream.** It was a 0.2.4 bug (an
-  out-of-bounds read past the model's 81.9 s frame limit); transcribe.cpp 0.4.1
-  fixed it and bounded the Moonshine streaming encoder memory. On 0.6.0 the
-  stream does **not** abort at feed 83; it emits the native warning that the
-  model's 4096-frame limit was reached, ignores later audio, and ends cleanly.
-- **The model ceiling remains.** `moonshine-streaming-tiny` reports
-  `maxAudioMs = 81920`: no single stream can process past ~82 s. Close or reset
-  the utterance before that, or use another streaming model. The desktop app's
-  **Utterance (s)** setting does this; the wrapper takes no position on it.
-- **Long streams are still expensive on weak/loaded CPUs.** On a recheck with
-  8 logical CPUs and load ~2.6, the 198 s tiled run reported RTF 1.280 and a
-  worst `Feed()` of 23 231 ms against a 1 000 ms budget, while the first text
-  arrived at 270 ms and first commit at 750 ms. Those absolute numbers are not
-  comparable to the earlier 12-CPU/Quadro run, but do not assume a stream keeps
-  up without measuring on your hardware. No decode-interval or commit-policy
-  knob removed the cost in the runs measured.
-- **The old “0.35 → 1.28 RTF just from length” and “11 s worst feed” numbers
-  should not be quoted as 0.6.0 facts**: the former mixed ignored audio and the
-  latter was load contention. See the corrections and the 0.6.0 recheck in
-  [Streaming benchmarks](streaming-bench.md).
+- **The model has a hard ceiling.** `moonshine-streaming-tiny` reports
+  `maxAudioMs = 81920` (4096 frames, 81.9 s); later audio is ignored and the
+  transcript ends there cleanly. Close or reset the utterance before ~82 s, or
+  use a model without that ceiling. The desktop app's **Utterance (s)** setting
+  does this; the wrapper takes no position on it.
+- **Long streams can cost more than real time on weak/loaded CPUs.** The 198 s
+  tiled run reported RTF 1.280 and a worst `Feed()` of 23 231 ms against a
+  1 000 ms budget, while the first text arrived at 270 ms and first commit at
+  750 ms. Measure on your hardware before promising live throughput; no
+  decode-interval or commit-policy knob has been shown to remove that cost.
+- **No native abort occurred.** The stream ran all 198 s and stopped cleanly at
+  the model ceiling.
 
 With a bounded utterance the incremental API still delivers low perceived
 latency: first text and first committed words arrived in hundreds of
-milliseconds in the measured runs. `StreamParamsBuilder.WithCommitPolicy` and
-the per-family extension builders remain available, but they did not make the
-long-run cost disappear.
+milliseconds in the measured run. `StreamParamsBuilder.WithCommitPolicy`, the
+per-family extension builders and `--min-decode-interval` remain available for
+models/backends where they matter, but only Moonshine on CPU was measured.
 
 ## Two limits worth knowing
 

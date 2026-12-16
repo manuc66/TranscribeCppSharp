@@ -203,8 +203,9 @@ Three things worth knowing before you rely on it:
   (Moonshine streaming).
 
 The tab that carries the library's limits is Streaming: the app calls the same
-`StreamSession` the CLI and the library do, so the native abort documented in
-[Streaming benchmarks](docs/streaming-bench.md) applies here too and is not a GUI bug.
+`StreamSession` the CLI and the library do, so the model audio ceiling and
+measured CPU latency documented in
+[Streaming benchmarks](docs/streaming-bench.md) apply here too and are not GUI bugs.
 
 Per-tab detail, and what the app does not do: [Desktop app](docs/ui.md).
 
@@ -216,12 +217,12 @@ Stated plainly, so nothing is implied. Each item has its own page with the detai
   that model's sessions; parallel workers each need their own `Model`. This is an upstream
   0.x limitation, not one this wrapper imposes
   ([Concurrency](docs/concurrency.md#thread-safety)).
-- **A stream is not yet reliable for long sessions.** Measured RTF degrades as a
-  stream grows, memory grows with it (roughly 2.8 MiB per second of the current
-  utterance), and on the CPU backend a stream of ~88 s of audio aborts the
-  process inside ggml — natively, uncatchably. The desktop app's **Utterance
-  (s)** setting closes a stream into bounded utterances to avoid both; the
-  numbers, the controls and the reproduction are in
+- **A stream is bounded by the model and not free on weak CPUs.** On the pinned
+  transcribe.cpp 0.6.0, Moonshine streaming tiny stops at its 81.9 s frame
+  ceiling and ignores later audio (cleanly, no crash observed); a 198 s tiled run
+  on 8 logical CPUs measured RTF 1.28 and a 23 s worst feed. The desktop app's
+  **Utterance (s)** setting closes a stream into bounded utterances; the
+  measured numbers and unverified other families are in
   [Streaming benchmarks](docs/streaming-bench.md).
 - **ASR streaming cannot attribute speakers.** `transcribe_stream_params` has no `diarize`
   field in transcribe.cpp v0.6.0, so an ASR stream cannot request it; the separate DIARIZE
