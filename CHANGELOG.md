@@ -10,6 +10,25 @@ packages track the upstream
 
 ## [Unreleased]
 
+### Server packaging
+
+- **The server is now a RID-specific .NET tool**, built and published with the
+  other packages: `dotnet tool install -g TranscribeCppSharp.Server` gives
+  `transcribe-server`, with the matching native runtime embedded per platform
+  and an `any` fallback with no native (requires the .NET 10 SDK or ASP.NET Core
+  runtime).
+- **A lightweight Linux x64 Dockerfile** builds the server from a clean checkout
+  (fetching and checksum-verifying the pinned native libraries) and runs on the
+  Ubuntu chiseled ASP.NET image, unprivileged on port 8080, with downloaded
+  models persisted on `/data/cache`. Instead of Ubuntu's full `ffmpeg` package
+  (~415 MB of LLVM/Mesa and video codecs), the image builds a pinned,
+  checksum-verified audio-only `ffmpeg` (3.5 MB, common audio demuxers/decoders
+  and `pcm_f32le` output) and copies only `libvulkan1`; the image is ~196 MB
+  instead of ~714 MB. `.dockerignore` keeps the build context to source only,
+  and CI builds the image and checks that it starts.
+- RID-specific server publishing now embeds the native runtime as content, which
+  also makes `dotnet publish -r <rid>` produce a runnable server directory.
+
 ### Zero-GC buffers in the audio and batch paths
 
 Applied the pooling and span-oriented techniques from TinyFFR's "OnlySpans"

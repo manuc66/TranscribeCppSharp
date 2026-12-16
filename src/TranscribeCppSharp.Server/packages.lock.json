@@ -34,12 +34,18 @@
       "transcribecppsharp": {
         "type": "Project",
         "dependencies": {
-          "TranscribeCppSharp.Interop": "[0.4.4, )"
+          "TranscribeCppSharp.Interop": "[0.6.0, )"
         }
       },
       "transcribecppsharp.interop": {
         "type": "Project"
       }
-    }
+    },
+    "net10.0/any": {},
+    "net10.0/linux-arm64": {},
+    "net10.0/linux-x64": {},
+    "net10.0/osx-arm64": {},
+    "net10.0/osx-x64": {},
+    "net10.0/win-x64": {}
   }
 }

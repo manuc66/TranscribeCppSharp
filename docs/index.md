@@ -88,7 +88,10 @@ Which models those 84 are, and what the Models tab does with them:
 ## Or serve it over HTTP
 
 ```bash
-dotnet run --project src/TranscribeCppSharp.Server -- --model whisper-tiny --allow-download
+dotnet tool install -g TranscribeCppSharp.Server
+transcribe-server --model whisper-tiny --allow-download
+# or: docker build -t transcribecppsharp-server . && docker run --rm -p 8080:8080 \
+#   -v transcribe-models:/data/cache transcribecppsharp-server --model whisper-tiny --allow-download
 curl -s http://127.0.0.1:8080/v1/audio/transcriptions -F file=@talk.mp3 -F response_format=json
 ```
 

@@ -1,0 +1,14 @@
+# Keep the Docker build context to source only: binaries, caches and large
+# test assets are rebuilt or fetched inside the build stage.
+.git
+.serena
+.cocoindex_code
+**/bin
+**/obj
+**/StrykerOutput
+test-models
+test-audio
+test-results
+native-packages/*/runtimes
+*.nupkg
+*.snupkg

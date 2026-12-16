@@ -22,7 +22,7 @@ Four ways to use it:
 - **A command-line tool** — `dotnet tool install -g TranscribeCppSharp.Cli` gives you `transcribe`, which downloads a curated model on first use and prints or exports the transcript. See [Command-line tool](docs/cli.md).
 - **A .NET library** — the `TranscribeCppSharp` wrapper (plus the native runtime package for your platform) for C# code. See [Getting started](docs/getting-started.md).
 - **A desktop app** — `TranscribeCppSharp.UI`, an Avalonia GUI over the same wrapper. Each [release](https://github.com/manuc66/TranscribeCppSharp/releases) attaches a self-contained archive per platform (not a NuGet package); you can also run it from a clone. See [Desktop app](#desktop-app).
-- **An OpenAI-compatible server** — `TranscribeCppSharp.Server` serves **one** loaded model over HTTP (`/v1/audio/transcriptions`, `/v1/audio/translations`) with the routes OpenAI's audio API uses. Run it from a clone; there is no package or archive for it yet. See [OpenAI-compatible server](docs/server.md).
+- **An OpenAI-compatible server** — `TranscribeCppSharp.Server` serves **one** loaded model over HTTP (`/v1/audio/transcriptions`, `/v1/audio/translations`) with the routes OpenAI's audio API uses. Install it as a .NET tool (`dotnet tool install -g TranscribeCppSharp.Server`) or build the included Docker image. See [OpenAI-compatible server](docs/server.md).
 
 📖 **[Full documentation →](https://manuc66.github.io/TranscribeCppSharp/)** — the guide, the reference, and the measured limits with the method behind each one. Published from [`docs/`](docs/); this README is the short version and the details are delegated to those pages.
 
@@ -249,7 +249,8 @@ Stated plainly, so nothing is implied. Each item has its own page with the detai
   model at a time, so the OpenAI-compatible server queues requests behind a semaphore; a long
   file blocks the queue. It has no streaming route, and an out-of-memory window is retried by
   restarting the file at half the size (down to 5 s), which is slower but keeps the request
-  alive ([OpenAI-compatible server](docs/server.md)).
+  alive ([OpenAI-compatible server](docs/server.md)). Its container image is built from the
+  Dockerfile in the repository, not published to a registry yet.
 
 The formats the decoder is *verified* to read are listed, with the tests that cover them,
 on [Audio input](docs/audio-input.md).

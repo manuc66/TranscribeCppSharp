@@ -10,9 +10,19 @@
          InternalsVisibleTo. -->
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <IncludeSymbols>false</IncludeSymbols>
-    <IsPackable>false</IsPackable>
     <OutputType>Exe</OutputType>
     <Version>$(WrapperVersionFile)</Version>
+
+    <!-- Distributed as a .NET tool, like the CLI:
+         `dotnet tool install -g TranscribeCppSharp.Server`. RID-specific
+         packages embed the matching native transcribe.cpp runtime; `any` is the
+         framework-dependent fallback with no native. -->
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>transcribe-server</ToolCommandName>
+    <PackageId>TranscribeCppSharp.Server</PackageId>
+    <IsPackable>true</IsPackable>
+    <RuntimeIdentifiers>win-x64;linux-x64;linux-arm64;osx-arm64;osx-x64;any</RuntimeIdentifiers>
+    <ToolPackageRuntimeIdentifiers>win-x64;linux-x64;linux-arm64;osx-arm64;osx-x64;any</ToolPackageRuntimeIdentifiers>
   </PropertyGroup>
 
   <ItemGroup>
@@ -30,6 +40,18 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="TranscribeCppSharp.Server.Tests" />
+  </ItemGroup>
+
+  <!-- Embed the native runtime for the RID being packed into the RID-specific
+       tool package, as the CLI does. A per-RID PackageReference does NOT work
+       here: NuGet restore evaluates PackageReference once with
+       RuntimeIdentifier unset, so RID-conditional references are never
+       restored. -->
+  <ItemGroup Condition="'$(RuntimeIdentifier)' != '' and '$(RuntimeIdentifier)' != 'any'">
+    <None Include="$(MSBuildThisFileDirectory)../../native-packages/$(RuntimeIdentifier)/runtimes/$(RuntimeIdentifier)/native/*"
+          Exclude="$(MSBuildThisFileDirectory)../../native-packages/$(RuntimeIdentifier)/runtimes/$(RuntimeIdentifier)/native/.done"
+          CopyToOutputDirectory="PreserveNewest"
+          Link="%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>

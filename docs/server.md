@@ -12,6 +12,37 @@ machine running transcribe.cpp.
 It is **not** a re-implementation of OpenAI's models and it is not a gateway: one
 process serves one model, the one given at startup.
 
+## Install
+
+Run it as a .NET tool (requires the .NET 10 SDK or ASP.NET Core runtime; the
+platform native runtime is embedded in the package):
+
+```bash
+dotnet tool install -g TranscribeCppSharp.Server
+transcribe-server --model whisper-tiny --allow-download
+```
+
+Or build the included Docker image (Linux x64, CPU + Vulkan native build,
+Ubuntu chiseled runtime, with a minimal audio-only `ffmpeg` built in for
+non-WAV uploads; the image is about 196 MB):
+
+```bash
+docker build -t transcribecppsharp-server .
+docker run --rm -p 8080:8080 -v transcribe-models:/data/cache \
+  transcribecppsharp-server --model whisper-tiny --allow-download
+```
+
+The image listens on `http://0.0.0.0:8080` inside the container and stores
+downloaded models under `/data/cache`; the volume keeps them across restarts.
+Pass a different `--urls` after the image name to override the bind address.
+For Vulkan in the container, expose a device (`--device /dev/dri`); without one
+the server falls back to CPU. The built-in `ffmpeg` decodes the common audio
+formats (WAV/MP3/M4A/AAC/WebM/Opus/OGG/Vorbis/FLAC/…), not the full video stack.
+There is no bundled CUDA image and no published registry image yet: build it
+from a clone.
+
+From a clone without either package:
+
 ```bash
 dotnet run --project src/TranscribeCppSharp.Server -- --model whisper-tiny --allow-download
 ```
@@ -181,7 +212,7 @@ Two things to know before running a long file on a small GPU:
   does not expose it.
 - **Not a model router.** One process, one ASR model (plus an optional diarizer).
   `GET /v1/models` lists that one.
-- **Not packaged.** There is no NuGet package and no release archive for it yet;
-  run it from a clone. It needs the native runtime, which `tools/FetchNative`
-  places in the output directory, and `ffmpeg` on `PATH` for any input that is not
-  a 16 kHz mono 16-bit WAV.
+- **Not a published container image.** The NuGet tool package is built and
+  pushed with the rest of the packages; the Dockerfile is validated in CI, but
+  no image is published to a registry yet. Outside Docker it still needs
+  `ffmpeg` on `PATH` for any input that is not a 16 kHz mono 16-bit WAV.

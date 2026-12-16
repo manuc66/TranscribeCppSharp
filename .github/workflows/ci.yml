@@ -351,9 +351,10 @@ jobs:
           path: nupkgs/*.nupkg
 
   pack-tool:
-    # .NET tool, RID-specific: `dotnet tool install` picks the package for the
+    # .NET tools, RID-specific: `dotnet tool install` picks the package for the
     # user's platform and only that RID's native binaries are embedded. The
-    # `any` fallback is framework-dependent and carries no native.
+    # `any` fallback is framework-dependent and carries no native. Packs both
+    # the CLI (`transcribe`) and the server (`transcribe-server`).
     needs: [build-and-test, get-version]
     runs-on: ubuntu-latest
     steps:
@@ -377,9 +378,12 @@ jobs:
       - name: Verify the installed native libraries
         run: dotnet run --project tools/FetchNative -- --verify --all
 
-      - name: Pack tool (RID-specific)
+      - name: Pack tools (RID-specific)
         run: |
           dotnet pack src/TranscribeCppSharp.Cli -c Release -o nupkgs \
+            /p:Version=${{ needs.get-version.outputs.wrapper-version }} \
+            /p:WrapperPackageVersion=${{ needs.get-version.outputs.wrapper-version }}
+          dotnet pack src/TranscribeCppSharp.Server -c Release -o nupkgs \
             /p:Version=${{ needs.get-version.outputs.wrapper-version }} \
             /p:WrapperPackageVersion=${{ needs.get-version.outputs.wrapper-version }}
 
@@ -438,6 +442,20 @@ jobs:
         with:
           name: ui-release
           path: ui-zips/*.zip
+
+  server-image:
+    # Validates the lightweight Docker packaging: the image builds from a clean
+    # checkout and the entry point can print its help. No registry push here.
+    needs: [build-and-test]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Build the server image
+        run: docker build -t transcribecppsharp-server:ci .
+
+      - name: Check the server image starts
+        run: docker run --rm transcribecppsharp-server:ci --help
 
   push-nugets:
     # Pre-release packages are published on demand, not on every commit:
