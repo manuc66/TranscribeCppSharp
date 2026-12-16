@@ -143,6 +143,13 @@ See `samples/MeetingAnalyticsSmoke/README.md`.
 `PersonCorrect`, target/non-target counts, `FAR/FRR`, unknown rejection, ambiguous count,
 accuracy, balanced error, coverage, resolve wall/CPU and CPU per audio second.
 
+Every summary also carries a confidence-interval block: a 95 % cluster bootstrap over
+whole meetings for FAR/FRR/unknown rejection/accuracy/DER, plus an independence-assuming
+Wilson interval for the count-based rates. The cluster bootstrap keeps same-meeting
+speaker rows dependent; the Wilson bounds are kept because the bootstrap collapses to
+zero width when no error is observed. Cluster-bootstrap intervals are undefined when
+fewer than two meetings contribute trials.
+
 Open-set accounting is explicit: `FAR = falseAccept / (falseAccept + trueReject)` over expected
 unknown/non-target speakers; `FRR = target identification failures / targets`. A target accepted as
 the wrong enrolled person is a false reject, not a false accept. Completely missed reference speakers

@@ -293,6 +293,16 @@ public sealed class MeetingEvalRunner
         Console.WriteLine($"identityInput={(oracleIdentity ? "oracle-reference" : "system-diarization")} queryAggregation={resolutionOptions.QueryAggregation} enrollmentAggregation={resolutionOptions.EnrollmentAggregation} scoreNormalization={resolutionOptions.ScoreNormalization}");
         Console.WriteLine($"meetings={summary.TotalMeetings} speakers={summary.TotalSpeakers} evaluated={summary.EvaluatedSpeakers}");
         Console.WriteLine($"FAR={summary.Far:0.0000} FRR={summary.Frr:0.0000} unknownRejection={summary.UnknownRejectionRate:0.0000}");
+        if (summary.Uncertainty is { } uncertainty)
+        {
+            Console.WriteLine(
+                $"CI {uncertainty.Level:0.##} cluster-bootstrap over {uncertainty.MeetingCount} meetings (B={uncertainty.BootstrapReplicates}, seed={uncertainty.BootstrapSeed}): " +
+                $"FAR=[{uncertainty.Far.ClusterBootstrap.Lower:0.0000}..{uncertainty.Far.ClusterBootstrap.Upper:0.0000}] " +
+                $"FRR=[{uncertainty.Frr.ClusterBootstrap.Lower:0.0000}..{uncertainty.Frr.ClusterBootstrap.Upper:0.0000}] " +
+                $"independent Wilson FAR=[{uncertainty.Far.IndependentWilson.Lower:0.0000}..{uncertainty.Far.IndependentWilson.Upper:0.0000}] " +
+                $"FRR=[{uncertainty.Frr.IndependentWilson.Lower:0.0000}..{uncertainty.Frr.IndependentWilson.Upper:0.0000}]");
+        }
+
         Console.WriteLine($"DER={summary.DiarizationDer:0.0000} JER={summary.DiarizationJer:0.0000} missedSpeakers={summary.MissedSpeakerCount} extraSpeakers={summary.ExtraSpeakerCount}");
         Console.WriteLine($"best MinScore={calibration.Global.Best.MinScore:0.000} MinMargin={calibration.Global.Best.MinMargin:0.000}");
         Console.WriteLine($"outputs: {outDir}");
@@ -310,7 +320,7 @@ public static class MeetingEvalCsv
     {
         var builder = new StringBuilder();
         MeetingEvalRunContext? context = summary.RunContext;
-        builder.AppendLine("Meetings,Speakers,Evaluated,Target,NonTarget,Unknown,PersonCorrect,TrueAccept,FalseAccept,FalseReject,TrueReject,UnknownRejected,Ambiguous,FAR,FRR,UnknownRejectionRate,PersonCorrectRate,Accuracy,BalancedErrorRate,Coverage,AudioSeconds,ResolveWallMs,ResolveCpuMs,ResolveCpuMsPerAudioSecond,DiarizationMeetings,ReferenceSpeakers,HypothesisSpeakers,MissedSpeakers,ExtraSpeakers,ReferenceSpeechSeconds,DiarizationCorrectSeconds,DiarizationMissedSeconds,DiarizationFalseAlarmSeconds,DiarizationConfusionSeconds,DER,JER,OracleIdentity,MinScore,MinMargin,QueryAggregation,EnrollmentAggregation,ScoreNormalization,RejectDuplicatePersonMatches,MaxSnippetOverlapRatio,SpeakerModelId,SpeakerModelSha256,CorpusSha256,SpeakerBackend,RunContextJson");
+        builder.AppendLine("Meetings,Speakers,Evaluated,Target,NonTarget,Unknown,PersonCorrect,TrueAccept,FalseAccept,FalseReject,TrueReject,UnknownRejected,Ambiguous,FAR,FRR,UnknownRejectionRate,PersonCorrectRate,Accuracy,BalancedErrorRate,Coverage,AudioSeconds,ResolveWallMs,ResolveCpuMs,ResolveCpuMsPerAudioSecond,DiarizationMeetings,ReferenceSpeakers,HypothesisSpeakers,MissedSpeakers,ExtraSpeakers,ReferenceSpeechSeconds,DiarizationCorrectSeconds,DiarizationMissedSeconds,DiarizationFalseAlarmSeconds,DiarizationConfusionSeconds,DER,JER,OracleIdentity,MinScore,MinMargin,QueryAggregation,EnrollmentAggregation,ScoreNormalization,RejectDuplicatePersonMatches,MaxSnippetOverlapRatio,SpeakerModelId,SpeakerModelSha256,CorpusSha256,SpeakerBackend,CILevel,CIBootstrapReplicates,CIBootstrapSeed,FarClusterLower,FarClusterUpper,FrrClusterLower,FrrClusterUpper,UnknownRejectionClusterLower,UnknownRejectionClusterUpper,AccuracyClusterLower,AccuracyClusterUpper,DiarizationDerClusterLower,DiarizationDerClusterUpper,FarWilsonLower,FarWilsonUpper,FrrWilsonLower,FrrWilsonUpper,UnknownRejectionWilsonLower,UnknownRejectionWilsonUpper,AccuracyWilsonLower,AccuracyWilsonUpper,RunContextJson");
         builder.Append(summary.TotalMeetings.ToString(CultureInfo.InvariantCulture)).Append(',')
             .Append(summary.TotalSpeakers.ToString(CultureInfo.InvariantCulture)).Append(',')
             .Append(summary.EvaluatedSpeakers.ToString(CultureInfo.InvariantCulture)).Append(',')
@@ -359,8 +369,28 @@ public static class MeetingEvalCsv
             .Append(context?.SpeakerModelSha256 ?? string.Empty).Append(',')
             .Append(context?.CorpusSha256 ?? string.Empty).Append(',')
             .Append(context?.SpeakerBackend.ToString() ?? string.Empty).Append(',')
+            .Append((summary.Uncertainty?.Level ?? double.NaN).ToString(RateFormat, CultureInfo.InvariantCulture)).Append(',')
+            .Append(summary.Uncertainty?.BootstrapReplicates.ToString(CultureInfo.InvariantCulture) ?? string.Empty).Append(',')
+            .Append(summary.Uncertainty?.BootstrapSeed.ToString(CultureInfo.InvariantCulture) ?? string.Empty).Append(',');
+        AppendInterval(builder, summary.Uncertainty?.Far.ClusterBootstrap);
+        AppendInterval(builder, summary.Uncertainty?.Frr.ClusterBootstrap);
+        AppendInterval(builder, summary.Uncertainty?.UnknownRejectionRate.ClusterBootstrap);
+        AppendInterval(builder, summary.Uncertainty?.Accuracy.ClusterBootstrap);
+        AppendInterval(builder, summary.Uncertainty?.DiarizationDer);
+        AppendInterval(builder, summary.Uncertainty?.Far.IndependentWilson);
+        AppendInterval(builder, summary.Uncertainty?.Frr.IndependentWilson);
+        AppendInterval(builder, summary.Uncertainty?.UnknownRejectionRate.IndependentWilson);
+        AppendInterval(builder, summary.Uncertainty?.Accuracy.IndependentWilson);
+        builder
             .Append(context is null ? string.Empty : JsonSerializer.Serialize(context).Replace("\"", "\"\"", StringComparison.Ordinal))
             .AppendLine();
         return builder.ToString();
+    }
+
+    private static void AppendInterval(StringBuilder builder, MeetingEvalInterval? interval)
+    {
+        builder
+            .Append((interval?.Lower ?? double.NaN).ToString(RateFormat, CultureInfo.InvariantCulture)).Append(',')
+            .Append((interval?.Upper ?? double.NaN).ToString(RateFormat, CultureInfo.InvariantCulture)).Append(',');
     }
 }

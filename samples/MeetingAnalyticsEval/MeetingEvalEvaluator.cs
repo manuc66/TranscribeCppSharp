@@ -159,7 +159,10 @@ public static class MeetingEvalEvaluator
             diarizationFalseAlarm,
             diarizationConfusion,
             diarizationDer,
-            diarizationJer);
+            diarizationJer)
+        {
+            Uncertainty = MeetingEvalIntervals.Compute(meetings),
+        };
     }
 
     private static Dictionary<int, string?> ResolveExpectations(

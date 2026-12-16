@@ -161,6 +161,9 @@ public sealed record MeetingEvalSummary(
 {
     /// <summary>Configuration and corpus identity needed to interpret this summary.</summary>
     public MeetingEvalRunContext? RunContext { get; init; }
+
+    /// <summary>Confidence intervals; clustered bootstrap resamples whole meetings.</summary>
+    public MeetingEvalUncertainty? Uncertainty { get; init; }
 }
 
 /// <summary>Shared provenance embedded in every evaluation artifact.</summary>

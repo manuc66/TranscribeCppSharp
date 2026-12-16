@@ -132,6 +132,27 @@ WAV input: 16-bit PCM, 16 kHz, mono/stereo. linux-x64 native packages are sample
 - `AcceptancePolicyRejected` marks speaker ids explicitly downgraded by an acceptance policy
   (currently the duplicate veto) in the original run.
 
+### Confidence intervals
+
+`summary.json` and `summary.csv` carry a 95 % uncertainty block for `FAR`, `FRR`,
+`UnknownRejectionRate`, `Accuracy` and `DER`:
+
+- **`ClusterBootstrap`** resamples **whole meetings** with replacement
+  (`MeetingEvalIntervals`, 5000 replicates, fixed seed `0x56434943`), so speaker rows
+  from the same meeting are never treated as independent. It is defined only when at
+  least two meetings contribute trials to that rate; otherwise bounds are `NaN`. The
+  nonparametric bootstrap also collapses to `[0, 0]` when no error was observed, even
+  though an unobserved error is still possible.
+- **`IndependentWilson`** is a Wilson score interval over the pooled trial counts. It
+  assumes every evaluated speaker row is independent, ignores meeting clustering and is
+  therefore optimistic; it is reported beside the bootstrap so a zero observed error
+  keeps a non-zero upper bound (for example 0/15 trials gives `[0, 0.204]`). `DER` is a
+  ratio of seconds, not a binary proportion, so it has the cluster bootstrap only.
+
+Intervals describe how much the corpus itself supports; with a handful of meetings the
+intervals are wide and remain a corpus-size statement, not production calibration.
+Calibration candidates do not carry intervals yet.
+
 When `referenceSegments` is present, diarization is scored independently:
 
 - overlap-aware active-speaker DER with configurable reference-boundary collar (`collarMs`, default 250 ms);
