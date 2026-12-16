@@ -75,8 +75,8 @@ internal static class Doctor
                 CheckAbi(checks);
             }
 
-            CheckTool(checks, "ffmpeg", why: "non-WAV input is decoded with it");
-            CheckTool(checks, "ffplay", why: "only the desktop app plays excerpts");
+            CheckTool(checks, "ffmpeg", why: "non-WAV input is decoded with it", overrideVariable: "TRANSCRIBE_FFMPEG");
+            CheckTool(checks, "ffplay", why: "only the desktop app plays excerpts", overrideVariable: "TRANSCRIBE_FFPLAY");
             CheckBackends(checks);
             CheckCache(checks, verifyCache);
             CheckSavedData(checks);
@@ -145,17 +145,21 @@ internal static class Doctor
         }
     }
 
-    /// <summary>Whether an external tool is on PATH.</summary>
-    private static void CheckTool(List<DoctorCheck> checks, string name, string why)
+    /// <summary>Whether an external tool is in a trusted PATH location or explicit override.</summary>
+    private static void CheckTool(List<DoctorCheck> checks, string name, string why, string overrideVariable)
     {
-        string? path = FindOnPath(name);
+        string executable = OperatingSystem.IsWindows() ? name + ".exe" : name;
+        string? path = SafeToolResolver.Resolve(executable, overrideVariable);
         if (path is not null)
         {
             checks.Add(new DoctorCheck(name, DoctorStatus.Ok, path));
             return;
         }
 
-        checks.Add(new DoctorCheck(name, DoctorStatus.Warn, $"not found on PATH; {why}"));
+        checks.Add(new DoctorCheck(
+            name,
+            DoctorStatus.Warn,
+            $"not found in a trusted PATH location; {why}. Set {overrideVariable} to an absolute path if it is installed elsewhere."));
     }
 
     /// <summary>Which compute devices the native layer sees.</summary>
@@ -343,23 +347,6 @@ internal static class Doctor
         }
 
         return failed ? 1 : 0;
-    }
-
-    /// <summary>The full path of <paramref name="name"/> on PATH, or null.</summary>
-    private static string? FindOnPath(string name)
-    {
-        string executable = OperatingSystem.IsWindows() ? name + ".exe" : name;
-        foreach (string directory in (Environment.GetEnvironmentVariable("PATH") ?? string.Empty)
-            .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
-        {
-            string candidate = Path.Combine(directory, executable);
-            if (File.Exists(candidate))
-            {
-                return candidate;
-            }
-        }
-
-        return null;
     }
 
     /// <summary>The sha256 of a file, as lowercase hex.</summary>

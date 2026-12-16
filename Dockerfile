@@ -3,8 +3,9 @@
 # Linux x64 image for TranscribeCppSharp.Server (CPU + Vulkan native runtime).
 # Build from the repository root:
 #   docker build -t transcribecppsharp-server .
-# Run with the model and cache volume on the command line:
+# Run with the model, a server API key and the cache volume on the command line:
 #   docker run --rm -p 8080:8080 -v transcribe-models:/data/cache \
+#     -e TRANSCRIBE_SERVER_API_KEY=change-me \
 #     transcribecppsharp-server --model whisper-tiny --allow-download
 #
 # Alpine is not an option for the runtime: upstream transcribe.cpp ships glibc
@@ -90,6 +91,7 @@ EXPOSE 8080
 USER $APP_UID
 
 # The server binds loopback by default; inside the container it must listen on
-# all interfaces for `-p 8080:8080` to reach it. A later --urls in the command
-# line overrides this default.
+# all interfaces for `-p 8080:8080` to reach it. The non-loopback bind requires
+# an API key (TRANSCRIBE_SERVER_API_KEY/--api-key) or explicit --insecure-bind.
+# A later --urls in the command line overrides this default.
 ENTRYPOINT ["/app/TranscribeCppSharp.Server", "--urls", "http://0.0.0.0:8080"]

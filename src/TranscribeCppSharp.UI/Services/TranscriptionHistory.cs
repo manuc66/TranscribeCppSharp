@@ -1,20 +1,25 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using TranscribeCppSharp.Models;
 using TranscribeCppSharp.UI.Models;
+using TranscribeCppSharp.Voiceprint;
 
 namespace TranscribeCppSharp.UI.Services;
 
 /// <summary>
-/// The local history: one JSON file per finished transcription, under
-/// <c>&lt;cache&gt;/../history</c>, beside the log and the settings.
+/// The local history: one JSON document per finished transcription, stored
+/// encrypted with a vault-backed key under <c>&lt;cache&gt;/../history</c>,
+/// beside the log and the settings.
 /// </summary>
 /// <remarks>
-/// Nothing leaves the machine, and nothing is inferred: the file holds the run's
-/// result and the few facts needed to name it (audio path, model, language). It
-/// is self-contained, so an entry can be reopened after the audio file has been
-/// moved or deleted. A file that cannot be parsed is skipped rather than taking
-/// the whole list down.
+/// Nothing leaves the machine, and nothing is inferred: the document holds the
+/// run's result and the few facts needed to name it (audio path, model,
+/// language). It is self-contained, so an entry can be reopened after the audio
+/// file has been moved or deleted. Files are AES-256-GCM encrypted with a
+/// dedicated <c>history</c> vault key (purpose-bound to the file name), and
+/// legacy plaintext entries are migrated on read. A file that cannot be parsed
+/// or decrypted is skipped rather than taking the whole list down.
 /// <para>
 /// Writes go to a temporary file and are then moved into place, so a crash
 /// mid-write leaves no half-written entry for the next launch to skip.
@@ -39,11 +44,21 @@ public static class TranscriptionHistory
         NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals,
     };
 
+    private const string HistoryKeyName = "history";
+    private const string HistoryPurposePrefix = "transcript-history:";
+    private const long MaxDocumentBytes = 64L * 1024 * 1024;
+    private static ReadOnlySpan<byte> ObsoleteV1Magic => "TCSVP001"u8;
+
     /// <summary>
     /// Where the entries are written. Null means the default beside the log;
     /// tests point it at a temporary directory.
     /// </summary>
     public static string? DirectoryOverride { get; set; }
+
+    /// <summary>Vault used for the history key; tests inject an in-memory one.</summary>
+    internal static IVaultSecretStore? VaultOverride { get; set; }
+
+    private static IVaultSecretStore Vault => VaultOverride ?? OsVaultSecretStore.Instance;
 
     /// <summary>The history directory's path.</summary>
     public static string DirectoryPath
@@ -65,6 +80,7 @@ public static class TranscriptionHistory
     /// the whole file.
     /// </param>
     /// <exception cref="IOException">The directory or file could not be written.</exception>
+    /// <exception cref="VoiceprintVaultException">The history vault key is unavailable.</exception>
     // UI-internal helper: every parameter is one stored field, the last two are
     // optional, and the view model plus 20-odd tests call it positionally. A
     // parameter object would churn those call sites without changing behaviour.
@@ -100,11 +116,24 @@ public static class TranscriptionHistory
         lock (Gate)
         {
             string path = UniquePath(stamp);
+            byte[] plaintext = JsonSerializer.SerializeToUtf8Bytes(document, Json);
+            if (plaintext.Length > MaxDocumentBytes)
+            {
+                CryptographicOperations.ZeroMemory(plaintext);
+                throw new InvalidDataException(
+                    $"The saved transcript would be {plaintext.Length} bytes, above the {MaxDocumentBytes} byte limit.");
+            }
 
-            // The directory is owner-only and the file is written 0600: a saved
-            // transcript is the audio's content, and the default 0644 let every
-            // local account read it.
-            PrivateFile.WriteAllText(path, JsonSerializer.Serialize(document, Json));
+            try
+            {
+                // The directory is owner-only, the file is written 0600 and the
+                // JSON is encrypted with a vault-backed key dedicated to history.
+                WriteEncrypted(path, plaintext);
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(plaintext);
+            }
 
             return Entry(path, document);
         }
@@ -249,17 +278,112 @@ public static class TranscriptionHistory
     {
         try
         {
-            return File.Exists(path)
-                ? JsonSerializer.Deserialize<SavedRun>(File.ReadAllText(path), Json)
-                : null;
+            if (!File.Exists(path))
+            {
+                return null;
+            }
+
+            var info = new FileInfo(path);
+            if (info.Length > MaxDocumentBytes)
+            {
+                return null;
+            }
+
+            byte[] raw = File.ReadAllBytes(path);
+            try
+            {
+                if (VaultCipher.HasMagic(raw))
+                {
+                    return ReadEncrypted(path, raw);
+                }
+
+                if (raw.AsSpan().StartsWith(ObsoleteV1Magic))
+                {
+                    return null;
+                }
+
+                SavedRun? legacy;
+                try
+                {
+                    legacy = JsonSerializer.Deserialize<SavedRun>(raw, Json);
+                }
+                catch (JsonException)
+                {
+                    return null;
+                }
+
+                if (legacy?.Result is not null)
+                {
+                    byte[] plaintext = JsonSerializer.SerializeToUtf8Bytes(legacy, Json);
+                    try
+                    {
+                        WriteEncrypted(path, plaintext);
+                    }
+                    finally
+                    {
+                        CryptographicOperations.ZeroMemory(plaintext);
+                    }
+                }
+
+                return legacy;
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(raw);
+            }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException
+                                      or VoiceprintVaultException or JsonException or CryptographicException)
         {
-            // A damaged or unreadable entry is left out of the list rather than
-            // failing the tab. Deleting it from the folder is the reader's call.
+            // A damaged, unreadable or undecryptable entry is left out of the
+            // list rather than failing the tab. Never fall back to plaintext.
             return null;
         }
     }
+
+    private static SavedRun? ReadEncrypted(string path, byte[] raw)
+    {
+        byte[] keyId = VaultCipher.ReadKeyId(raw);
+        byte[]? key = VaultKeyRing.TryGetExistingAsync(
+                Vault,
+                VaultKeyRing.KeySecretName(HistoryKeyName, keyId),
+                CancellationToken.None)
+            .AsTask()
+            .GetAwaiter()
+            .GetResult();
+        if (key is null)
+        {
+            throw new VoiceprintVaultException(
+                "The history encryption key is missing from the OS vault; saved transcripts cannot be decrypted.");
+        }
+
+        byte[] plaintext = VaultCipher.Decrypt(raw, key, keyId, HistoryPurpose(path));
+        try
+        {
+            return JsonSerializer.Deserialize<SavedRun>(plaintext, Json);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(plaintext);
+        }
+    }
+
+    private static void WriteEncrypted(string path, byte[] plaintext)
+    {
+        IVaultSecretStore vault = Vault;
+        (byte[] keyId, byte[] key) = VaultKeyRing
+            .GetOrCreateActiveKeyAsync(vault, HistoryKeyName, CancellationToken.None)
+            .AsTask()
+            .GetAwaiter()
+            .GetResult();
+        byte[] encrypted = VaultCipher.Encrypt(plaintext, key, keyId, HistoryPurpose(path));
+        OwnerOnlyJsonFile.WriteAllBytesAsync(path, encrypted, CancellationToken.None)
+            .GetAwaiter()
+            .GetResult();
+    }
+
+    private static string HistoryPurpose(string path)
+        => HistoryPurposePrefix + Path.GetFileName(path);
 
     /// <summary>The file's shape. A shape of its own, never read as anything else.</summary>
     private sealed class SavedRun

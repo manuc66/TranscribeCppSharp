@@ -91,8 +91,11 @@ Which models those 84 are, and what the Models tab does with them:
 dotnet tool install -g TranscribeCppSharp.Server
 transcribe-server --model whisper-tiny --allow-download
 # or: docker build -t transcribecppsharp-server . && docker run --rm -p 8080:8080 \
-#   -v transcribe-models:/data/cache transcribecppsharp-server --model whisper-tiny --allow-download
-curl -s http://127.0.0.1:8080/v1/audio/transcriptions -F file=@talk.mp3 -F response_format=json
+#   -v transcribe-models:/data/cache -e TRANSCRIBE_SERVER_API_KEY=change-me \
+#   transcribecppsharp-server --model whisper-tiny --allow-download
+curl -s http://127.0.0.1:8080/v1/audio/transcriptions \
+  -H "Authorization: Bearer change-me" \
+  -F file=@talk.mp3 -F response_format=json
 ```
 
 The routes are OpenAI's, so a client that already speaks them works unchanged. One

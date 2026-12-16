@@ -33,6 +33,7 @@ public sealed class ServerOptionsTests
         Assert.Equal("auto", options.Backend);
         Assert.Equal(300, options.ChunkSeconds);
         Assert.Null(options.ApiKey);
+        Assert.False(options.InsecureBind);
         Assert.Null(options.Diarizer);
         Assert.False(options.AllowDownloads);
         Assert.False(options.Diarize);
@@ -69,6 +70,47 @@ public sealed class ServerOptionsTests
         Assert.Equal(2, options.MaxPendingRequests);
         Assert.Equal(["127.0.0.1", "transcribe.example.com"], options.AllowedHosts);
         Assert.Equal(TwoUrls, options.Urls);
+    }
+
+    [Fact]
+    public void Non_loopback_bind_without_authentication_is_refused()
+    {
+        Assert.False(ServerOptions.TryParse(
+            ["--model", "m", "--urls", "http://0.0.0.0:9000"],
+            _ => null,
+            out _,
+            out string? error,
+            out _));
+        Assert.Contains("--api-key", error!, StringComparison.Ordinal);
+        Assert.Contains("--insecure-bind", error!, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Non_loopback_bind_with_an_api_key_is_allowed()
+    {
+        ServerOptions options = Parse("--model", "m", "--urls", "http://0.0.0.0:9000", "--api-key", "k");
+        Assert.Equal(["http://0.0.0.0:9000"], options.Urls);
+        Assert.Equal("k", options.ApiKey);
+        Assert.False(options.InsecureBind);
+    }
+
+    [Fact]
+    public void Non_loopback_bind_requires_the_explicit_insecure_flag_without_a_key()
+    {
+        ServerOptions options = Parse("--model", "m", "--urls", "http://0.0.0.0:9000", "--insecure-bind");
+        Assert.Null(options.ApiKey);
+        Assert.True(options.InsecureBind);
+    }
+
+    [Theory]
+    [InlineData("http://127.0.0.1:9000")]
+    [InlineData("http://localhost:9000")]
+    [InlineData("http://[::1]:9000")]
+    public void Loopback_bind_without_authentication_stays_allowed(string url)
+    {
+        ServerOptions options = Parse("--model", "m", "--urls", url);
+        Assert.Equal([url], options.Urls);
+        Assert.Null(options.ApiKey);
     }
 
     [Fact]

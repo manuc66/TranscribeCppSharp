@@ -1,7 +1,11 @@
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using TranscribeCppSharp;
 using TranscribeCppSharp.Audio;
 using TranscribeCppSharp.UI.Models;
 using TranscribeCppSharp.UI.Services;
+using TranscribeCppSharp.Voiceprint;
 using Xunit;
 
 namespace TranscribeCppSharp.UI.Tests;
@@ -13,6 +17,12 @@ namespace TranscribeCppSharp.UI.Tests;
 [Collection("UiGlobalState")]
 public class HistoryStoreTests
 {
+    private static readonly JsonSerializerOptions LegacyJson = new(JsonSerializerDefaults.Web)
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals,
+    };
+
     private static TranscriptionResult Result(string text = "hello")
         => new()
         {
@@ -228,6 +238,79 @@ public class HistoryStoreTests
     }
 
     [Fact]
+    public void SavedTranscriptsAreEncryptedAtRest()
+    {
+        using var directory = new HistoryDirectoryScope();
+
+        HistoryEntry entry = TranscriptionHistory.Save(
+            "/audio/private.wav", "whisper-tiny", "en", "on", 300, Result("secret words"),
+            new DateTimeOffset(2026, 10, 20, 10, 0, 0, TimeSpan.Zero));
+
+        byte[] bytes = File.ReadAllBytes(entry.FilePath);
+        Assert.Equal("TCSVP002", Encoding.ASCII.GetString(bytes, 0, 8));
+        string raw = Encoding.UTF8.GetString(bytes);
+        Assert.DoesNotContain("secret words", raw, StringComparison.Ordinal);
+        Assert.DoesNotContain("private.wav", raw, StringComparison.Ordinal);
+        Assert.Equal("secret words", TranscriptionHistory.Load(entry)!.FullText);
+    }
+
+    [Fact]
+    public void LegacyPlaintextHistoryIsMigratedToEncryptedFormat()
+    {
+        using var directory = new HistoryDirectoryScope();
+        Directory.CreateDirectory(directory.DirectoryPath);
+        string legacyPath = Path.Combine(directory.DirectoryPath, "20261020-100000-000.json");
+        File.WriteAllText(legacyPath, JsonSerializer.Serialize(new
+        {
+            savedAt = new DateTimeOffset(2026, 10, 20, 10, 0, 0, TimeSpan.Zero),
+            audioPath = "/audio/legacy.wav",
+            modelAlias = "m",
+            language = "en",
+            diarize = "on",
+            windowSeconds = 300,
+            result = Result("legacy secret words"),
+        }, LegacyJson));
+
+        HistoryEntry entry = Assert.Single(TranscriptionHistory.List());
+        Assert.Equal("legacy secret words", TranscriptionHistory.Load(entry)!.FullText);
+
+        byte[] bytes = File.ReadAllBytes(legacyPath);
+        Assert.Equal("TCSVP002", Encoding.ASCII.GetString(bytes, 0, 8));
+        Assert.DoesNotContain("legacy secret words", Encoding.UTF8.GetString(bytes), StringComparison.Ordinal);
+        Assert.Empty(Directory.EnumerateFiles(directory.DirectoryPath, "*.tmp"));
+    }
+
+    [Fact]
+    public void TamperedEncryptedTranscriptIsSkippedAndNotLoaded()
+    {
+        using var directory = new HistoryDirectoryScope();
+        HistoryEntry entry = TranscriptionHistory.Save(
+            "/audio/a.wav", "m", "en", "on", 300, Result("secret"),
+            new DateTimeOffset(2026, 10, 20, 10, 0, 0, TimeSpan.Zero));
+        byte[] bytes = File.ReadAllBytes(entry.FilePath);
+        bytes[^1] ^= 0x5A;
+        File.WriteAllBytes(entry.FilePath, bytes);
+
+        Assert.Empty(TranscriptionHistory.List());
+        Assert.Null(TranscriptionHistory.Load(entry));
+    }
+
+    [Fact]
+    public void HistorySaveFailsClosedWhenTheVaultIsUnavailable()
+    {
+        using var directory = new HistoryDirectoryScope();
+        TranscriptionHistory.VaultOverride = new UnavailableVault();
+
+        Assert.Throws<VoiceprintVaultException>(() => TranscriptionHistory.Save(
+            "/audio/a.wav", "m", "en", "on", 300, Result(),
+            new DateTimeOffset(2026, 10, 20, 10, 0, 0, TimeSpan.Zero)));
+        if (Directory.Exists(directory.DirectoryPath))
+        {
+            Assert.Empty(Directory.EnumerateFiles(directory.DirectoryPath, "*.json"));
+        }
+    }
+
+    [Fact]
     public void AHistoryDirectoryThatIsActuallyAFileIsAnEmptyHistory()
     {
         string path = Path.Combine(
@@ -244,5 +327,17 @@ public class HistoryStoreTests
             TranscriptionHistory.DirectoryOverride = previous;
             File.Delete(path);
         }
+    }
+
+    private sealed class UnavailableVault : IVaultSecretStore
+    {
+        public ValueTask<byte[]?> TryGetAsync(string name, CancellationToken cancellationToken = default)
+            => throw new VoiceprintVaultException("vault unavailable");
+
+        public ValueTask SetAsync(string name, byte[] secret, CancellationToken cancellationToken = default)
+            => throw new VoiceprintVaultException("vault unavailable");
+
+        public ValueTask<bool> DeleteAsync(string name, CancellationToken cancellationToken = default)
+            => throw new VoiceprintVaultException("vault unavailable");
     }
 }

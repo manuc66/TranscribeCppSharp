@@ -66,15 +66,16 @@ public static class AudioLoader
         return source.ReadWindow(0, (int)Math.Min(source.LengthSamples, int.MaxValue));
     }
 
+    private const string FfmpegOverrideVariable = "TRANSCRIBE_FFMPEG";
+
     private static string ResolveTool(string name)
     {
-        var candidates = (Environment.GetEnvironmentVariable("PATH") ?? string.Empty)
-            .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
-            .SelectMany(dir => new[] { Path.Combine(dir, name), Path.Combine(dir, name + (OperatingSystem.IsWindows() ? ".exe" : string.Empty)), });
-        return Path.GetFullPath(candidates.FirstOrDefault(File.Exists)
+        string executable = OperatingSystem.IsWindows() ? name + ".exe" : name;
+        return SafeToolResolver.Resolve(executable, FfmpegOverrideVariable)
             ?? throw new AudioLoadException(
-                $"'{name}' was not found in PATH. Install ffmpeg, or convert the audio first: "
-                + "ffmpeg -i input.mp3 -ar 16000 -ac 1 output.wav"));
+                $"'{name}' was not found in PATH (trusted locations only). Set {FfmpegOverrideVariable} to an absolute "
+                + "path to a trusted executable, install ffmpeg, or convert the audio first: "
+                + "ffmpeg -i input.mp3 -ar 16000 -ac 1 output.wav");
     }
 
     private static FfmpegPcmSource DecodeToSourceWithFfmpeg(string path)
@@ -160,6 +161,7 @@ public static class AudioLoader
     internal static IReadOnlyList<string> BuildDecodeArguments(string input, string output) =>
     [
         "-nostdin",
+        "-protocol_whitelist", "file",
         "-v", "error",
         "-y",
         "-i", input,

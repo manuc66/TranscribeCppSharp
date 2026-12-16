@@ -36,6 +36,8 @@
     <!-- Owner-only temporary files, shared as source with the server: both write
          audio uploads to the temp directory, and both used to leave them 0644. -->
     <Compile Include="..\Shared\PrivateTempFile.cs" Link="Shared\PrivateTempFile.cs" />
+    <!-- Trusted external tool resolution, shared with the UI and CLI. -->
+    <Compile Include="..\Shared\SafeToolResolver.cs" Link="Shared\SafeToolResolver.cs" />
   </ItemGroup>
 
   <ItemGroup>
@@ -47,6 +49,8 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="TranscribeCppSharp.Interop.Tests" />
+    <InternalsVisibleTo Include="TranscribeCppSharp.UI" />
+    <InternalsVisibleTo Include="TranscribeCppSharp.Cli" />
   </ItemGroup>
 
   <ItemGroup>

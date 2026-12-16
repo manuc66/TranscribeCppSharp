@@ -50,6 +50,9 @@ internal sealed class ServerOptions
                                TRANSCRIBE_SERVER_API_KEY: a command line is
                                visible in 'ps'. Without a key, anyone who can
                                reach the port can transcribe
+          --insecure-bind      allow an unauthenticated non-loopback listen
+                               address; without this flag or an API key the
+                               server refuses to bind beyond loopback
           --allow-download     let a request fetch the alias when it is not cached
           --max-upload-mb <n>  refuse uploads larger than n MiB (default 1024)
           --max-pending <n>    refuse with 429 when n requests are already
@@ -99,6 +102,9 @@ internal sealed class ServerOptions
     /// environment, so the banner can say it is visible to other local users.
     /// </summary>
     internal bool ApiKeyFromCommandLine { get; init; }
+
+    /// <summary>Whether an unauthenticated non-loopback listen was explicitly allowed.</summary>
+    internal bool InsecureBind { get; init; }
 
     /// <summary>Whether a request may trigger a model download.</summary>
     internal bool AllowDownloads { get; init; }
@@ -204,6 +210,10 @@ internal sealed class ServerOptions
 
             case "--api-key":
                 return TakeExpectedValue(args, ref index, argument, "a token", out pending.apiKey, out error);
+
+            case "--insecure-bind":
+                pending.insecureBind = true;
+                return true;
 
             case "--allow-download":
                 pending.allowDownloads = true;
@@ -377,14 +387,22 @@ internal sealed class ServerOptions
 
         bool keyFromCommandLine = !string.IsNullOrWhiteSpace(pending.apiKey);
         string? apiKey = string.IsNullOrWhiteSpace(pending.apiKey) ? environment(ApiKeyVariable) : pending.apiKey;
+        string? normalizedKey = string.IsNullOrWhiteSpace(apiKey) ? null : apiKey.Trim();
+        if (normalizedKey is null && !pending.insecureBind && HasNonLoopbackUrl(pending.urls))
+        {
+            error = "non-loopback --urls require --api-key (or TRANSCRIBE_SERVER_API_KEY); "
+                + "pass --insecure-bind to allow unauthenticated network access explicitly";
+            return false;
+        }
 
         var candidate = new ServerOptions
         {
             Model = pending.model.Trim(),
             Backend = pending.backend.Trim().ToLowerInvariant(),
             ChunkSeconds = pending.chunkSeconds,
-            ApiKey = string.IsNullOrWhiteSpace(apiKey) ? null : apiKey.Trim(),
+            ApiKey = normalizedKey,
             ApiKeyFromCommandLine = keyFromCommandLine,
+            InsecureBind = pending.insecureBind,
             AllowDownloads = pending.allowDownloads,
             Diarize = pending.diarize,
             Diarizer = string.IsNullOrWhiteSpace(pending.diarizer) ? null : pending.diarizer.Trim(),
@@ -426,6 +444,20 @@ internal sealed class ServerOptions
         return parsed is not null;
     }
 
+    private static bool HasNonLoopbackUrl(IReadOnlyList<string> urls)
+    {
+        foreach (string url in urls)
+        {
+            if (!Uri.TryCreate(url, UriKind.Absolute, out Uri? uri)
+                || (!uri.IsLoopback && !string.Equals(uri.Host, "localhost", StringComparison.OrdinalIgnoreCase)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private static bool TakeValue(string[] args, ref int index, string name, out string value)
     {
         if (index + 1 >= args.Length)
@@ -449,6 +481,7 @@ internal sealed class ServerOptions
         internal string backend = "auto";
         internal int chunkSeconds = 300;
         internal string apiKey = string.Empty;
+        internal bool insecureBind;
         internal bool allowDownloads;
         internal bool diarize;
         internal string diarizer = string.Empty;

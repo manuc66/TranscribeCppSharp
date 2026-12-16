@@ -9,6 +9,7 @@ using TranscribeCppSharp.Models;
 using TranscribeCppSharp.SharedSource;
 using TranscribeCppSharp.UI.Models;
 using TranscribeCppSharp.UI.Services;
+using TranscribeCppSharp.Voiceprint;
 
 namespace TranscribeCppSharp.UI.ViewModels;
 
@@ -2421,7 +2422,8 @@ public partial class TranscriptionViewModel : ObservableObject
                 Result,
                 vadModel: provenance.VadModel);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException
+                                      or VoiceprintVaultException or InvalidDataException)
         {
             UiLog.Failure("history save", ex);
             StatusMessage = $"Transcription complete, but the history could not be saved: {ex.Message}";

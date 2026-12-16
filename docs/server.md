@@ -30,6 +30,7 @@ publishes it to GitHub Container Registry:
 ```bash
 docker pull ghcr.io/manuc66/transcribecppsharp-server:latest
 docker run --rm -p 8080:8080 -v transcribe-models:/data/cache \
+  -e TRANSCRIBE_SERVER_API_KEY=change-me \
   ghcr.io/manuc66/transcribecppsharp-server:latest --model whisper-tiny --allow-download
 ```
 
@@ -38,13 +39,16 @@ Or build it from the checkout:
 ```bash
 docker build -t transcribecppsharp-server .
 docker run --rm -p 8080:8080 -v transcribe-models:/data/cache \
+  -e TRANSCRIBE_SERVER_API_KEY=change-me \
   transcribecppsharp-server --model whisper-tiny --allow-download
 ```
 
 The image listens on `http://0.0.0.0:8080` inside the container and stores
 downloaded models under `/data/cache`; the volume keeps them across restarts.
-Pass a different `--urls` after the image name to override the bind address.
-For Vulkan in the container, expose a device (`--device /dev/dri`); without one
+Because that is a non-loopback bind, set an API key as above (or pass
+`--insecure-bind` for an explicitly unauthenticated local test) or the server
+refuses to start. Pass a different `--urls` after the image name to override the
+bind address. For Vulkan in the container, expose a device (`--device /dev/dri`); without one
 the server falls back to CPU. The built-in `ffmpeg` decodes the common audio
 formats (WAV/MP3/M4A/AAC/WebM/Opus/OGG/Vorbis/FLAC/…), not the full video stack.
 There is no bundled CUDA image. `:latest` tracks the newest release tag; pin the
@@ -59,6 +63,7 @@ dotnet run --project src/TranscribeCppSharp.Server -- --model whisper-tiny --all
 
 ```bash
 curl -s http://127.0.0.1:8080/v1/audio/transcriptions \
+  -H "Authorization: Bearer change-me" \
   -F file=@interview.mp3 \
   -F model=whisper-tiny \
   -F response_format=verbose_json
@@ -180,13 +185,16 @@ Two things to know before running a long file on a small GPU:
 ## Access and safety
 
 - It binds `http://127.0.0.1:8080` by default. `--urls` changes that; binding a
-  public interface is your decision.
-- Without `--api-key` (or `TRANSCRIBE_SERVER_API_KEY`), **anyone who can reach the
-  port can transcribe**. With a key, every route but `/health` requires
-  `Authorization: Bearer <key>`. The comparison is fixed-time; this is not a full
-  auth system, and `--urls` does not add TLS. `/health` stays open so a
-  supervisor can tell "not up yet" from "up but refusing"; it echoes the model
-  argument, which is a path when `--model` was given one.
+  public interface requires `--api-key` (or `TRANSCRIBE_SERVER_API_KEY`) or the
+  explicit `--insecure-bind` flag. Without either, a non-loopback listen address
+  is refused at startup rather than exposed open by accident.
+- With a key, every route but `/health` requires `Authorization: Bearer <key>`.
+  The comparison is fixed-time; this is not a full auth system, and `--urls`
+  does not add TLS. `/health` stays open so a supervisor can tell "not up yet"
+  from "up but refusing"; it echoes the model argument, which is a path when
+  `--model` was given one. On the default loopback bind without a key, anyone
+  who can reach the port can transcribe; `--insecure-bind` only makes that
+  explicit for a non-loopback bind.
 - **Cross-site requests are refused** (`403 cross_site_request`). A multipart
   POST is a CORS "simple request", so any page in the user's browser could send
   one to the loopback address without a preflight and have the server transcribe

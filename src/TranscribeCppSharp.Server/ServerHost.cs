@@ -35,7 +35,7 @@ internal static class ServerHost
         Console.Out.WriteLine($"  window   : {options.ChunkSeconds} s, split and deduplicated above that");
         Console.Out.WriteLine($"  diarize  : {(options.Diarize ? "on by default" : "off by default")}");
         Console.Out.WriteLine($"  diarizer : {options.Diarizer ?? "(none: the ASR model is asked)"}");
-        Console.Out.WriteLine($"  auth     : {(options.ApiKey is null ? "DISABLED — anyone who can reach the port can transcribe" : "Bearer token required (health stays open)")}");
+        Console.Out.WriteLine($"  auth     : {AuthDescription(options)}");
         if (options.ApiKey is not null && options.ApiKeyFromCommandLine)
         {
             // stderr, so a supervisor collecting stdout still sees only the banner
@@ -44,5 +44,17 @@ internal static class ServerHost
 
         Console.Out.WriteLine($"  download : {(options.AllowDownloads ? "enabled on first request" : "disabled")}");
         Console.Out.WriteLine("  requests : serialized, one native run per model at a time");
+    }
+
+    private static string AuthDescription(ServerOptions options)
+    {
+        if (options.ApiKey is not null)
+        {
+            return "Bearer token required (health stays open)";
+        }
+
+        return options.InsecureBind
+            ? "DISABLED — unauthenticated access explicitly allowed by --insecure-bind"
+            : "DISABLED — loopback only (anyone who can reach the port can transcribe)";
     }
 }

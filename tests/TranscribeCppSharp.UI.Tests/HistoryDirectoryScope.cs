@@ -1,4 +1,5 @@
 using TranscribeCppSharp.UI.Services;
+using TranscribeCppSharp.Voiceprint;
 
 namespace TranscribeCppSharp.UI.Tests;
 
@@ -9,19 +10,24 @@ namespace TranscribeCppSharp.UI.Tests;
 internal sealed class HistoryDirectoryScope : IDisposable
 {
     private readonly string? _previous = TranscriptionHistory.DirectoryOverride;
+    private readonly IVaultSecretStore? _previousVault = TranscriptionHistory.VaultOverride;
 
     public HistoryDirectoryScope()
     {
         DirectoryPath = Path.Combine(
             Path.GetTempPath(), "tcsharp-history-" + Guid.NewGuid().ToString("N"));
         TranscriptionHistory.DirectoryOverride = DirectoryPath;
+        TranscriptionHistory.VaultOverride = Vault;
     }
 
     public string DirectoryPath { get; }
 
+    internal TestVaultSecretStore Vault { get; } = new();
+
     public void Dispose()
     {
         TranscriptionHistory.DirectoryOverride = _previous;
+        TranscriptionHistory.VaultOverride = _previousVault;
         try
         {
             if (Directory.Exists(DirectoryPath))

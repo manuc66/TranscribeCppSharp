@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using TranscribeCppSharp.SharedSource;
 
 namespace TranscribeCppSharp.UI.Services;
 
@@ -40,7 +41,8 @@ public sealed class FfplaySegmentPlayer : ISegmentPlayer
         string? ffplay = ResolveFfplay();
         if (ffplay is null)
         {
-            failure = "ffplay was not found on PATH. It ships with ffmpeg; install ffmpeg to play excerpts.";
+            failure = "ffplay was not found in PATH (trusted locations only). Set TRANSCRIBE_FFPLAY to an absolute "
+                + "path to a trusted executable; it ships with ffmpeg. Install ffmpeg to play excerpts.";
             return false;
         }
 
@@ -81,6 +83,7 @@ public sealed class FfplaySegmentPlayer : ISegmentPlayer
             "-nodisp",
             "-autoexit",
             "-loglevel", "error",
+            "-protocol_whitelist", "file",
             "-ss", from.ToString("0.###", CultureInfo.InvariantCulture),
             "-t", duration.ToString("0.###", CultureInfo.InvariantCulture),
             audioPath,
@@ -106,25 +109,10 @@ public sealed class FfplaySegmentPlayer : ISegmentPlayer
         _process = null;
     }
 
-    /// <summary>The ffplay executable on PATH, or null when it is not installed.</summary>
+    /// <summary>The trusted ffplay executable, or null when it is not installed.</summary>
     private static string? ResolveFfplay()
     {
         string executable = OperatingSystem.IsWindows() ? "ffplay.exe" : "ffplay";
-        string? path = Environment.GetEnvironmentVariable("PATH");
-        if (string.IsNullOrEmpty(path))
-        {
-            return null;
-        }
-
-        foreach (string directory in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
-        {
-            string candidate = Path.Combine(directory, executable);
-            if (File.Exists(candidate))
-            {
-                return candidate;
-            }
-        }
-
-        return null;
+        return SafeToolResolver.Resolve(executable, "TRANSCRIBE_FFPLAY");
     }
 }

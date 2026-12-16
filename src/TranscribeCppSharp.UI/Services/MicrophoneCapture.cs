@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
+using TranscribeCppSharp.SharedSource;
 
 namespace TranscribeCppSharp.UI.Services;
 
@@ -216,21 +217,20 @@ public sealed class MicrophoneCapture : IDisposable
             ? "Set TRANSCRIBE_MIC_DEVICE to a DirectShow input name; list them with: ffmpeg -f dshow -list_devices true -i \"\"."
             : "Set TRANSCRIBE_MIC_DEVICE (and TRANSCRIBE_MIC_FORMAT) to an input ffmpeg can open; list them with: ffmpeg -f <format> -list_devices true -i \"\".";
 
+    private const string FfmpegOverrideVariable = "TRANSCRIBE_FFMPEG";
+
     private static string ResolveFfmpeg()
     {
         string exe = OperatingSystem.IsWindows() ? "ffmpeg.exe" : "ffmpeg";
-        foreach (string dir in (Environment.GetEnvironmentVariable("PATH") ?? string.Empty)
-            .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+        string? resolved = SafeToolResolver.Resolve(exe, FfmpegOverrideVariable);
+        if (resolved is not null)
         {
-            string candidate = Path.Combine(dir, exe);
-            if (File.Exists(candidate))
-            {
-                return candidate;
-            }
+            return resolved;
         }
 
         throw new InvalidOperationException(
-            "'ffmpeg' was not found in PATH. Microphone capture needs it, as does decoding non-WAV audio.");
+            $"'ffmpeg' was not found in a trusted PATH location. Set {FfmpegOverrideVariable} to an absolute path "
+            + "to a trusted executable. Microphone capture needs it, as does decoding non-WAV audio.");
     }
 
     private async Task PumpAsync(Stream stdout, CancellationToken token)

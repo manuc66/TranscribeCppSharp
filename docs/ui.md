@@ -25,7 +25,8 @@ no SDK is needed. It carries the project licence and the upstream component lice
 - **No `.app` bundle on macOS.** The archive is a bare executable (no `Info.plist`), so Finder
   gives it no Dock name and Gatekeeper quarantines it like any unsigned download; clear it
   with `xattr -dr com.apple.quarantine TranscribeCppSharp.UI` if it refuses to run.
-- **No `ffmpeg`.** The app still needs it on `PATH` for any non-WAV input and for the
+- **No `ffmpeg`.** The app still needs it in a trusted `PATH` location (or at an absolute path
+  given by `TRANSCRIBE_FFMPEG`) for any non-WAV input and for the
   microphone ([Audio input](audio-input.md)).
 
 To run from a clone instead, fetch the native libraries once and then start it:
@@ -156,8 +157,9 @@ renumber them at the seam.
 
 A 16 kHz mono 16-bit WAV is read directly. Any other format (`mp3`, `flac`, `ogg`, `m4a`,
 `aac`, `opus`, `wma`) and the audio track of a video container (`mp4`, `m4v`, `mkv`, `mov`,
-`avi`, `webm`, `3gp`) is decoded with `ffmpeg`, which has to be installed and on `PATH` — see
-[Audio input](audio-input.md). The video stream is not selected: the decoder is asked for raw
+`avi`, `webm`, `3gp`) is decoded with `ffmpeg` found in a trusted `PATH` location (or at
+`TRANSCRIBE_FFMPEG`) — see [Audio input](audio-input.md). The video stream is not selected:
+the decoder is asked for raw
 16 kHz mono PCM, so the picture is ignored. A container with no audio track still fails, with
 `ffmpeg`'s error.
 
@@ -327,9 +329,9 @@ box, and **Copy** writes the whole result to the clipboard without going through
 the speakers.
 
 Each row of the Segments grid has a **play** button: it plays that segment's audio with
-`ffplay`, which ships with ffmpeg but is a separate executable. If it is not on `PATH`, the
-status line says so. This is not an editor: playback does not follow the cursor, and the text
-cannot be changed.
+`ffplay`, which ships with ffmpeg but is a separate executable. If it is not in a trusted
+`PATH` location (or at `TRANSCRIBE_FFPLAY`), the status line says so. This is not an editor:
+playback does not follow the cursor, and the text cannot be changed.
 
 The **Speakers** tab adds a play button beside each name field, and the Voices tab does the same
 for each speaker suggestion. It plays the longest turn the transcript attributes to that
@@ -369,7 +371,8 @@ has no speaker column to put them in.
 ![The Streaming tab.]({{ '/assets/images/ui-streaming.png' | relative_url }})
 
 Transcribes the microphone live, at 16 kHz mono 16-bit PCM. The audio is captured by
-`ffmpeg`, which must be on `PATH` — the same requirement as decoding a non-WAV file. It opens
+`ffmpeg`, found in a trusted `PATH` location or at `TRANSCRIBE_FFMPEG` — the same requirement
+as decoding a non-WAV file. It opens
 the system input on Linux (PulseAudio) and macOS (AVFoundation); Windows DirectShow has no
 default input, so set `TRANSCRIBE_MIC_DEVICE` to a device name
 (`ffmpeg -f dshow -list_devices true -i ""` lists them). `TRANSCRIBE_MIC_FORMAT` and
@@ -471,6 +474,10 @@ Every finished transcription is saved on this machine, so closing the app does n
 The file holds the transcript and the few facts that name it — audio path, model, language,
 requested diarization, window, date — under `<cache>/../history`, beside the log and the
 settings. It is self-contained: an entry opens after the audio file has moved or been deleted.
+The JSON is **encrypted at rest** with AES-256-GCM under a dedicated `history` vault key
+(separate from the voiceprint key), is written owner-only, and old plaintext history files
+are migrated on the next list. A missing vault key leaves encrypted entries unreadable rather
+than falling back to plaintext.
 
 The tab lists the entries newest first with the date, audio name, model, language, length and
 segment count, and says how many are saved and how much they take on disk. **Refresh** re-reads
@@ -485,9 +492,9 @@ cannot be downloaded again and the only way back is re-transcribing audio that m
 moved. **Delete all** empties the history after the same inline confirmation. **Open folder** shows
 the history folder in the file manager, for the cases the tab does not cover.
 
-A file that cannot be parsed is left out of the list rather than failing the tab. Nothing is
-pruned automatically — entries stay until they are deleted — and the tab shows the folder path so
-it can be managed outside the app as well.
+A file that cannot be parsed or decrypted (including a tampered one) is left out of the
+list rather than failing the tab. Nothing is pruned automatically — entries stay until they
+are deleted — and the tab shows the folder path so it can be managed outside the app as well.
 
 What it does **not** save: a cancelled run (its partial result is discarded), a failed run, or a
 batch's per-file results. Only a finished run from the Transcription tab is written. If the

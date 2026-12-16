@@ -112,6 +112,9 @@ stress runs everywhere.
   stream. Each failure must be an `AudioLoadException` that names the way out,
   and no `transcribe-<pid>-*.f32` staging file may survive. A fourth fake sleeps
   before writing a valid sample, so the test fails if `WaitForExit` is removed.
+  `SafeToolResolverTests` pins the trust rules: relative entries and
+  directories/files writable by other users are ignored; `TRANSCRIBE_FFMPEG`
+  must be absolute and trusted too.
 - `DirectWavPathTests` reads a stereo WAV with distinct channel values through
   `WavPcmSource`, pinning the per-frame stride and the arithmetic downmix.
 - `FfplaySegmentPlayerFaultTests` covers a missing audio file and an empty

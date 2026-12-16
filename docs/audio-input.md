@@ -6,7 +6,10 @@ nav_order: 8
 # Audio input
 
 16 kHz mono 16-bit WAV is read directly. Any other format is decoded by shelling
-out to `ffmpeg`, which must be installed and on `PATH`. The decoded audio is
+out to `ffmpeg`, which must be installed in a trusted `PATH` location (or named by
+`TRANSCRIBE_FFMPEG` as an absolute path to an executable not writable by other users).
+Relative and writable-by-others `PATH` entries are ignored, and ffmpeg is restricted to
+`file` protocol input. The decoded audio is
 staged in a temporary file (removed afterwards), so decoding needs write access
 to the system temp directory.
 

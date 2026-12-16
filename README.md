@@ -161,8 +161,9 @@ licences under `licenses/`. The caveats, stated plainly:
 - **macOS ships a bare executable, not a `.app` bundle** (no `Info.plist`), so it has no Dock
   name or Finder integration, and Gatekeeper treats it like any unsigned download — clear the
   quarantine if it refuses to run: `xattr -dr com.apple.quarantine TranscribeCppSharp.UI`.
-- They carry **no `ffmpeg`**, which the app still needs on `PATH` for any non-WAV input and
-  for the microphone ([Audio input](docs/audio-input.md)).
+- They carry **no `ffmpeg`**, which the app still needs in a trusted `PATH` location (or at
+  an absolute path named by `TRANSCRIBE_FFMPEG`) for any non-WAV input and for the microphone
+  ([Audio input](docs/audio-input.md)).
 
 To build from source instead, fetch the native libraries once and then start it:
 

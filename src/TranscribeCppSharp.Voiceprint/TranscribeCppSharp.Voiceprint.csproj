@@ -32,6 +32,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="TranscribeCppSharp.Voiceprint.Tests" />
+    <InternalsVisibleTo Include="TranscribeCppSharp.UI" />
   </ItemGroup>
 
 </Project>

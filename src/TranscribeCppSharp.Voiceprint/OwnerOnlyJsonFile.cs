@@ -58,9 +58,14 @@ internal static class OwnerOnlyJsonFile
                 options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
             }
 
-            await using (FileStream stream = new(temporary, options))
+            FileStream stream = new(temporary, options);
+            try
             {
                 await stream.WriteAsync(content, cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                await stream.DisposeAsync().ConfigureAwait(false);
             }
 
             cancellationToken.ThrowIfCancellationRequested();
