@@ -14,25 +14,32 @@ public sealed class VoiceprintService : IVoiceprintService
 {
     private readonly string voiceprintPath;
     private readonly string unknownPath;
+    private readonly IVaultSecretStore vault;
 
-    /// <summary>Creates the service with stores beside the UI settings file.</summary>
+    /// <summary>Creates the service with stores beside the UI settings file, encrypted with the OS vault key.</summary>
     public VoiceprintService()
-        : this(DefaultVoiceprintPath(), DefaultUnknownPath())
+        : this(DefaultVoiceprintPath(), DefaultUnknownPath(), OsVaultSecretStore.Instance)
     {
     }
 
-    internal VoiceprintService(string voiceprintPath, string unknownPath)
+    internal VoiceprintService(string voiceprintPath, string unknownPath, IVaultSecretStore? vault = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(voiceprintPath);
         ArgumentException.ThrowIfNullOrWhiteSpace(unknownPath);
         this.voiceprintPath = voiceprintPath;
         this.unknownPath = unknownPath;
+        this.vault = vault ?? OsVaultSecretStore.Instance;
     }
 
     public async Task<IReadOnlyList<VoiceprintProfile>> LoadProfilesAsync(CancellationToken cancellationToken = default)
     {
         ProtectStores();
-        IReadOnlyList<Voiceprint> voices = await new JsonVoiceprintStore(voiceprintPath)
+        IReadOnlyList<Voiceprint> voices = await CreateVoiceprintStore()
+            .LoadAsync(cancellationToken).ConfigureAwait(false);
+        // Also read the unknown-speaker store so a legacy plaintext file is
+        // migrated to the vault-encrypted format when the Voices tab loads,
+        // not only when a later identification happens to touch it.
+        _ = await CreateUnknownSpeakerStore()
             .LoadAsync(cancellationToken).ConfigureAwait(false);
         return voices
             .Select(voice => new VoiceprintProfile(
@@ -66,7 +73,7 @@ public sealed class VoiceprintService : IVoiceprintService
             using var embedderLifetime = embedder as IDisposable;
             float[] embedding = await embedder.EmbedAsync(pcm, cancellationToken).ConfigureAwait(false);
             Voiceprint voice = CreateVoiceprint(displayName, settings, embedding, 1);
-            await new JsonVoiceprintStore(voiceprintPath)
+            await CreateVoiceprintStore()
                 .AddOrUpdateAsync(voice, cancellationToken).ConfigureAwait(false);
             ProtectStores();
             return Profile(voice);
@@ -107,7 +114,7 @@ public sealed class VoiceprintService : IVoiceprintService
             using var embedderLifetime = embedder as IDisposable;
             float[] embedding = await embedder.EmbedAsync(snippet.Pcm16kMono, cancellationToken).ConfigureAwait(false);
             Voiceprint voice = CreateVoiceprint(displayName, settings, embedding, 1);
-            await new JsonVoiceprintStore(voiceprintPath)
+            await CreateVoiceprintStore()
                 .AddOrUpdateAsync(voice, cancellationToken).ConfigureAwait(false);
             ProtectStores();
             return Profile(voice);
@@ -124,10 +131,10 @@ public sealed class VoiceprintService : IVoiceprintService
         await EnsureNameAvailableAsync(displayName, cancellationToken).ConfigureAwait(false);
         ProtectStores();
         var tracker = new UnknownSpeakerTracker(
-            new JsonUnknownSpeakerStore(unknownPath),
+            CreateUnknownSpeakerStore(),
             embeddingModelId: "ui-local-unknown",
             clusterPolicy: new AmbiguityPolicy(0.5, 0.05, MaxRechecks: 0),
-            voiceprintStore: new JsonVoiceprintStore(voiceprintPath));
+            voiceprintStore: CreateVoiceprintStore());
         UnknownSpeakerIdentified identified = await tracker
             .IdentifyLaterAsync(unknownId, NewPersonId(displayName), displayName.Trim(), cancellationToken)
             .ConfigureAwait(false);
@@ -166,8 +173,8 @@ public sealed class VoiceprintService : IVoiceprintService
             float[] pcm = AudioLoader.Load(audioPath);
             var resolver = new MeetingSpeakerResolver(
                 embedder,
-                new JsonVoiceprintStore(voiceprintPath),
-                new JsonUnknownSpeakerStore(unknownPath),
+                CreateVoiceprintStore(),
+                CreateUnknownSpeakerStore(),
                 new MeetingSpeakerResolutionOptions(
                     new AmbiguityPolicy(0.5, 0.05, MaxRechecks: 1),
                     PersistUnknownSpeakers: true,
@@ -215,12 +222,12 @@ public sealed class VoiceprintService : IVoiceprintService
     public async Task RemoveProfileAsync(string personId, CancellationToken cancellationToken = default)
     {
         ProtectStores();
-        await new JsonVoiceprintStore(voiceprintPath).RemoveAsync(personId, cancellationToken).ConfigureAwait(false);
-        IReadOnlyList<UnknownSpeaker> unknowns = await new JsonUnknownSpeakerStore(unknownPath)
+        await CreateVoiceprintStore().RemoveAsync(personId, cancellationToken).ConfigureAwait(false);
+        IReadOnlyList<UnknownSpeaker> unknowns = await CreateUnknownSpeakerStore()
             .LoadAsync(cancellationToken).ConfigureAwait(false);
         foreach (UnknownSpeaker unknown in unknowns.Where(item => string.Equals(item.PersonId, personId, StringComparison.Ordinal)))
         {
-            await new JsonUnknownSpeakerStore(unknownPath)
+            await CreateUnknownSpeakerStore()
                 .RemoveAsync(unknown.UnknownId, cancellationToken).ConfigureAwait(false);
         }
 
@@ -230,27 +237,20 @@ public sealed class VoiceprintService : IVoiceprintService
     public async Task ClearAllAsync(CancellationToken cancellationToken = default)
     {
         ProtectStores();
-        IReadOnlyList<Voiceprint> voices = await new JsonVoiceprintStore(voiceprintPath)
-            .LoadAsync(cancellationToken).ConfigureAwait(false);
-        foreach (Voiceprint voice in voices)
-        {
-            await new JsonVoiceprintStore(voiceprintPath)
-                .RemoveAsync(voice.PersonId, cancellationToken).ConfigureAwait(false);
-        }
-
-        IReadOnlyList<UnknownSpeaker> unknowns = await new JsonUnknownSpeakerStore(unknownPath)
-            .LoadAsync(cancellationToken).ConfigureAwait(false);
-        foreach (UnknownSpeaker unknown in unknowns)
-        {
-            await new JsonUnknownSpeakerStore(unknownPath)
-                .RemoveAsync(unknown.UnknownId, cancellationToken).ConfigureAwait(false);
-        }
-
+        await VoiceprintVaultMaintenance
+            .ClearAllAsync(vault, voiceprintPath, unknownPath, cancellationToken)
+            .ConfigureAwait(false);
         ProtectStores();
     }
 
     private static bool HasContent(string path)
         => File.Exists(path) && new FileInfo(path).Length > 2;
+
+    private EncryptedJsonVoiceprintStore CreateVoiceprintStore()
+        => new(voiceprintPath, vault);
+
+    private EncryptedJsonUnknownSpeakerStore CreateUnknownSpeakerStore()
+        => new(unknownPath, vault);
 
     private void ProtectStores()
     {
@@ -393,7 +393,7 @@ public sealed class VoiceprintService : IVoiceprintService
     internal async Task EnsureNameAvailableAsync(string displayName, CancellationToken cancellationToken = default)
     {
         ValidateDisplayName(displayName);
-        IReadOnlyList<Voiceprint> voices = await new JsonVoiceprintStore(voiceprintPath)
+        IReadOnlyList<Voiceprint> voices = await CreateVoiceprintStore()
             .LoadAsync(cancellationToken).ConfigureAwait(false);
         if (voices.Any(voice => string.Equals(voice.DisplayName, displayName.Trim(), StringComparison.OrdinalIgnoreCase)))
         {

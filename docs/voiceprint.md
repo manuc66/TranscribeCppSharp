@@ -5,6 +5,56 @@ nav_order: 99
 
 # Local voiceprint prototype (`feat/local-voiceprint`)
 
+## Desktop persistence: encrypted with the OS vault (current)
+
+The desktop app does **not** use the plaintext `JsonVoiceprintStore` /
+`JsonUnknownSpeakerStore` directly. `VoiceprintService` uses:
+
+- `EncryptedJsonVoiceprintStore` for `voiceprints.json`;
+- `EncryptedJsonUnknownSpeakerStore` for `unknown-speakers.json` (it also
+  contains embeddings for pending unknown speakers);
+- `OsVaultSecretStore` for the versioned random 256-bit AES keys kept in the OS
+  vault: Windows user DPAPI in `%LOCALAPPDATA%`, macOS login Keychain through
+  the native Security.framework API (`SecItemAdd`/`SecItemCopyMatching`/
+  `SecItemUpdate`/`SecItemDelete`, `WhenUnlockedThisDeviceOnly`, not synced and
+  never passed on a command line), Linux Secret Service through libsecret
+  (`libsecret-1.so.0`; GNOME Keyring or KWallet).
+
+File format `TCSVP002`: magic(8) + `keyId`(16) + nonce(12) + tag(16) +
+ciphertext. AES-256-GCM with purpose-bound associated data (`voiceprints` or
+`unknown-speakers`, the key id and the format magic), so swapping the two
+encrypted files or editing the header fails authentication. Files are capped
+at 64 MiB. Writes are atomic and owner-only (`0600` on Unix); no plaintext
+temporary file is written.
+
+The vault stores `voiceprints.active` (current 16-byte key id) and
+`voiceprints.key.<hex-key-id>` (32-byte key). Every encrypted file carries the
+key id that decrypts it; active reads/writes and file read-modify-write cycles
+are serialized across threads and processes by an OS advisory lock on a sibling
+`.voiceprint-vault.lock` file (`flock(2)` on Unix, `LockFileEx` on Windows),
+acquired in sorted path order for two-store operations.
+
+Legacy plaintext JSON is read once, then rewritten encrypted as soon as the key
+is available; if the vault is unavailable the operation fails closed
+(`VoiceprintVaultException`) and nothing is written. Removing the last entry
+deletes its file; `VoiceprintVaultMaintenance.ClearAllAsync` deletes both files
+and the active vault key (crypto-erase) without needing the key, so lost keys
+do not trap local data. `VoiceprintVaultMaintenance.RotateKeyAsync` stages a
+new key, rewrites both stores with their new key ids, switches
+`voiceprints.active`, and only then deletes the old key; a failed rotation keeps
+the old key so already-written files remain readable.
+
+Limits: this protects data at rest (disk theft, other Unix users, backups and
+cloud-synced config folders). It is not protection from malware or another
+process running as the same user while the OS vault is unlocked; the app has no
+separate passphrase/lock screen and does not pin/lock its managed key memory.
+Legacy plaintext overwritten by migration may still exist in old backups,
+snapshots or unreferenced disk blocks; full-disk encryption remains the right
+baseline and re-enrolling after migration is prudent. `JsonVoiceprintStore` and
+`JsonUnknownSpeakerStore` remain plaintext low-level stores for the evaluation
+samples and tests; they are not used by the desktop UI. The libsecret
+`SecretSchema` ABI layout assumes 64-bit pointers (all shipped RIDs are 64-bit).
+
 ## Executive summary
 
 **Goal.** Save a user's local **voiceprint**, transcribe local audio, attribute anonymous
@@ -790,8 +840,10 @@ backend **without changing `VoiceprintMatcher`** if preserve:
 - **no cloud**; `JsonVoiceprintStore` no secret; no `Password`/`Key`.
 - no concurrency safe current.
 
-**Recommended future `IVoiceprintStore` + `CompressedZipVoiceprintStore` + `EncryptedVoiceprintStore`
-+ separate `IVoiceAudioStore`; not implemented.**
+**Desktop encryption is now implemented outside these plaintext JSON stores via
+`EncryptedJsonVoiceprintStore`, `EncryptedJsonUnknownSpeakerStore` and
+`OsVaultSecretStore` (see the section at the top). Compression and a separate
+`IVoiceAudioStore` remain not implemented.**
 
 ## Minimal end-to-end flow
 

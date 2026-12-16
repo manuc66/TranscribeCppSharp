@@ -25,6 +25,7 @@ public sealed class VoiceprintServiceRealModelTests
         }
 
         using var scope = new UiSettingsScope();
+        string settingsDirectory = Path.GetDirectoryName(UiSettings.FilePath)!;
         string modelPath = Required("TRANSCRIBE_UI_VOICE_MODEL");
         string wavPath = Required("TRANSCRIBE_UI_VOICE_WAV");
         string backend = Environment.GetEnvironmentVariable("TRANSCRIBE_UI_VOICE_BACKEND") ?? "resnet34";
@@ -34,7 +35,10 @@ public sealed class VoiceprintServiceRealModelTests
             Environment.GetEnvironmentVariable("TRANSCRIBE_UI_VOICE_MODEL_ID") ?? VoiceprintSettings.DefaultModelId(
                 backend.Equals("redimnet", StringComparison.OrdinalIgnoreCase) ? VoiceprintBackend.ReDimNet : VoiceprintBackend.ResNet34),
             null);
-        var service = new VoiceprintService();
+        var service = new VoiceprintService(
+            Path.Combine(settingsDirectory, "voiceprints.json"),
+            Path.Combine(settingsDirectory, "unknown-speakers.json"),
+            new TestVaultSecretStore());
 
         VoiceprintProfile enrolled = await service.EnrollFileAsync("Alice", wavPath, settings, TestContext.Current.CancellationToken);
         var result = new TranscriptionResult

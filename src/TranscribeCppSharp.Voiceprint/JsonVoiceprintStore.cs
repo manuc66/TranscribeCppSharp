@@ -10,13 +10,15 @@ using System.Threading.Tasks;
 
 /// <summary>Local JSON store for voiceprints. No cloud, no audio storage.</summary>
 /// <remarks>
-/// Writers in this process are serialized across store instances, so concurrent
-/// enroll/delete calls cannot lose an update. Separate processes still need
-/// external coordination; the file move itself is atomic.
+/// This low-level store writes plaintext JSON; the desktop app uses
+/// <see cref="EncryptedJsonVoiceprintStore"/> instead. Writers in this process
+/// are serialized across store instances, so concurrent enroll/delete calls
+/// cannot lose an update. Separate processes still need external coordination;
+/// the file move itself is atomic.
 /// </remarks>
 public sealed class JsonVoiceprintStore : IVoiceprintStore
 {
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
+    internal static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
         WriteIndented = true,
     };

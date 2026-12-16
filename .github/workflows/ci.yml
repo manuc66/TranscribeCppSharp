@@ -104,6 +104,12 @@ jobs:
           COVERLET_THRESHOLD: ${{ runner.os == 'Linux' && '70' || '' }}
         run: chmod +x scripts/run-integration-tests.sh && ./scripts/run-integration-tests.sh
 
+      - name: Verify real OS vault key round-trip
+        if: runner.os != 'Linux'
+        env:
+          TRANSCRIBE_OS_VAULT_TEST: '1'
+        run: dotnet test tests/TranscribeCppSharp.Voiceprint.Tests/TranscribeCppSharp.Voiceprint.Tests.csproj -f net10.0 --filter "FullyQualifiedName~OsVaultSecretStoreRoundTripsWhenOptedIn"
+
       - name: Upload coverage report
         if: runner.os == 'Linux'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

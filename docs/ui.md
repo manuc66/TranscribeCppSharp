@@ -641,7 +641,13 @@ An unknown or ambiguous speaker can be named and saved directly from its row. Th
 recognition is rerun, and the suggestion updates. Saved voices can be removed with a two-step
 confirmation; removing one also deletes its identified anonymous cluster, and **Delete all voices**
 clears every saved cluster. The stores live beside `ui-settings.json`, and their temporary/final files
-are owner-only from creation on Unix. Nothing is uploaded.
+are owner-only from creation on Unix. Both stores are encrypted at rest with AES-256-GCM using
+versioned random 256-bit keys kept in the OS credential vault (Windows DPAPI, native macOS
+Security.framework Keychain, Linux Secret Service through libsecret); existing plaintext files are
+migrated on first load, and an unavailable vault fails closed rather than writing plaintext.
+Cross-process reads/writes and key creation are serialized by an OS file lock. **Delete all voices**
+removes the encrypted files and deletes the active vault key as a crypto-erase. On Linux, libsecret
+and a Secret Service keyring (GNOME Keyring or KWallet) must be present. Nothing is uploaded.
 
 Some models put the speaker id on each text segment and emit no separate turn rows. Identification
 groups consecutive segments with the same id into turns for the embedding, so those transcripts can
@@ -806,6 +812,9 @@ or class changes what the app does, and none carries a claim about it.
 - **Voice recognition is not verified identity.** The Voices tab suggests local matches and applies
   names only after an explicit action. It does not upload audio, rewrite raw transcripts, or identify
   speakers in Batch/Streaming.
+- **Encrypted at rest is not a lock screen.** The OS vault protects the voiceprint key while the
+  user session is locked and keeps it out of synced/backup config files, but an attacker running as
+  the same user in an unlocked session can read the key from the OS vault while the app runs.
 - **It cannot attribute speakers while streaming.** `transcribe_stream_params` has no
   `diarize` field in transcribe.cpp v0.6.0, so the ASR stream cannot request speaker
   attribution; the separate DIARIZE role has its own stream, which the desktop app does not

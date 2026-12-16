@@ -10,6 +10,39 @@ packages track the upstream
 
 ## [Unreleased]
 
+### Desktop voiceprints encrypted at rest with the OS vault
+
+- `EncryptedJsonVoiceprintStore` and `EncryptedJsonUnknownSpeakerStore` encrypt
+  both local stores (`voiceprints.json` and `unknown-speakers.json`) with
+  AES-256-GCM (`TCSVP001`, random nonce, tag, purpose-bound AAD) and atomic
+  owner-only writes; no plaintext temporary file is written.
+- `OsVaultSecretStore` keeps the random 32-byte data key in the OS credential
+  vault: Windows DPAPI, macOS login Keychain (`/usr/bin/security`), Linux Secret
+  Service via `libsecret-1.so.0` (GNOME Keyring / KWallet). The key is cached
+  only for the process lifetime. If the vault is unavailable, voiceprint
+  operations fail closed with `VoiceprintVaultException`.
+- Existing plaintext stores are migrated on first load; corrupt/tampered files
+  fail authentication and wrong or missing vault keys fail instead of returning
+  empty data. Removing the last entry deletes its file; **Delete all voices**
+  deletes both encrypted files and the vault key (crypto-erase) without needing
+  the key, so lost keys do not trap the user's local data.
+- The desktop UI (`VoiceprintService`) is wired to the encrypted stores. Tests
+  cover encryption at rest, legacy migration, tamper/wrong-key/missing-key
+  failures, fail-closed writes, concurrent writers, removal, crypto-erase and
+  the opt-in real OS-vault round-trip.
+
+### Meeting eval confidence intervals
+
+- `MeetingAnalyticsEval` summaries now carry `uncertainty`: 95 % cluster-bootstrap
+  percentile intervals over whole meetings (`MeetingEvalIntervals`, 5000 replicates,
+  fixed seed) for FAR, FRR, unknown rejection, accuracy and DER, plus independent Wilson
+  bounds for the count-based rates. The independent bounds stay non-zero when no error
+  was observed, while the clustered bootstrap correctly keeps same-meeting speakers
+  dependent. Intervals are undefined when fewer than two meetings contribute trials.
+- `summary.json`, `summary.csv` and the console output include the interval bounds and
+  bootstrap provenance; `MeetingEvalUncertaintyTests` covers determinism, zero-error
+  behaviour, clustering, empty/single-meeting corpora and confidence-level monotonicity.
+
 ### Server packaging
 
 - **The server is now a RID-specific .NET tool**, built and published with the

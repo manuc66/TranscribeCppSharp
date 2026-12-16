@@ -8,10 +8,13 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
-/// <summary>Local JSON `IUnknownSpeakerStore`. No audio, no cloud, no encryption, no concurrent writers.</summary>
+/// <summary>
+/// Local JSON <see cref="IUnknownSpeakerStore"/>: no audio, no cloud, no encryption.
+/// The desktop app uses <see cref="EncryptedJsonUnknownSpeakerStore"/> instead.
+/// </summary>
 public sealed class JsonUnknownSpeakerStore : IUnknownSpeakerStore
 {
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
+    internal static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
         WriteIndented = true,
         NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.AllowNamedFloatingPointLiterals,

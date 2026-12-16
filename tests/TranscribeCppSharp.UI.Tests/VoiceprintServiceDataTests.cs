@@ -42,7 +42,8 @@ public sealed class VoiceprintServiceDataTests
     {
         string root = TempRoot();
         string voiceprintPath = Path.Combine(root, "voices.json");
-        var service = new VoiceprintService(voiceprintPath, Path.Combine(root, "unknowns.json"));
+        var vault = new TestVaultSecretStore();
+        var service = new VoiceprintService(voiceprintPath, Path.Combine(root, "unknowns.json"), vault);
         await new JsonVoiceprintStore(voiceprintPath).AddOrUpdateAsync(new TranscribeCppSharp.Voiceprint.Voiceprint(
             "person-1", "Alice", "model", 2, [[1f, 0f]], DateTimeOffset.UnixEpoch, 1), TestContext.Current.CancellationToken);
 
@@ -55,7 +56,8 @@ public sealed class VoiceprintServiceDataTests
         string root = TempRoot();
         string voiceprintPath = Path.Combine(root, "voices.json");
         string unknownPath = Path.Combine(root, "unknowns.json");
-        var service = new VoiceprintService(voiceprintPath, unknownPath);
+        var vault = new TestVaultSecretStore();
+        var service = new VoiceprintService(voiceprintPath, unknownPath, vault);
         await new JsonVoiceprintStore(voiceprintPath).AddOrUpdateAsync(new TranscribeCppSharp.Voiceprint.Voiceprint(
             "person-1", "Alice", "model", 2, [[1f, 0f]], DateTimeOffset.UnixEpoch, 1), TestContext.Current.CancellationToken);
         await new JsonUnknownSpeakerStore(unknownPath).AddOrUpdateAsync(new UnknownSpeaker(
@@ -64,8 +66,8 @@ public sealed class VoiceprintServiceDataTests
 
         await service.RemoveProfileAsync("person-1", TestContext.Current.CancellationToken);
 
-        Assert.Empty(await new JsonVoiceprintStore(voiceprintPath).LoadAsync(TestContext.Current.CancellationToken));
-        Assert.Empty(await new JsonUnknownSpeakerStore(unknownPath).LoadAsync(TestContext.Current.CancellationToken));
+        Assert.Empty(await new EncryptedJsonVoiceprintStore(voiceprintPath, vault).LoadAsync(TestContext.Current.CancellationToken));
+        Assert.Empty(await new EncryptedJsonUnknownSpeakerStore(unknownPath, vault).LoadAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -78,11 +80,54 @@ public sealed class VoiceprintServiceDataTests
 
         string root = TempRoot();
         string path = Path.Combine(root, "voices.json");
-        await new JsonVoiceprintStore(path).AddOrUpdateAsync(new TranscribeCppSharp.Voiceprint.Voiceprint(
+        var vault = new TestVaultSecretStore();
+        await new EncryptedJsonVoiceprintStore(path, vault).AddOrUpdateAsync(new TranscribeCppSharp.Voiceprint.Voiceprint(
             "person-1", "Alice", "model", 2, [[1f, 0f]], DateTimeOffset.UnixEpoch, 1), TestContext.Current.CancellationToken);
 
         UnixFileMode mode = File.GetUnixFileMode(path);
         Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, mode);
+        byte[] raw = File.ReadAllBytes(path);
+        Assert.DoesNotContain("Alice", System.Text.Encoding.UTF8.GetString(raw), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ClearAllDeletesEncryptedFilesAndVaultKey()
+    {
+        string root = TempRoot();
+        string voiceprintPath = Path.Combine(root, "voices.json");
+        string unknownPath = Path.Combine(root, "unknowns.json");
+        var vault = new TestVaultSecretStore();
+        await new EncryptedJsonVoiceprintStore(voiceprintPath, vault).AddOrUpdateAsync(new TranscribeCppSharp.Voiceprint.Voiceprint(
+            "person-1", "Alice", "model", 2, [[1f, 0f]], DateTimeOffset.UnixEpoch, 1), TestContext.Current.CancellationToken);
+        await new EncryptedJsonUnknownSpeakerStore(unknownPath, vault).AddOrUpdateAsync(new UnknownSpeaker(
+            "unknown-1", "model", 2, [[1f, 0f]], [], DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch,
+            UnknownSpeakerStatus.Pending, null, "Unknown", 1), TestContext.Current.CancellationToken);
+        var service = new VoiceprintService(voiceprintPath, unknownPath, vault);
+        Assert.True(await service.HasStoredDataAsync(TestContext.Current.CancellationToken));
+
+        await service.ClearAllAsync(TestContext.Current.CancellationToken);
+
+        Assert.False(File.Exists(voiceprintPath));
+        Assert.False(File.Exists(unknownPath));
+        Assert.Null(await vault.TryGetAsync("voiceprints.active", TestContext.Current.CancellationToken));
+        Assert.False(await service.HasStoredDataAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task ClearAllStillWorksWhenTheVaultKeyIsMissing()
+    {
+        string root = TempRoot();
+        string voiceprintPath = Path.Combine(root, "voices.json");
+        string unknownPath = Path.Combine(root, "unknowns.json");
+        await new EncryptedJsonVoiceprintStore(voiceprintPath, new TestVaultSecretStore()).AddOrUpdateAsync(new TranscribeCppSharp.Voiceprint.Voiceprint(
+            "person-1", "Alice", "model", 2, [[1f, 0f]], DateTimeOffset.UnixEpoch, 1), TestContext.Current.CancellationToken);
+        var service = new VoiceprintService(voiceprintPath, unknownPath, new TestVaultSecretStore());
+
+        Assert.True(await service.HasStoredDataAsync(TestContext.Current.CancellationToken));
+        await service.ClearAllAsync(TestContext.Current.CancellationToken);
+
+        Assert.False(File.Exists(voiceprintPath));
+        Assert.False(File.Exists(unknownPath));
     }
 
     [Fact]
