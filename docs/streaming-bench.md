@@ -16,6 +16,12 @@ hardware before building a live pipeline. The bench now prints the load average
 next to every result, because the first version of this page was measured on a
 busy machine and had to be rewritten — see [Corrections](#corrections).
 
+> **Version note (2026-12-16):** the detailed tables below were measured on
+> **transcribe.cpp 0.2.4**. A recheck on the pinned **0.6.0** runtime is recorded
+> in [Recheck on transcribe.cpp 0.6.0](#recheck-on-transcribecpp-060); the CPU
+> SIGABRT no longer reproduces there, the Moonshine 81.9 s frame ceiling remains,
+> and the absolute speed numbers are not portable across machines.
+
 ## What it measures
 
 RTF alone answers the wrong question. A stream can average below 1.0 and still
@@ -39,7 +45,62 @@ underruns at exactly that feed, and the transcript stutters. The bench reports:
 > Treat the absolute figures as an upper bound on cost, not a prediction for
 > your audio.
 
-## Setup these numbers came from
+## Recheck on transcribe.cpp 0.6.0
+
+Checked on **2026-12-16** against the repository's pinned transcribe.cpp
+**0.6.0** native libraries, with the same `moonshine-streaming-tiny` model
+(`moonshine-streaming-tiny-Q8_0.gguf`, 50 462 816 bytes, sha256
+`930e4622ad3a24158b91406c30c977fa6a26b34cb32d6ac3e57cfb23383a869e`) and the
+same tiled `test-audio/jfk.wav`. This machine had **8 logical CPUs**, 15 GiB RAM,
+load average 2.62/1.43/1.52, and only an Intel HD Graphics 4600 (Vulkan
+incomplete), so it is not the 12-CPU/Quadro P2000 setup from the historical
+tables below. The run forced `--backend=cpu`.
+
+```bash
+dotnet run --project samples/StreamingBench -c Release -- \
+  test-models/moonshine-streaming-tiny-Q8_0.gguf \
+  test-audio/jfk.wav 1000 --repeat=18 --min-decode-interval=1000 --backend=cpu
+```
+
+Result:
+
+| Metric | 0.6.0 recheck |
+|---|---:|
+| feeds / audio | 198 / 198.00 s |
+| wall | 253.51 s |
+| RTF (divided by all 198 s) | 1.280 |
+| max feed (budget 1 000 ms) | 23 231 ms — **OVER** |
+| first text | 270 ms |
+| first commit | 750 ms |
+| native abort | **none** |
+| native limit warning | reached 4096-frame limit at 81.9 s; later audio ignored |
+
+The bench exited with code 1 only because its verdict checks `maxFeed > budget`,
+not because of a native abort. Native stderr logged the clean boundary:
+`input reached the model's 4096-frame limit (81.9 s of audio); later audio is
+ignored and the transcript ends there.` The scheduler buffer reported by
+ggml grew from ~0.9 MB to **62.9 MB** by the limit and then stopped; that is
+not a process RSS measurement. Output also hit the 152-token generation budget
+and repeated blocks (expected on tiled audio) and dropped the repeats.
+
+What this means for the 0.6.0 claims:
+
+- The **CPU SIGABRT at ~82 s is historical (0.2.4)**; it did not reproduce on
+  0.6.0. Upstream 0.4.1's changelog lists the Moonshine streaming
+  out-of-bounds read past 82 s and bounded encoder memory as fixes.
+- The **81.9 s model ceiling remains**: the model reports
+  `maxAudioMs = 81920` and ignores audio after the limit. Streams still need
+  utterance rotation/reset before ~82 s or another model.
+- A 198 s run still shows `maxFeed` far over its chunk budget and global RTF
+  above 1 on this weaker/loaded machine; do not generalize the historical
+  `0.68` RTF to all hardware. Long-form cost and RSS growth were **not**
+  re-measured on 0.6.0.
+
+## Setup these numbers came from (transcribe.cpp 0.2.4, historical)
+
+The tables in this section and below are the original **0.2.4** measurements,
+kept for history and methodology; read them with the 0.6.0 recheck above in
+mind.
 
 - Linux, 12 logical CPUs, 15 GiB RAM
 - GPU: `Vulkan1` = Quadro P2000 (NVIDIA, 2016), which `--backend=auto` selected
@@ -209,11 +270,11 @@ The lever is **ending the utterance**. The streaming API is per-utterance:
 `transcribe_stream_begin` starts a new one reusing the stream's buffers. Closing
 the utterance (finalize, then reset, then begin) stops the working set from
 growing with the session; the numbers in the right-hand column are that code
-running. It also sidesteps the ~82 s CPU abort above, because no single utterance
-reaches it. The cost is the model's audio context across the boundary, at a
-point of the caller's choosing. This is what the desktop app's **Utterance (s)**
-field does (see [Desktop app](ui.md#streaming)); the wrapper itself takes no
-position on it.
+running. It also keeps the 0.2.4 crash boundary (and 0.6.0's clean 81.9 s
+ceiling) out of reach, because no single utterance reaches it. The cost is the
+model's audio context across the boundary, at a point of the caller's choosing.
+This is what the desktop app's **Utterance (s)** field does (see
+[Desktop app](ui.md#streaming)); the wrapper itself takes no position on it.
 
 **One machine, one model, one backend.** Vulkan, other families and real
 long-form audio were not measured; only `moonshine-streaming-tiny` on the CPU was.
@@ -226,19 +287,22 @@ long-form audio were not measured; only `moonshine-streaming-tiny` on the CPU wa
   stable-prefix commit are the same number. A stream that falls behind is not
   misconfigured.
 - **A stream cannot run past 82 s on this model, full stop.** Moonshine
-  streaming tiny stops processing at 81.9 s (4096 frames) and ignores the rest.
-  The CPU abort at feed 83 (82 s) lands exactly on that boundary, which suggests
-  the native code does not handle the limit cleanly — but even if it did not
-  crash, the audio after 82 s would be silently dropped. A live pipeline must
-  reset or restart the stream before 82 s, or use a model without this ceiling.
-- **RTF on the valid range is ~0.68.** The 1.287 and 2.705 figures were
-  averages over ignored audio and are meaningless. A 30-second demo looks fast;
-  an 80-second stream is where this model stops, not where it slows down.
-- **The CPU abort at ~82 s is real and reproducible** (five attempts, idle
-  machine). It is upstream — transcribe.cpp 0.2.4 and ggml, not the wrapper —
-  and no amount of wrapper code intercepts an uncatchable native abort. A live
-  service needs process isolation: run the transcriber in a child process it can
-  restart.
+  streaming tiny stops at 81.9 s (4096 frames) and ignores the rest. On 0.2.4
+  the CPU path aborted at that boundary; on 0.6.0 it stops cleanly and warns
+  (see the recheck above). Either way, a live pipeline must reset or restart
+  the stream before 82 s, or use a model without this ceiling.
+- **RTF on the historical valid range was ~0.68 (2.4-era, 12 CPU/Quadro).**
+  The 1.287 and 2.705 figures were averages over ignored audio and are
+  meaningless. On the 0.6.0 recheck machine (8 logical CPUs, loaded, Intel
+  iGPU) the 198 s run reported RTF 1.280 and maxFeed 23 231 ms. Measure on your
+  hardware; the 0.68 figure is not a portable specification.
+- **The CPU abort at ~82 s was real on transcribe.cpp 0.2.4** (five attempts,
+  idle machine; upstream, not the wrapper). It **did not reproduce on 0.6.0**
+  — upstream 0.4.1 fixed the out-of-bounds read past 82 s and bounded the
+  Moonshine encoder memory. The 81.9 s model ceiling itself remains, as a clean
+  stop/ignore boundary in the 0.6.0 recheck above. Process isolation is still
+  reasonable for any untrusted native model, but it is no longer needed to work
+  around this particular abort.
 - **The cascade still pays.** The failure is per-stream, on one session, and the
   offline re-transcription pass
   ([Concurrency](concurrency.md)) is unaffected. If the live stage dies, the
@@ -271,8 +335,12 @@ here because the mistake is the useful part:
   The 11 248 ms figure was contention, not the model.
 - It quoted the 33 s RTF as 0.346 with a 2586 ms worst feed. The idle-machine
   value is 0.218 with a 553 ms worst feed.
-- The CPU abort at ~82 s, the RTF growth, and the lack of any useful knob all
-  **survive** re-measurement. Those were real.
+- On **0.2.4**, the CPU abort at ~82 s, the RTF growth, and the lack of any
+  useful knob all **survived** re-measurement. Those were real for that version.
+  Later, on **0.6.0** (2026-12-16), the abort no longer reproduced (upstream
+  0.4.1 fixed the out-of-bounds read past 82 s); the 81.9 s model ceiling, the
+  lack of an ASR-stream diarization field, and the cost/latency warning
+  remained. See [Recheck on transcribe.cpp 0.6.0](#recheck-on-transcribecpp-060).
 - **The 81.9 s frame ceiling was missed entirely in the first version.** The
   198 s run was read as "monotonic growth plateauing at ~5.5x" when it was
   actually the model hitting its 4096-frame limit and returning 0 ms. The bench
@@ -288,12 +356,16 @@ so a run that aborts leaves evidence instead of an empty log.
 ## Unverified
 
 - Every other streaming family in `models.json` (Parakeet, Nemotron, Voxtral,
-  Sortformer) is untested. Only Moonshine was measured.
+  Sortformer) is untested against both 0.2.4 and the 0.6.0 recheck. Only
+  Moonshine streaming tiny was measured.
 - Only a 1000 ms chunk was recorded. The default sweep tries 200/500/1000.
 - Real long-form audio was never tested — see the tiling caveat at the top.
-- Whether the growth is context length or token count is unresolved.
-- The CPU abort is characterised by symptom and reproduction, not diagnosed.
-- The memory figures in §4 are one model, one backend. The slope per family is
-  unmeasured, and so is the accuracy cost of closing an utterance at a fixed
-  interval — a word split across a boundary can be broken, and whether that hurts
-  the transcript was not measured.
+- Whether the historical growth is context length or token count is unresolved.
+- The 0.2.4 CPU abort was characterised by symptom and reproduction; upstream
+  0.4.1 lists the out-of-bounds read fix, and the 0.6.0 recheck no longer
+  aborts. The 0.6.0 run's scheduler buffer reached 62.9 MB, but process RSS was
+  not sampled.
+- The memory figures in §4 are one model, one backend, and 0.2.4. The slope per
+  family is unmeasured, and so is the accuracy cost of closing an utterance at
+  a fixed interval — a word split across a boundary can be broken, and whether
+  that hurts the transcript was not measured.
