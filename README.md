@@ -249,8 +249,8 @@ Stated plainly, so nothing is implied. Each item has its own page with the detai
   model at a time, so the OpenAI-compatible server queues requests behind a semaphore; a long
   file blocks the queue. It has no streaming route, and an out-of-memory window is retried by
   restarting the file at half the size (down to 5 s), which is slower but keeps the request
-  alive ([OpenAI-compatible server](docs/server.md)). Its container image is built from the
-  Dockerfile in the repository, not published to a registry yet.
+  alive ([OpenAI-compatible server](docs/server.md)). CI builds its container image and
+  publishes it to GHCR on `v*` tags.
 
 The formats the decoder is *verified* to read are listed, with the tests that cover them,
 on [Audio input](docs/audio-input.md).

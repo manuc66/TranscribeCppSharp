@@ -22,9 +22,18 @@ dotnet tool install -g TranscribeCppSharp.Server
 transcribe-server --model whisper-tiny --allow-download
 ```
 
-Or build the included Docker image (Linux x64, CPU + Vulkan native build,
-published with NativeAOT on the chiseled runtime-deps image, with a minimal
-audio-only `ffmpeg` built in for non-WAV uploads; the image is about 100 MB):
+Or use the Docker image (Linux x64, CPU + Vulkan native build, published with
+NativeAOT on the chiseled runtime-deps image, with a minimal audio-only `ffmpeg`
+built in for non-WAV uploads; about 100 MB). On every `v*` release tag CI
+publishes it to GitHub Container Registry:
+
+```bash
+docker pull ghcr.io/manuc66/transcribecppsharp-server:latest
+docker run --rm -p 8080:8080 -v transcribe-models:/data/cache \
+  ghcr.io/manuc66/transcribecppsharp-server:latest --model whisper-tiny --allow-download
+```
+
+Or build it from the checkout:
 
 ```bash
 docker build -t transcribecppsharp-server .
@@ -38,8 +47,8 @@ Pass a different `--urls` after the image name to override the bind address.
 For Vulkan in the container, expose a device (`--device /dev/dri`); without one
 the server falls back to CPU. The built-in `ffmpeg` decodes the common audio
 formats (WAV/MP3/M4A/AAC/WebM/Opus/OGG/Vorbis/FLAC/…), not the full video stack.
-There is no bundled CUDA image and no published registry image yet: build it
-from a clone.
+There is no bundled CUDA image. `:latest` tracks the newest release tag; pin the
+version tag in production.
 
 From a clone without either package (the .NET tool remains framework-dependent;
 the Docker image is the NativeAOT artifact):
@@ -213,7 +222,7 @@ Two things to know before running a long file on a small GPU:
   does not expose it.
 - **Not a model router.** One process, one ASR model (plus an optional diarizer).
   `GET /v1/models` lists that one.
-- **Not a published container image.** The NuGet tool package is built and
-  pushed with the rest of the packages; the Dockerfile is validated in CI, but
-  no image is published to a registry yet. Outside Docker it still needs
-  `ffmpeg` on `PATH` for any input that is not a 16 kHz mono 16-bit WAV.
+- **No CUDA image, and only Linux x64 is published.** CI pushes the NativeAOT
+  image to GHCR on `v*` tags; the NuGet tool package is built and pushed with
+  the rest of the packages. Outside Docker it still needs `ffmpeg` on `PATH`
+  for any input that is not a 16 kHz mono 16-bit WAV.

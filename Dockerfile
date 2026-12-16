@@ -69,6 +69,10 @@ RUN apt-get -o Acquire::Retries=5 update \
 
 FROM mcr.microsoft.com/dotnet/runtime-deps:10.0-noble-chiseled AS runtime
 
+LABEL org.opencontainers.image.source="https://github.com/manuc66/TranscribeCppSharp" \
+      org.opencontainers.image.title="TranscribeCppSharp.Server" \
+      org.opencontainers.image.licenses="MIT"
+
 WORKDIR /app
 COPY --from=build /app/publish/TranscribeCppSharp.Server /app/TranscribeCppSharp.Server
 COPY --from=build /app/publish/contract.json /app/contract.json
