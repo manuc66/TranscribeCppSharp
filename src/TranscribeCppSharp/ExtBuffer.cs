@@ -1,6 +1,7 @@
 namespace TranscribeCppSharp;
 
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 
 /// <summary>
@@ -10,7 +11,7 @@ using System.Runtime.InteropServices;
 /// five extension builders previously duplicated.
 /// </summary>
 /// <typeparam name="T">The native ext struct (must embed an <c>Ext</c> header).</typeparam>
-internal sealed class ExtBuffer<T> : IDisposable
+internal sealed class ExtBuffer<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.NonPublicConstructors)] T> : IDisposable
     where T : struct
 {
     private readonly IntPtr handle;

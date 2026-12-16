@@ -1,6 +1,7 @@
 namespace TranscribeCppSharp;
 
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 
 /// <summary>
@@ -10,7 +11,7 @@ using System.Runtime.InteropServices;
 /// and <c>With*</c> methods.
 /// </summary>
 /// <typeparam name="TParams">The native extension struct held by the buffer.</typeparam>
-public abstract class ExtBuilder<TParams> : IDisposable
+public abstract class ExtBuilder<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.NonPublicConstructors)] TParams> : IDisposable
     where TParams : struct
 {
     private readonly ExtBuffer<TParams> buffer;

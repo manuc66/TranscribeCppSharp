@@ -9,17 +9,27 @@
 #
 # Alpine is not an option for the runtime: upstream transcribe.cpp ships glibc
 # binaries only, so a musl image would need its own native build. The runtime
-# is therefore the small glibc-based Ubuntu chiseled ASP.NET image.
+# is therefore the small glibc-based Ubuntu chiseled runtime-deps image; the
+# server itself is published with NativeAOT so no .NET/ASP.NET shared runtime
+# is shipped in the final image.
 
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
+
+# NativeAOT needs a native linker. Keep the toolchain in the build stage only.
+RUN apt-get -o Acquire::Retries=5 update \
+ && apt-get install -y --no-install-recommends clang zlib1g-dev \
+ && rm -rf /var/lib/apt/lists/*
 
 COPY . .
 # Fetch the pinned transcribe.cpp release for linux-x64 (sha256 verified) and
 # publish the RID-specific server so the native libraries land next to the DLL.
 RUN dotnet run --project tools/FetchNative \
  && dotnet publish src/TranscribeCppSharp.Server/TranscribeCppSharp.Server.csproj \
-      -c Release -r linux-x64 --self-contained false -o /app/publish
+      -c Release -r linux-x64 -p:PublishAot=true -p:StripSymbols=true \
+      -p:TranscribeTargetFrameworks=net10.0 \
+      -p:RuntimeIdentifiers=linux-x64 -p:ToolPackageRuntimeIdentifiers=linux-x64 \
+      -o /app/publish
 
 # The server only shells out to ffmpeg to decode non-WAV uploads. Ubuntu's
 # ffmpeg package drags in ~415 MB of libraries (LLVM/Mesa, video encoders,
@@ -57,10 +67,12 @@ RUN apt-get -o Acquire::Retries=5 update \
  && cp -L /usr/lib/x86_64-linux-gnu/libvulkan.so.1 /out/usr/lib/x86_64-linux-gnu/libvulkan.so.1 \
  && chown -R 1654:1654 /out/data/cache
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled AS runtime
+FROM mcr.microsoft.com/dotnet/runtime-deps:10.0-noble-chiseled AS runtime
 
 WORKDIR /app
-COPY --from=build /app/publish .
+COPY --from=build /app/publish/TranscribeCppSharp.Server /app/TranscribeCppSharp.Server
+COPY --from=build /app/publish/contract.json /app/contract.json
+COPY --from=build /app/publish/*.so /app/
 COPY --from=ffmpeg-build /out/usr/local/bin/ffmpeg /usr/local/bin/ffmpeg
 COPY --from=ffmpeg-build /out/usr/lib/x86_64-linux-gnu/libvulkan.so.1 /usr/lib/x86_64-linux-gnu/libvulkan.so.1
 
@@ -76,4 +88,4 @@ USER $APP_UID
 # The server binds loopback by default; inside the container it must listen on
 # all interfaces for `-p 8080:8080` to reach it. A later --urls in the command
 # line overrides this default.
-ENTRYPOINT ["dotnet", "TranscribeCppSharp.Server.dll", "--urls", "http://0.0.0.0:8080"]
+ENTRYPOINT ["/app/TranscribeCppSharp.Server", "--urls", "http://0.0.0.0:8080"]

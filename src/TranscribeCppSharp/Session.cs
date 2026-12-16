@@ -2,6 +2,7 @@ namespace TranscribeCppSharp;
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using System.Threading;
 using TranscribeCppSharp.Interop;
@@ -673,7 +674,7 @@ public sealed class Session : IDisposable
     /// result type <typeparamref name="TResult"/>. Shared by the session and batch
     /// readers to avoid six copies of the same loop.
     /// </summary>
-    private static List<TResult> ReadItems<TNative, TResult>(
+    private static List<TResult> ReadItems<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.NonPublicConstructors)] TNative, TResult>(
         int count,
         AbiStruct abi,
         Action<IntPtr> init,

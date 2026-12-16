@@ -17,15 +17,27 @@ packages track the upstream
   `transcribe-server`, with the matching native runtime embedded per platform
   and an `any` fallback with no native (requires the .NET 10 SDK or ASP.NET Core
   runtime).
-- **A lightweight Linux x64 Dockerfile** builds the server from a clean checkout
-  (fetching and checksum-verifying the pinned native libraries) and runs on the
-  Ubuntu chiseled ASP.NET image, unprivileged on port 8080, with downloaded
-  models persisted on `/data/cache`. Instead of Ubuntu's full `ffmpeg` package
-  (~415 MB of LLVM/Mesa and video codecs), the image builds a pinned,
-  checksum-verified audio-only `ffmpeg` (3.5 MB, common audio demuxers/decoders
-  and `pcm_f32le` output) and copies only `libvulkan1`; the image is ~196 MB
-  instead of ~714 MB. `.dockerignore` keeps the build context to source only,
+- **A lightweight NativeAOT Linux x64 Dockerfile** builds the server from a
+  clean checkout (fetching and checksum-verifying the pinned native libraries)
+  and publishes it with NativeAOT onto the Ubuntu chiseled runtime-deps image
+  (no .NET/ASP.NET shared runtime ships), unprivileged on port 8080, with
+  downloaded models persisted on `/data/cache`. Instead of Ubuntu's full
+  `ffmpeg` package (~415 MB of LLVM/Mesa and video codecs), the image builds a
+  pinned, checksum-verified audio-only `ffmpeg` (3.5 MB, common
+  audio demuxers/decoders and `pcm_f32le` output) and copies only
+  `libvulkan1`. The image is **99.5 MB uncompressed (~38 MB compressed)**,
+  down from ~714 MB. `.dockerignore` keeps the build context to source only,
   and CI builds the image and checks that it starts.
+- **NativeAOT-compatible wrapper and server.** The JSON source generation for
+  the embedded model manifest and the server's wire records, plus the
+  trimming annotations on the generic native marshalling helpers
+  (`ExtBuilder`/`ExtBuffer`, `Session.ReadItems`, `AbiValidation.ValidateSize`),
+  make `dotnet publish -p:PublishAot=true` clean while keeping the normal
+  framework-dependent .NET tool and net8.0/net9.0/net10.0 library builds
+  unchanged. Verified end to end: the AOT server answers `/health`,
+  `/v1/models`, transcripts WAV and reports structured JSON errors; startup is
+  faster and the .NET runtime layer drops from ~104 MiB to the ~14 MiB chiseled
+  runtime-deps base + a 14 MB native binary.
 - RID-specific server publishing now embeds the native runtime as content, which
   also makes `dotnet publish -r <rid>` produce a runnable server directory.
 

@@ -2,6 +2,7 @@ namespace TranscribeCppSharp;
 
 using System;
 using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using TranscribeCppSharp.Interop;
 
@@ -27,7 +28,7 @@ public static class AbiValidation
     /// Throw if the managed <typeparamref name="T"/> size does not match the size
     /// reported by the native library for <paramref name="abi"/>.
     /// </summary>
-    public static void ValidateSize<T>(AbiStruct abi, string typeName)
+    public static void ValidateSize<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.NonPublicConstructors)] T>(AbiStruct abi, string typeName)
         where T : struct
     {
         var key = (abi, typeof(T));

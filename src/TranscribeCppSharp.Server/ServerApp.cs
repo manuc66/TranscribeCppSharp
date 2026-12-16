@@ -26,12 +26,6 @@ internal static class ServerApp
     private static readonly string[] GranularityFields =
         ["timestamp_granularities[]", "timestamp_granularities"];
 
-    /// <summary>Property naming for every JSON body: OpenAI uses snake_case.</summary>
-    private static readonly JsonSerializerOptions Json = new()
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
-    };
-
     /// <summary>Builds the application, routes and auth included.</summary>
     internal static WebApplication Build(ServerOptions options, ITranscriptionBackend backend)
     {
@@ -138,11 +132,11 @@ internal static class ServerApp
 
         app.MapGet("/health", () => Results.Json(
             new HealthResponse("ok", backend.ModelId, backend.IsModelLoaded),
-            Json));
+            ServerJsonContext.Default.HealthResponse));
 
         app.MapGet("/v1/models", () => Results.Json(
             new ModelList("list", [new ModelCard(backend.ModelId, ModelField, "transcribe.cpp")]),
-            Json));
+            ServerJsonContext.Default.ModelList));
 
         // The native library allows one run at a time, so every accepted request
         // is a queued upload on disk. This bounds that queue, and it is taken
@@ -399,8 +393,8 @@ internal static class ServerApp
                     output.Words
                         .Select(w => new VerboseWord(w.Text, w.StartSeconds, w.EndSeconds))
                         .ToList()),
-                Json),
-            _ => Results.Json(new TextResponse(output.Text), Json),
+                ServerJsonContext.Default.VerboseResponse),
+            _ => Results.Json(new TextResponse(output.Text), ServerJsonContext.Default.TextResponse),
         };
 
     /// <summary>What one request asked for, once validated.</summary>
@@ -554,7 +548,7 @@ internal static class ServerApp
     private static IResult Error(int status, string message, string? param, string? code = null)
         => Results.Json(
             new ErrorEnvelope(new ErrorBody(message, "invalid_request_error", param, code)),
-            Json,
+            ServerJsonContext.Default.ErrorEnvelope,
             statusCode: status);
 
     private static async Task WriteErrorAsync(
@@ -566,9 +560,10 @@ internal static class ServerApp
     {
         context.Response.StatusCode = status;
         context.Response.ContentType = "application/json; charset=utf-8";
-        await context.Response.WriteAsJsonAsync(
+        await JsonSerializer.SerializeAsync(
+            context.Response.Body,
             new ErrorEnvelope(new ErrorBody(message, "invalid_request_error", param, code)),
-            Json,
+            ServerJsonContext.Default.ErrorEnvelope,
             context.RequestAborted);
     }
 }

@@ -33,11 +33,9 @@ using System.Threading.Tasks;
 /// <summary>
 /// Model resolution and caching, shared by the CLI and the GUI.
 /// </summary>
-public static class ModelStore
+public static partial class ModelStore
 {
     private const string UserAgent = "TranscribeCppSharp (+https://github.com/manuc66/TranscribeCppSharp)";
-
-    private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
 
     private static Manifest? cachedManifest;
 
@@ -55,7 +53,7 @@ public static class ModelStore
     /// </summary>
     public static string? CacheRootOverride { get; set; }
 
-    private static Manifest LoadedManifest => cachedManifest ??= JsonSerializer.Deserialize<Manifest>(ReadManifest(), JsonOptions)
+    private static Manifest LoadedManifest => cachedManifest ??= JsonSerializer.Deserialize(ReadManifest(), ModelStoreJsonContext.Default.Manifest)
         ?? throw new InvalidOperationException("Embedded model manifest 'models.json' is invalid.");
 
     /// <summary>Quantization the manifest defaults to when an alias does not say.</summary>
@@ -735,6 +733,12 @@ public static class ModelStore
 
         using var reader = new StreamReader(stream);
         return reader.ReadToEnd();
+    }
+
+    [JsonSourceGenerationOptions(PropertyNameCaseInsensitive = true)]
+    [JsonSerializable(typeof(Manifest))]
+    private partial class ModelStoreJsonContext : JsonSerializerContext
+    {
     }
 
     private sealed class Manifest

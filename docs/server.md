@@ -23,8 +23,8 @@ transcribe-server --model whisper-tiny --allow-download
 ```
 
 Or build the included Docker image (Linux x64, CPU + Vulkan native build,
-Ubuntu chiseled runtime, with a minimal audio-only `ffmpeg` built in for
-non-WAV uploads; the image is about 196 MB):
+published with NativeAOT on the chiseled runtime-deps image, with a minimal
+audio-only `ffmpeg` built in for non-WAV uploads; the image is about 100 MB):
 
 ```bash
 docker build -t transcribecppsharp-server .
@@ -41,7 +41,8 @@ formats (WAV/MP3/M4A/AAC/WebM/Opus/OGG/Vorbis/FLAC/…), not the full video stac
 There is no bundled CUDA image and no published registry image yet: build it
 from a clone.
 
-From a clone without either package:
+From a clone without either package (the .NET tool remains framework-dependent;
+the Docker image is the NativeAOT artifact):
 
 ```bash
 dotnet run --project src/TranscribeCppSharp.Server -- --model whisper-tiny --allow-download
