@@ -40,7 +40,7 @@
       "transcribecppsharp": {
         "type": "Project",
         "dependencies": {
-          "TranscribeCppSharp.Interop": "[0.4.4, )"
+          "TranscribeCppSharp.Interop": "[0.6.0, )"
         }
       },
       "transcribecppsharp.interop": {
@@ -86,7 +86,7 @@
       "transcribecppsharp": {
         "type": "Project",
         "dependencies": {
-          "TranscribeCppSharp.Interop": "[0.4.4, )"
+          "TranscribeCppSharp.Interop": "[0.6.0, )"
         }
       },
       "transcribecppsharp.interop": {
@@ -132,7 +132,7 @@
       "transcribecppsharp": {
         "type": "Project",
         "dependencies": {
-          "TranscribeCppSharp.Interop": "[0.4.4, )"
+          "TranscribeCppSharp.Interop": "[0.6.0, )"
         }
       },
       "transcribecppsharp.interop": {

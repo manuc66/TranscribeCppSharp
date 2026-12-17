@@ -42,9 +42,9 @@
          this project calls AttachDevTools. And the explicit Tmds.DBus.Protocol pin
          that carried the CVE-2026-39959 fix on Avalonia 11 is no longer needed:
          Avalonia.FreeDesktop 12.1.3 asks for 0.94.1, which is past the fix range. -->
-    <PackageReference Include="Avalonia" Version="12.2.0" />
+    <PackageReference Include="Avalonia" Version="12.2.2" />
     <PackageReference Include="Avalonia.Desktop" Version="12.2.0" />
-    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.0" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.2" />
     <!-- DataGrid is a separate package from the core controls. Without it the
          XAML compiler accepts <DataGrid> but the type does not exist at run
          time, and the control renders nothing at all: no rows, no headers, no
@@ -57,7 +57,7 @@
          Avalonia 12.1.4, so the two apps render them the same way. -->
     <PackageReference Include="Material.Icons.Avalonia" Version="3.0.2" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="11.0.0" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="11.0.1" />
     <PackageReference Update="Microsoft.SourceLink.GitHub" Version="11.0.101" />
   </ItemGroup>
 

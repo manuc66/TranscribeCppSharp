@@ -61,11 +61,11 @@
       },
       "Avalonia": {
         "type": "Transitive",
-        "resolved": "12.2.0",
-        "contentHash": "vNIbw+ZTxNovR+L3kDHKWWOXUHBK2sJ3Oi6h0nfbbTeDFVpV+LTepV4safQ2rGqp4gGMTD4TxxS81rr5NPlQhw==",
+        "resolved": "12.2.2",
+        "contentHash": "QQqkyzVA9f/jr01WP502B/2qIK77BVAGwW76Rzi2D4RgTO+0QOcN1udbmE2wCDxUg1yE1sko7xSQXBxqTyLd+A==",
         "dependencies": {
           "Avalonia.BuildServices": "12.0.0",
-          "Avalonia.Remote.Protocol": "12.2.0",
+          "Avalonia.Remote.Protocol": "12.2.2",
           "MicroCom.Runtime": "0.11.7"
         }
       },
@@ -146,8 +146,8 @@
       },
       "Avalonia.Remote.Protocol": {
         "type": "Transitive",
-        "resolved": "12.2.0",
-        "contentHash": "YfJV4dxiz+vbCczf65MtfFB8UNgMDZ3yNXA0Kuw5jLVoj3LtDnz/xcJJUuCWe2LU2SNQm1lgaWPjA9eVv1T8Bg=="
+        "resolved": "12.2.2",
+        "contentHash": "B9GkI3TUEINRPs+zUWSZP9Qw2U9GWRb4KYNgcvy/V5s4yuPUDRfWGFwc/eq72oYAAaWjOGO0LgXYZE7zoEyvgw=="
       },
       "Avalonia.Skia": {
         "type": "Transitive",
@@ -162,10 +162,10 @@
       },
       "Avalonia.Themes.Fluent": {
         "type": "Transitive",
-        "resolved": "12.2.0",
-        "contentHash": "YjQJdDq3oodw21stIFyk55yqacDBe6Tw0nfgZgFHklegHW01T5iPjLN8t4W9nLDZ6ezMCH4fHdvavxYmCzMQ3w==",
+        "resolved": "12.2.2",
+        "contentHash": "bK+BEe9eORVknbfNDcjk3XFHtgkIqTOnyT4SX5IMkvN/ZVV4eby3MclqpboZam32KJLpGxLteFll2CWmg5JddA==",
         "dependencies": {
-          "Avalonia": "12.2.0"
+          "Avalonia": "12.2.2"
         }
       },
       "Avalonia.Win32": {
@@ -266,16 +266,16 @@
       },
       "Microsoft.Extensions.DependencyInjection": {
         "type": "Transitive",
-        "resolved": "11.0.0",
-        "contentHash": "KygQMITBDDPXw7+AAgdwQvVAaTXuDsc1iCAuvhO73ERxKX+d92cdbgZmpoYF7DIUq2hfs/yO2KD87uIreRy3MA==",
+        "resolved": "11.0.1",
+        "contentHash": "jP60yZEsYAVbGHSGHF8oi/QBdDo+X1D0iH21/19Wv5BcUxhCILwjNS3qMAn+IDLiAceN9wXCvBx1VWUaT6Z4YQ==",
         "dependencies": {
-          "Microsoft.Extensions.DependencyInjection.Abstractions": "11.0.0"
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "11.0.1"
         }
       },
       "Microsoft.Extensions.DependencyInjection.Abstractions": {
         "type": "Transitive",
-        "resolved": "11.0.0",
-        "contentHash": "a2c4Kp55miXT6G+DSb75pczXQJHgNMzPyZEyMxrrKxuQrgvctcDWJWD9fVe/uGbQdu4Z0c3B7AVKp1DXmD64nQ=="
+        "resolved": "11.0.1",
+        "contentHash": "mvuQFlzKlwR+g6igrL1So6G1IpOCDwbAHe46fMoynN1nE9G9QS8v6AZYiefkUYS0wq91kr69AgMufn0MuvvDig=="
       },
       "Microsoft.ML.OnnxRuntime.Managed": {
         "type": "Transitive",
@@ -340,64 +340,64 @@
       },
       "org.k2fsa.sherpa.onnx": {
         "type": "Transitive",
-        "resolved": "2.0.3",
-        "contentHash": "nk2Ti6+UTqWC6dfq6IFapxRxjAKK7CVHDsuQlKK4+XNiIH7UafFFLumQ/3fnQL1ZpT1rEtRVrP/Um08WmJ4dpw==",
+        "resolved": "2.0.4",
+        "contentHash": "/l7K+1Cs6AgozeUO65qX/WFSmVuYeHH9Y6m58Nf7kGmbgI6mL8MjIzn6NQkJerzMYznyyrQ3OnC2SERP5FLZsQ==",
         "dependencies": {
-          "org.k2fsa.sherpa.onnx.runtime.android-arm64": "2.0.3",
-          "org.k2fsa.sherpa.onnx.runtime.android-x64": "2.0.3",
-          "org.k2fsa.sherpa.onnx.runtime.linux-arm64": "2.0.3",
-          "org.k2fsa.sherpa.onnx.runtime.linux-x64": "2.0.3",
-          "org.k2fsa.sherpa.onnx.runtime.osx-arm64": "2.0.3",
-          "org.k2fsa.sherpa.onnx.runtime.osx-x64": "2.0.3",
-          "org.k2fsa.sherpa.onnx.runtime.win-arm64": "2.0.3",
-          "org.k2fsa.sherpa.onnx.runtime.win-x64": "2.0.3",
-          "org.k2fsa.sherpa.onnx.runtime.win-x86": "2.0.3"
+          "org.k2fsa.sherpa.onnx.runtime.android-arm64": "2.0.4",
+          "org.k2fsa.sherpa.onnx.runtime.android-x64": "2.0.4",
+          "org.k2fsa.sherpa.onnx.runtime.linux-arm64": "2.0.4",
+          "org.k2fsa.sherpa.onnx.runtime.linux-x64": "2.0.4",
+          "org.k2fsa.sherpa.onnx.runtime.osx-arm64": "2.0.4",
+          "org.k2fsa.sherpa.onnx.runtime.osx-x64": "2.0.4",
+          "org.k2fsa.sherpa.onnx.runtime.win-arm64": "2.0.4",
+          "org.k2fsa.sherpa.onnx.runtime.win-x64": "2.0.4",
+          "org.k2fsa.sherpa.onnx.runtime.win-x86": "2.0.4"
         }
       },
       "org.k2fsa.sherpa.onnx.runtime.android-arm64": {
         "type": "Transitive",
-        "resolved": "2.0.3",
-        "contentHash": "pEHXRQpkaHmya03Uw/fpsq53urHr1jRaobXeUx6qvMWQF6PZAo9zSoeNKGYhOXE72YcO59n8Qa969yyvtxJ+aQ=="
+        "resolved": "2.0.4",
+        "contentHash": "81vy4s8DFIofiynAGj6DBN1b6ZxOWsCwicHjVmulPArMiFpw4o//mtgske/JsUzYs3ZtDJEQ/7eSxWv6gEdJ/w=="
       },
       "org.k2fsa.sherpa.onnx.runtime.android-x64": {
         "type": "Transitive",
-        "resolved": "2.0.3",
-        "contentHash": "e1lTRLo0718SmfMFgRAanE7P39AguarOjSf6Y6WJxkOMrEl/Kh0svRGEH683XwqpbYWFwIbgYmJ6fDHOx993sg=="
+        "resolved": "2.0.4",
+        "contentHash": "2TKWl8YgRojMu91JtYy0mwYQ6/U/Rol/JXGOKr4Twjf1Vzq3TAuL7MlvtDMjFe23RxbaYbu/FZpZrViSKReYKw=="
       },
       "org.k2fsa.sherpa.onnx.runtime.linux-arm64": {
         "type": "Transitive",
-        "resolved": "2.0.3",
-        "contentHash": "Gz2709IJekV6M5Yqd1K2Qvy2ubOXSa+6J9sndFetzkRsHT8mAADUG0PmoZCcgLLsNqkofuTkFwZ+5c1xE//3Iw=="
+        "resolved": "2.0.4",
+        "contentHash": "E/fZRzd1V6Y0tPmHexJkgXpUVmfbRr8rI1AvfyAZOoOOe+0ivGseslgQbOn2nJoUCzF9PTo895OIY8gOAx7k/g=="
       },
       "org.k2fsa.sherpa.onnx.runtime.linux-x64": {
         "type": "Transitive",
-        "resolved": "2.0.3",
-        "contentHash": "vrw/PsKb5vKcmLXXrZTGOacVd67Cm/YxdPCmuq3/FvwUjLmB+c4qIgVat/ukFfI+E5Ve/C2L8SScLhEwkOCblA=="
+        "resolved": "2.0.4",
+        "contentHash": "F+1zUKkR5JKE0ed/cng+lN3crQ+tkLDRIImCkLWmWQThVe0mEuXU4sNVdirimh2f8RBxhyhX+jEXwbx/wqsU9w=="
       },
       "org.k2fsa.sherpa.onnx.runtime.osx-arm64": {
         "type": "Transitive",
-        "resolved": "2.0.3",
-        "contentHash": "6DvfnIUxNEHJLG/hwB6tny4cx+tHaN+8l+ZBGUKx5EySzS4ZntCyJSEPq3/ZFUg/CTm2Z4uq4G5Z3Fqy4Hk91A=="
+        "resolved": "2.0.4",
+        "contentHash": "NYrGgwYdpFaX1iqExDHM9IY8KVDSmbirnu0e2Oih13InGFtNq/jtIUFr0e4CAWZkvi3RXMhuGRDB1HCzCl9mOw=="
       },
       "org.k2fsa.sherpa.onnx.runtime.osx-x64": {
         "type": "Transitive",
-        "resolved": "2.0.3",
-        "contentHash": "JZrWsW/0kzzD9JWQ8Km0n9P6KA1dgukvYIRPxVhApxF4r9/kTESTQaI650Jx2r8Bk/TakHvAa5MDRLYlBi2etA=="
+        "resolved": "2.0.4",
+        "contentHash": "qu6mTptmCT5uwtpAqXCE6yjAfUNa2rXVhsT5y+xhYNCdq7tLqC3D24CWWDDzqyTMGiOzaSbKAcz9f5wR3tkK4A=="
       },
       "org.k2fsa.sherpa.onnx.runtime.win-arm64": {
         "type": "Transitive",
-        "resolved": "2.0.3",
-        "contentHash": "zOx6PHAW0L7zYrv+fBar+M9cvyJCPsSIZHwprsfPQ53sm/QvHQOepuymFa7afm3gidmte/eDkdz0qIK7HeA5LA=="
+        "resolved": "2.0.4",
+        "contentHash": "ZVqTnyUqEcM7FJgac1lWf1vwYsjdYD6fEVZucSbUOL2d0IQuV/ixTLsXXLlTrfZAYM0VE0zl9wbtexul0QiHww=="
       },
       "org.k2fsa.sherpa.onnx.runtime.win-x64": {
         "type": "Transitive",
-        "resolved": "2.0.3",
-        "contentHash": "oJ4+JBSOqNnd8RYJrmM8gvwpvjm4F9cYmtFkNKHoe8i0dT+HoOSKj65VEPdFJ/PifhZMXm0FhHDjSquy7+j6zw=="
+        "resolved": "2.0.4",
+        "contentHash": "9QKazotTPz5XeuuYV+fz8w7bNyGFZYc5rHjIL/g6/6f5aBwnw9fK45vy8u5YS/0vH0TBW21TevpKn6/ztPpS0w=="
       },
       "org.k2fsa.sherpa.onnx.runtime.win-x86": {
         "type": "Transitive",
-        "resolved": "2.0.3",
-        "contentHash": "u5Tf2GP1PPdsb57X45Stp/ZBV82JC1G7iuxH3PWtX/iv4qhgLY6yDujlrOcxXDh6JjkvuPCT7cTBCTXeTvwzXw=="
+        "resolved": "2.0.4",
+        "contentHash": "SB0RbHixoblMbEAz8nMv5iHo+zAfVHQDt9upAdvav2nRa6+ygilTNQdAvSZahcAAqhOyV7Mehat1gdGq8/me/Q=="
       },
       "SkiaSharp": {
         "type": "Transitive",
@@ -513,7 +513,7 @@
       "transcribecppsharp": {
         "type": "Project",
         "dependencies": {
-          "TranscribeCppSharp.Interop": "[0.4.4, )"
+          "TranscribeCppSharp.Interop": "[0.6.0, )"
         }
       },
       "transcribecppsharp.interop": {
@@ -522,39 +522,39 @@
       "transcribecppsharp.meetinganalytics": {
         "type": "Project",
         "dependencies": {
-          "TranscribeCppSharp": "[0.4.4, )"
+          "TranscribeCppSharp": "[0.6.0, )"
         }
       },
       "transcribecppsharp.meetinganalytics.voiceprint": {
         "type": "Project",
         "dependencies": {
-          "TranscribeCppSharp.MeetingAnalytics": "[0.5.2, )",
-          "TranscribeCppSharp.Voiceprint": "[0.5.2, )"
+          "TranscribeCppSharp.MeetingAnalytics": "[0.6.0, )",
+          "TranscribeCppSharp.Voiceprint": "[0.6.0, )"
         }
       },
       "transcribecppsharp.ui": {
         "type": "Project",
         "dependencies": {
-          "Avalonia": "[12.2.0, )",
+          "Avalonia": "[12.2.2, )",
           "Avalonia.Controls.DataGrid": "[12.1.2, )",
           "Avalonia.Desktop": "[12.2.0, )",
           "Avalonia.Fonts.Inter": "[12.2.0, )",
-          "Avalonia.Themes.Fluent": "[12.2.0, )",
+          "Avalonia.Themes.Fluent": "[12.2.2, )",
           "CommunityToolkit.Mvvm": "[8.4.2, )",
           "Material.Icons.Avalonia": "[3.0.2, )",
-          "Microsoft.Extensions.DependencyInjection": "[11.0.0, )",
-          "TranscribeCppSharp": "[0.4.4, )",
-          "TranscribeCppSharp.MeetingAnalytics": "[0.5.2, )",
-          "TranscribeCppSharp.MeetingAnalytics.Voiceprint": "[0.5.2, )",
-          "TranscribeCppSharp.Voiceprint": "[0.5.2, )"
+          "Microsoft.Extensions.DependencyInjection": "[11.0.1, )",
+          "TranscribeCppSharp": "[0.6.0, )",
+          "TranscribeCppSharp.MeetingAnalytics": "[0.6.0, )",
+          "TranscribeCppSharp.MeetingAnalytics.Voiceprint": "[0.6.0, )",
+          "TranscribeCppSharp.Voiceprint": "[0.6.0, )"
         }
       },
       "transcribecppsharp.voiceprint": {
         "type": "Project",
         "dependencies": {
           "Microsoft.ML.OnnxRuntime.Managed": "[1.32.0, )",
-          "TranscribeCppSharp": "[0.4.4, )",
-          "org.k2fsa.sherpa.onnx": "[2.0.3, )"
+          "TranscribeCppSharp": "[0.6.0, )",
+          "org.k2fsa.sherpa.onnx": "[2.0.4, )"
         }
       }
     }
