@@ -2130,6 +2130,25 @@ public partial class TranscriptionViewModel : ObservableObject
         PlaySpan(turn.Start, turn.End, $"a sample of Speaker {speakerId}");
     }
 
+    /// <summary>
+    /// Plays one speaker turn of the current result, so the row a name is being
+    /// checked against is the row that plays. Same external player and audio file
+    /// as <see cref="PlaySpeaker"/>; nothing is stored.
+    /// </summary>
+    [RelayCommand]
+    private void PlayTurn(SpeakerSegmentResult? turn)
+    {
+        if (turn is null)
+        {
+            return;
+        }
+
+        PlaySpan(
+            turn.Start,
+            turn.End,
+            $"the turn of Speaker {turn.SpeakerId} {FormatClock(turn.Start)}–{FormatClock(turn.End)}");
+    }
+
     private void PlaySpan(TimeSpan start, TimeSpan end, string description)
     {
         if (string.IsNullOrEmpty(AudioPath) || !File.Exists(AudioPath))

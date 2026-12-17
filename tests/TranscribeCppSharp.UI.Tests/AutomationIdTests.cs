@@ -39,6 +39,7 @@ public class AutomationIdTests
         "transcription-transcript-style",
         "transcription-langid-grid",
         "transcription-vad-grid",
+        "transcription-speakers-grid",
         "transcription-language",
         "transcription-threads",
         "transcription-kv-type",
