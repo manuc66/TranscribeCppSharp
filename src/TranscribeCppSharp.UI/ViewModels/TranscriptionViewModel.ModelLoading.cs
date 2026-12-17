@@ -53,7 +53,7 @@ public partial class TranscriptionViewModel
             }
             // The language only filters models for ASR goals: a diarizer or a VAD
             // model takes no input language, so applying it would empty their list.
-            if (GoalIsAsr && !ModelServesLanguage(alias, Language))
+            if (GoalIsAsr && !ModelSuitability.ServesLanguage(alias, Language))
             {
                 continue;
             }
@@ -64,7 +64,7 @@ public partial class TranscriptionViewModel
             // (e.g. canary) is offered for the text-only goal instead, so the
             // picker never advertises an outcome it cannot produce.
             if (Goal == TranscriptionGoal.TranscribeWithSpeakers
-                && !ModelServesSpeakers(alias))
+                && !ModelSuitability.ServesSpeakers(alias))
             {
                 continue;
             }

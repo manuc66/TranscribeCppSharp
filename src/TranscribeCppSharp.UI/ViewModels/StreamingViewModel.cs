@@ -247,12 +247,16 @@ public partial class StreamingViewModel : ObservableObject, IDisposable
     public string ModelPickerHint
         => DownloadedModelCatalog.StreamingHint(AvailableModels.Count, _onDiskCount);
 
-    /// <summary>Raised when the reader asks to go and fetch more models.</summary>
-    public event Action? OpenModelManagerRequested;
+    /// <summary>Raised when the reader asks for models that can serve this tab.</summary>
+    public event Action<ModelTaskContext>? OpenModelsForTaskRequested;
 
     /// <summary>The button under the picker. The window decides which tab that means.</summary>
     [RelayCommand]
-    private void OpenModelManager() => OpenModelManagerRequested?.Invoke();
+    private void OpenModelManager()
+        => OpenModelsForTaskRequested?.Invoke(new ModelTaskContext(
+            "Streaming",
+            ModelRole.Asr,
+            RequiredFeature: ModelSuitability.StreamingCapability));
 
     public StreamingViewModel(
         ITranscriptionService transcriptionService,

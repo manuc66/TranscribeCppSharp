@@ -58,13 +58,12 @@ public partial class MainWindowViewModel : ObservableObject
 
         // The three pickers each offer a way out to the catalogue, and none of them
         // can reach the window — they are constructed before it and hold no reference
-        // to it. The event is what carries "take me to the models" upward, so the
-        // decision about which tab that is stays in one place.
-        Transcription.OpenModelManagerRequested += ShowModelManager;
+        // to it. The event is what carries "take me to the models, for this task"
+        // upward, so the decision about which tab and which preset stays in one place.
+        Transcription.OpenModelsForTaskRequested += ShowModelsForTask;
         Transcription.OpenVoicesRequested += ShowVoices;
-        Transcription.OpenModelsForRoleRequested += ShowModelsForRole;
-        Streaming.OpenModelManagerRequested += ShowModelManager;
-        Batch.OpenModelManagerRequested += ShowModelManager;
+        Streaming.OpenModelsForTaskRequested += ShowModelsForTask;
+        Batch.OpenModelsForTaskRequested += ShowModelsForTask;
 
         // Opening a saved run is the window's job: the History tab does not hold the
         // Transcription tab, and the tab switch is the same decision as the one above.
@@ -92,23 +91,17 @@ public partial class MainWindowViewModel : ObservableObject
     }
 
     // Subscribed as an instance event handler above; a static method cannot write SelectedTabIndex.
-    private void ShowModelManager() => SelectedTabIndex = ModelTabIndex; // NOSONAR S2325
-
-    // Subscribed as an instance event handler above; a static method cannot write SelectedTabIndex.
     private void ShowVoices() => SelectedTabIndex = VoicesTabIndex; // NOSONAR S2325
 
     /// <summary>
-    /// Opens the catalogue already filtered to a role, which is the question the
-    /// Transcription tab's buttons are asking: the goal's role, or diarization for
-    /// the dedicated-diarizer step. The filter is the same one the Models tab
-    /// exposes, not a second list; the other filters are cleared so a previous
-    /// search or "on disk only" cannot hide the answer.
+    /// Opens the catalogue already narrowed to the task a Get more… button came
+    /// from. The preset is visible in the Models tab as a banner and can be
+    /// cleared in one click; the other filters are cleared so a previous search
+    /// or "on disk only" cannot hide the answer.
     /// </summary>
-    private void ShowModelsForRole(string roleKey)
+    private void ShowModelsForTask(ModelTaskContext context)
     {
-        ModelManager.ClearFiltersCommand.Execute(null);
-        ModelManager.RoleFilter = ModelManager.Roles
-            .FirstOrDefault(role => string.Equals(role.Key, roleKey, StringComparison.Ordinal));
+        ModelManager.ApplyTaskContext(context);
         SelectedTabIndex = ModelTabIndex;
     }
 

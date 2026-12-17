@@ -1357,37 +1357,74 @@ public partial class TranscriptionViewModel : ObservableObject
         }
     }
 
-    /// <summary>Raised when the reader asks to go and fetch more models.</summary>
-    public event Action? OpenModelManagerRequested;
-
     /// <summary>Opens the Voices tab from the speaker result.</summary>
     public event Action? OpenVoicesRequested;
 
     /// <summary>
-    /// Raised when the reader needs a model for a specific role. The window opens
-    /// the Models tab with the role filter already set, so the answer is one click
-    /// away instead of a search through 70-odd rows.
+    /// Raised when the reader needs models for a task. The window opens the
+    /// Models tab with the task's role, language and capabilities already
+    /// applied, so the answer is one click away instead of a search through
+    /// 70-odd rows.
     /// </summary>
-    public event Action<string>? OpenModelsForRoleRequested;
+    public event Action<ModelTaskContext>? OpenModelsForTaskRequested;
 
     /// <summary>The button under the picker. The window decides which tab that means.</summary>
     [RelayCommand]
-    private void OpenModelManager() => OpenModelManagerRequested?.Invoke();
+    private void OpenModelManager() => OpenModelsForGoal();
 
     [RelayCommand]
     private void OpenVoices() => OpenVoicesRequested?.Invoke();
 
-    /// <summary>Open the catalogue filtered to the role this goal needs.</summary>
+    /// <summary>Open the catalogue filtered to what this goal can use.</summary>
     [RelayCommand]
-    private void OpenModelsForGoal() => OpenModelsForRoleRequested?.Invoke(SelectedGoal.RoleKey);
+    private void OpenModelsForGoal() => OpenModelsForTaskRequested?.Invoke(GoalTaskContext());
 
     /// <summary>The button shown when speaker labels need a diarizer on disk.</summary>
     [RelayCommand]
-    private void OpenDiarizerModels() => OpenModelsForRoleRequested?.Invoke(ModelRole.Diarize);
+    private void OpenDiarizerModels()
+        => OpenModelsForTaskRequested?.Invoke(new ModelTaskContext(
+            "Diarization for speaker labels",
+            ModelRole.Diarize));
 
     /// <summary>The button shown when Skip silence needs a VAD model on disk.</summary>
     [RelayCommand]
-    private void OpenVadModels() => OpenModelsForRoleRequested?.Invoke(ModelRole.Vad);
+    private void OpenVadModels()
+        => OpenModelsForTaskRequested?.Invoke(new ModelTaskContext(
+            "Speech detection for Skip silence",
+            ModelRole.Vad));
+
+    /// <summary>
+    /// The context the Models tab needs for the current goal: the role it
+    /// serves, the language the transcriber must support, whether speaker
+    /// labels need timestamps or native diarization, and the companion slots a
+    /// multi-model task may need.
+    /// </summary>
+    private ModelTaskContext GoalTaskContext()
+    {
+        var companions = new List<ModelTaskCompanion>(2);
+        if (Goal == TranscriptionGoal.TranscribeWithSpeakers && !CanModelDiarize)
+        {
+            companions.Add(new ModelTaskCompanion(
+                ModelRole.Diarize,
+                "Diarization for speaker labels",
+                "This transcriber does not attribute speakers itself. A dedicated diarizer runs a second pass; pick a model that diarizes itself to skip it."));
+        }
+
+        if (GoalIsAsr && UseVad)
+        {
+            companions.Add(new ModelTaskCompanion(
+                ModelRole.Vad,
+                "Speech detection for Skip silence",
+                "Skip silence runs a VAD model first, then the transcriber on the speech it finds."));
+        }
+
+        return new ModelTaskContext(
+            SelectedGoal.Label,
+            SelectedGoal.RoleKey,
+            Language: GoalIsAsr ? Language : null,
+            RequiresSpeakers: Goal == TranscriptionGoal.TranscribeWithSpeakers,
+            Companions: companions);
+    }
 
     private const string TranscriptionRunContext = "transcription run";
 

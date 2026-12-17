@@ -10,6 +10,19 @@ packages track the upstream
 
 ## [Unreleased]
 
+### Desktop: contextual model filters and multi-model task banners
+
+- Every **Get more…** button now opens the Models tab with the active task
+  applied as a visible preset: Transcription sends the goal's role, chosen
+  language and speaker suitability (timestamps or native diarization);
+  Streaming sends the ASR role plus the `streaming` capability; Batch sends the
+  ASR role plus its language. A banner names the task and offers **Show all
+  models**; editing the role, language or capability filter clears the preset.
+- Multi-model tasks name their companion slot in the banner: a dedicated
+  diarizer for speaker labels is offered only while the first selected model
+  does not diarize itself, and a VAD model is offered when Skip silence is on.
+  Each companion button switches the Models tab to that role in one click.
+
 ### Desktop voiceprints encrypted at rest with the OS vault
 
 - `EncryptedJsonVoiceprintStore` and `EncryptedJsonUnknownSpeakerStore` encrypt

@@ -78,9 +78,20 @@ Under every one of those pickers sits a count and a **Get more…** button:
 ```
 
 The button is always there, not only when the list has run out: a picker with a single entry
-does not tell you the other 71 exist. It switches to the Models tab, and the list is re-read
-on every tab change — otherwise the guidance would point at a download that never appears,
-because the pickers are built once when the window opens.
+does not tell you the other 71 exist. It switches to the Models tab with the active task as
+a visible preset — the goal's role, the selected language for ASR tasks, speaker suitability
+for *Speech to text + speakers*, the `streaming` capability for Streaming, and the batch
+language for Batch. The preset is named in a banner at the top of the Models tab and has a
+`Show all models` button that clears it along with the other filters; changing the role,
+language or capability filter by hand also drops it. The list is re-read on every tab
+change, because downloads happen in Models while the pickers are built once when the window
+opens — otherwise the guidance would point at a download that never appears.
+
+When a task can need a second model, the banner names that companion slot and offers it in
+one click: speaker labels can pair a transcriber that reports timestamps with a dedicated
+diarizer, and Skip silence adds a VAD model. The diarizer slot is offered only while the
+selected first model does not attribute speakers itself — a model that diarizes on its own
+needs no second selection.
 
 Which models those 84 are, and what the Models tab does with them:
 [Desktop app — Models](ui.md#models).

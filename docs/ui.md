@@ -92,7 +92,14 @@ models that can stream — upstream's declaration when nothing has been checked,
 own answer once the model has been loaded — because a model that cannot stream has nothing to
 do on that tab. Under each picker sits a count and a
 `Get more…` button that switches to the Models tab, always visible rather than only once the
-list has run out: a picker with one entry does not tell you the other 71 exist. The list is
+list has run out: a picker with one entry does not tell you the other 71 exist. The open
+carries the active task into the Models tab as a visible preset — the goal's role, chosen
+language and speaker suitability for Transcription, ASR plus the `streaming` capability for
+Streaming, ASR plus the batch language for Batch. A banner names the preset and offers
+`Show all models`; overriding the role, language or capability picker clears it. A task that
+may need a second model names that slot in the banner — a dedicated diarizer for speaker
+labels only while the selected transcriber does not diarize itself, or a VAD model when Skip
+silence is enabled — with a button that switches the Models tab to that slot. The list is
 re-read on every tab change, because downloads happen in Models while the pickers are built
 once when the window opens — without that, the guidance would point at a download that never
 appears.
@@ -130,7 +137,9 @@ because its output cannot be joined to a speaker turn. The line under
 the picker names the pipeline in the order it runs
 (`Audio → speech to text (windows of 30 s) → speaker labels with diar_streaming_sortformer_4spk-v2.1 (second pass) → text + speakers`).
 When no model for the goal is on disk, the picker is empty, the hint names the missing role and
-**Get more…** opens the Models tab with that role filter already set. The goal also decides the
+**Get more…** opens the Models tab with the whole task applied — the goal's role, the chosen
+language, and for *Speech to text + speakers* the requirement that the model report timestamps
+or diarize. The goal also decides the
 speaker step: choosing the speaker goal includes it, and choosing text-only leaves it out. The
 goal is remembered in `ui-settings.json` and restored before the picker is built, so the tab
 opens on the role you last chose; an unknown or removed value falls back to speech to text. The

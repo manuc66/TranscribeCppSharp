@@ -201,6 +201,26 @@ public partial class ModelManagerViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(ActiveFilterSummary))]
     private ModelRoleOption? _roleFilter;
 
+    /// <summary>
+    /// The task the Models tab was opened from, or null for a plain visit.
+    /// </summary>
+    /// <remarks>
+    /// Applied by the contextual Get more… buttons on the other tabs. It is a
+    /// preset, not a hidden second filter: the banner names it, "Show all
+    /// models" clears it, and editing the role, feature or language picker drops
+    /// it so a manual choice is never silently narrowed by a context the reader
+    /// just overrode. The companion slots let a multi-model task reach its
+    /// second role — a dedicated diarizer or VAD model — in one click.
+    /// </remarks>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasTaskContext))]
+    [NotifyPropertyChangedFor(nameof(TaskContextSummary))]
+    [NotifyPropertyChangedFor(nameof(TaskContextCompanions))]
+    [NotifyPropertyChangedFor(nameof(HasTaskContextCompanions))]
+    [NotifyPropertyChangedFor(nameof(HasAnyQuickFilter))]
+    [NotifyPropertyChangedFor(nameof(ActiveFilterSummary))]
+    private ModelTaskContext? _taskContext;
+
     /// <summary>Language to show, or null for every language.</summary>
     /// <remarks>
     /// Codes, not names: the manifest stores what the model card states, which is
@@ -390,7 +410,21 @@ public partial class ModelManagerViewModel : ObservableObject
         || !string.IsNullOrEmpty(LicenseFilter)
         || !string.IsNullOrEmpty(LanguageFilter)
         || !string.IsNullOrEmpty(FeatureFilter)
-        || RoleFilter is not null;
+        || RoleFilter is not null
+        || TaskContext is not null;
+
+    /// <summary>Whether the tab was opened from a task and carries a preset.</summary>
+    public bool HasTaskContext => TaskContext is not null;
+
+    /// <summary>The banner text: what the task preset is filtering on.</summary>
+    public string TaskContextSummary => TaskContext?.Description ?? string.Empty;
+
+    /// <summary>Other model slots the task may need beside its primary role.</summary>
+    public IReadOnlyList<ModelTaskCompanion> TaskContextCompanions
+        => TaskContext?.Companions ?? Array.Empty<ModelTaskCompanion>();
+
+    /// <summary>Whether there are companion slots to offer in the banner.</summary>
+    public bool HasTaskContextCompanions => TaskContextCompanions.Count > 0;
 
     /// <summary>
     /// The quick filters in force, as one line, or empty when none are.
@@ -437,6 +471,11 @@ public partial class ModelManagerViewModel : ObservableObject
             if (RoleFilter is { } role)
             {
                 parts.Add($"role {role.Label.ToLowerInvariant()}");
+            }
+
+            if (TaskContext is { } task)
+            {
+                parts.Add($"task {task.Label.ToLowerInvariant()}");
             }
 
             if (!string.IsNullOrWhiteSpace(Filter))
@@ -529,11 +568,39 @@ public partial class ModelManagerViewModel : ObservableObject
 
     partial void OnLicenseFilterChanged(string? value) => ApplyFilter();
 
-    partial void OnLanguageFilterChanged(string? value) => ApplyFilter();
+    partial void OnLanguageFilterChanged(string? value)
+    {
+        if (TaskContext is { Language: { Length: > 0 } language }
+            && !string.IsNullOrWhiteSpace(value)
+            && !string.Equals(value, language, StringComparison.OrdinalIgnoreCase))
+        {
+            TaskContext = null;
+        }
 
-    partial void OnFeatureFilterChanged(string? value) => ApplyFilter();
+        ApplyFilter();
+    }
 
-    partial void OnRoleFilterChanged(ModelRoleOption? value) => ApplyFilter();
+    partial void OnFeatureFilterChanged(string? value)
+    {
+        if (TaskContext is { RequiredFeature: { Length: > 0 } feature }
+            && !string.Equals(value, feature, StringComparison.Ordinal))
+        {
+            TaskContext = null;
+        }
+
+        ApplyFilter();
+    }
+
+    partial void OnRoleFilterChanged(ModelRoleOption? value)
+    {
+        if (TaskContext is { } task
+            && (value is null || !string.Equals(value.Key, task.RoleKey, StringComparison.Ordinal)))
+        {
+            TaskContext = null;
+        }
+
+        ApplyFilter();
+    }
 
     partial void OnBusyAliasChanged(string? value)
     {
@@ -852,7 +919,38 @@ public partial class ModelManagerViewModel : ObservableObject
         && MatchesLanguage(item)
         && MatchesFeature(item)
         && MatchesRole(item)
+        && MatchesTaskContext(item)
         && MatchesSearch(item, needle);
+
+    /// <summary>
+    /// Whether the row fits the task preset: its role, language, speaker
+    /// capability and any required feature. Unknown is treated the same way
+    /// <see cref="ModelSuitability"/> documents — kept, not hidden on a guess.
+    /// </summary>
+    private bool MatchesTaskContext(ModelCatalogItem item)
+    {
+        if (TaskContext is not { } task)
+        {
+            return true;
+        }
+
+        if (!string.Equals(item.RoleKey, task.RoleKey, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        if (!ModelSuitability.ServesLanguage(item.Alias, task.Language))
+        {
+            return false;
+        }
+
+        if (task.RequiresSpeakers && !ModelSuitability.ServesSpeakers(item.Alias))
+        {
+            return false;
+        }
+
+        return string.IsNullOrWhiteSpace(task.RequiredFeature) || item.Supports(task.RequiredFeature);
+    }
 
     /// <summary>Whether the row's licence is the selected one.</summary>
     // Reads the generated LicenseFilter; the analyzer does not see it.
@@ -921,10 +1019,45 @@ public partial class ModelManagerViewModel : ObservableObject
             || languages.Any(language => language.Contains(needle, StringComparison.OrdinalIgnoreCase));
     }
 
-    /// <summary>Turns every quick filter off.</summary>
+    /// <summary>
+    /// Applies the preset a tab's Get more… button carries.
+    /// </summary>
+    /// <param name="context">What task the catalogue is being opened for.</param>
+    public void ApplyTaskContext(ModelTaskContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ClearFilters();
+        TaskContext = context;
+        RoleFilter = Roles.FirstOrDefault(role =>
+            string.Equals(role.Key, context.RoleKey, StringComparison.Ordinal));
+        if (!string.IsNullOrWhiteSpace(context.RequiredFeature))
+        {
+            FeatureFilter = context.RequiredFeature;
+        }
+
+        ApplyFilter();
+    }
+
+    /// <summary>
+    /// Switches the task preset to one of its companion model slots.
+    /// </summary>
+    /// <param name="companion">The companion role the reader asked to browse.</param>
+    [RelayCommand]
+    private void ShowTaskCompanion(ModelTaskCompanion? companion)
+    {
+        if (companion is null)
+        {
+            return;
+        }
+
+        ApplyTaskContext(new ModelTaskContext(companion.ContextLabel, companion.RoleKey));
+    }
+
+    /// <summary>Turns every quick filter and the task preset off.</summary>
     [RelayCommand]
     private void ClearFilters()
     {
+        TaskContext = null;
         Filter = null;
         DownloadedOnly = false;
         HideNonCommercial = false;

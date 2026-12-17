@@ -93,12 +93,16 @@ public partial class BatchViewModel : ObservableObject
     public string ModelPickerHint // NOSONAR S2325
         => DownloadedModelCatalog.Hint(AvailableModels.Count, ModelStore.Catalog.Count);
 
-    /// <summary>Raised when the reader asks to go and fetch more models.</summary>
-    public event Action? OpenModelManagerRequested;
+    /// <summary>Raised when the reader asks for models that can serve this tab.</summary>
+    public event Action<ModelTaskContext>? OpenModelsForTaskRequested;
 
     /// <summary>The button under the picker. The window decides which tab that means.</summary>
     [RelayCommand]
-    private void OpenModelManager() => OpenModelManagerRequested?.Invoke();
+    private void OpenModelManager()
+        => OpenModelsForTaskRequested?.Invoke(new ModelTaskContext(
+            "Batch transcription",
+            ModelRole.Asr,
+            Language: string.IsNullOrWhiteSpace(Language) ? null : Language.Trim()));
 
     /// <summary>
     /// Rebuilds the picker from what is on disk and repairs the selection.

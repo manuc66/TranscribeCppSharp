@@ -189,7 +189,9 @@ Three things worth knowing before you rely on it:
   there for the other, and the Models tab can delete what the CLI fetched. The three tabs
   that run a model list **only what is on disk**, so a model fetched by the CLI appears in
   them without you having to fetch it again; under each picker a count and a `Get more…`
-  button say how to get the rest.
+  button say how to get the rest; the button opens the Models tab already narrowed to the
+  active task (role, language and required capabilities), with a banner that says so and a
+  `Show all models` escape.
 - **It asks the model what it can do, instead of guessing from the name.** Loading is the
   only way the native library answers — the manifest declares no capabilities — so a model
   that is not on disk keeps every option visible and the app says so underneath the picker.

@@ -21,30 +21,78 @@
        master disappears when you pick a row. -->
   <Grid Margin="{DynamicResource PagePadding}" RowDefinitions="Auto,Auto,Auto,Auto,*,*,Auto,Auto,Auto">
 
-    <!-- What to look for, and where the weights are -->
-    <Border Grid.Row="0" Classes="card" Margin="0,0,0,8"
-            ToolTip.Tip="76 models are published by the transcribe.cpp authors. The WER column quotes their headline error rate, with the metric, dataset, split and language in each cell's tooltip. Those figures are useful for narrowing the field, but they mix WER, CER and DER across datasets, so the grid does not rank models by them. Pick on size, licence or that figure, or measure the ones you have on your own audio.">
-      <!-- A Grid, not a horizontal StackPanel: the panel measures its child
-           against infinite width, so the wrapping TextBlock would never wrap
-           and the caveat would be clipped at the window edge. -->
-      <Grid ColumnDefinitions="Auto,*">
-        <materialIcons:MaterialIcon Grid.Column="0" Classes="small" Kind="InformationOutline"
-                                   VerticalAlignment="Top" Margin="0,2,8,0"
-                                   Foreground="{DynamicResource AppAccentBrush}" />
-        <StackPanel Grid.Column="1" Spacing="2">
-          <TextBlock TextWrapping="Wrap"
-                     Text="Accuracy is quoted from transcribe.cpp's own benchmark, not measured here: the WER column carries their headline error rate, and a cell's tooltip names the metric, dataset, split and language. Those figures mix WER, CER and DER across datasets, so they narrow the field but are not one ranking. For speed, Measure times a model on your audio; docs/streaming-bench.md is this project's only benchmark (Moonshine streaming). A model is fetched on first use and cached." />
-          <!-- The tag matches build/TRANSCRIBE_VERSION, the revision the
-               shipped catalog was read from. A link to main would show tables
-               that can disagree with the figures in this grid. -->
-          <HyperlinkButton Classes="link"
-                           Content="transcribe.cpp's per-model accuracy tables ↗"
-                           NavigateUri="https://github.com/handy-computer/transcribe.cpp/tree/v0.4.2/docs/models"
-                           AutomationProperties.Name="Open transcribe.cpp's per-model model docs"
-                           ToolTip.Tip="Open the upstream model docs for the pinned transcribe.cpp revision. Each family page carries the published WER tables and the model cards." />
-        </StackPanel>
-      </Grid>
-    </Border>
+    <!-- Task preset, when the tab was opened from another tab's Get more… -->
+    <StackPanel Grid.Row="0" Margin="0,0,0,8" Spacing="8">
+      <Border Classes="card" IsVisible="{Binding HasTaskContext}"
+              AutomationProperties.AutomationId="models-task-context"
+              AutomationProperties.Name="Task filter">
+        <Grid ColumnDefinitions="Auto,*,Auto">
+          <materialIcons:MaterialIcon Grid.Column="0" Classes="small" Kind="FilterVariant"
+                                      VerticalAlignment="Top" Margin="0,2,8,0"
+                                      Foreground="{DynamicResource AppAccentBrush}" />
+          <StackPanel Grid.Column="1" Spacing="4" Margin="0,0,12,0">
+            <TextBlock Text="{Binding TaskContextSummary}" TextWrapping="Wrap" FontWeight="SemiBold"
+                       AutomationProperties.AutomationId="models-task-context-summary"
+                       AutomationProperties.Name="Task filter summary" />
+            <!-- A multi-model task names its other slots here: the reader can
+                 switch to the diarizer or VAD role in one click rather than
+                 browsing the whole catalogue for a second model. -->
+            <ItemsControl ItemsSource="{Binding TaskContextCompanions}"
+                          IsVisible="{Binding HasTaskContextCompanions}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="m:ModelTaskCompanion">
+                  <Grid ColumnDefinitions="*,Auto" Margin="0,2,0,0">
+                    <TextBlock Grid.Column="0" Text="{Binding Hint}" Classes="hint"
+                               TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,8,0" />
+                    <Button Grid.Column="1" Padding="8,2"
+                            Content="{Binding ActionText}"
+                            Command="{Binding $parent[ItemsControl].((vm:ModelManagerViewModel)DataContext).ShowTaskCompanionCommand}"
+                            CommandParameter="{Binding}"
+                            AutomationProperties.Name="{Binding ActionText}"
+                            ToolTip.Tip="{Binding Hint}" />
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+          <Button Grid.Column="2" Command="{Binding ClearFiltersCommand}"
+                  Padding="8,2" VerticalAlignment="Top"
+                  AutomationProperties.AutomationId="models-task-context-clear"
+                  AutomationProperties.Name="Show all models"
+                  ToolTip.Tip="Clear the task filter and every other filter, showing the whole catalogue.">
+            <StackPanel Classes="buttonContent">
+              <materialIcons:MaterialIcon Classes="small" Kind="FilterOff" />
+              <TextBlock Text="Show all models" />
+            </StackPanel>
+          </Button>
+        </Grid>
+      </Border>
+
+      <!-- What to look for, and where the weights are -->
+      <Border Classes="card"
+              ToolTip.Tip="76 models are published by the transcribe.cpp authors. The WER column quotes their headline error rate, with the metric, dataset, split and language in each cell's tooltip. Those figures are useful for narrowing the field, but they mix WER, CER and DER across datasets, so the grid does not rank models by them. Pick on size, licence or that figure, or measure the ones you have on your own audio.">
+        <!-- A Grid, not a horizontal StackPanel: the panel measures its child
+             against infinite width, so the wrapping TextBlock would never wrap
+             and the caveat would be clipped at the window edge. -->
+        <Grid ColumnDefinitions="Auto,*">
+          <materialIcons:MaterialIcon Grid.Column="0" Classes="small" Kind="InformationOutline"
+                                     VerticalAlignment="Top" Margin="0,2,8,0"
+                                     Foreground="{DynamicResource AppAccentBrush}" />
+          <StackPanel Grid.Column="1" Spacing="2">
+            <TextBlock TextWrapping="Wrap"
+                       Text="Accuracy is quoted from transcribe.cpp's own benchmark, not measured here: the WER column carries their headline error rate, and a cell's tooltip names the metric, dataset, split and language. Those figures mix WER, CER and DER across datasets, so they narrow the field but are not one ranking. For speed, Measure times a model on your audio; docs/streaming-bench.md is this project's only benchmark (Moonshine streaming). A model is fetched on first use and cached." />
+            <!-- The tag matches build/TRANSCRIBE_VERSION, the revision the
+                 shipped catalog was read from. A link to main would show tables
+                 that can disagree with the figures in this grid. -->
+            <HyperlinkButton Classes="link"
+                             Content="transcribe.cpp's per-model accuracy tables ↗"
+                             NavigateUri="https://github.com/handy-computer/transcribe.cpp/tree/v0.4.2/docs/models"
+                             AutomationProperties.Name="Open transcribe.cpp's per-model model docs"
+                             ToolTip.Tip="Open the upstream model docs for the pinned transcribe.cpp revision. Each family page carries the published WER tables and the model cards." />
+          </StackPanel>
+        </Grid>
+      </Border>
+    </StackPanel>
 
     <!-- Quick filters -->
     <WrapPanel Grid.Row="1" Margin="0,0,0,8">
