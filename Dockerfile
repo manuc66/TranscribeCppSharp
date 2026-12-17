@@ -14,7 +14,7 @@
 # server itself is published with NativeAOT so no .NET/ASP.NET shared runtime
 # is shipped in the final image.
 
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /src
 
 # NativeAOT needs a native linker. Keep the toolchain in the build stage only.
