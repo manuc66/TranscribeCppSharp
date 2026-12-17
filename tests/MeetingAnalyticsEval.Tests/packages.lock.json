@@ -152,8 +152,8 @@
       },
       "TranscribeCppSharp.Native.linux-x64": {
         "type": "Transitive",
-        "resolved": "0.4.2",
-        "contentHash": "bD9HKQ1ioFo4rHZuVJD2Z8gW6DKqf8OTAP4tr2XnyAmIXH1IRcQYBEIPAec6qB4Iv6hLd1beFCpdMZ43unnTXQ=="
+        "resolved": "0.6.0",
+        "contentHash": "j8q6A0x7b1bcy5CWrleFWM0nWIGwOkN0s87hUrqwJWk7IgHWSIPs5bfBxCGVNLj9SjNryJ17pIesCYUfaideRw=="
       },
       "xunit.abstractions": {
         "type": "Transitive",
@@ -199,7 +199,7 @@
         "type": "Project",
         "dependencies": {
           "TranscribeCppSharp.MeetingAnalytics.Voiceprint": "[0.6.0, )",
-          "TranscribeCppSharp.Native.linux-x64": "[0.4.2, )",
+          "TranscribeCppSharp.Native.linux-x64": "[0.6.0, )",
           "org.k2fsa.sherpa.onnx.runtime.linux-x64": "[2.0.4, )"
         }
       },

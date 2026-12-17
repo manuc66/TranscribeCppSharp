@@ -22,8 +22,8 @@ updates:
         patterns:
           - "Avalonia*"
     ignore:
-      # Avalonia.Headless.XUnit (12.1.6, the latest) still depends on
-      # xunit.v3.extensibility.core 3.2.2. Moving to xunit.v3 4.x makes its
+      # Avalonia.Headless.XUnit (12.2.2, the latest) still depends on
+      # xunit.v3.extensibility.core [3.2.2, 4.0.0). Moving to xunit.v3 4.x makes its
       # discoverer throw MissingMethodException for every [AvaloniaFact] and
       # drops the VSTest target `dotnet test` uses here, which turns the whole
       # UI.Tests project red in CI (this is what 4.0.2 did, PR #25, and 4.0.3

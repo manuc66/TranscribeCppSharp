@@ -18,8 +18,8 @@
        the visual tree comes from a different build than the one under test. -->
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
-    <!-- 3.2.2, not 4.x: Avalonia.Headless.XUnit (12.1.4, the latest) depends on
-         xunit.v3.extensibility.core 3.2.2. With xunit.v3 4.x its discoverer
+    <!-- 3.2.2, not 4.x: Avalonia.Headless.XUnit 12.2.2 depends on
+         xunit.v3.extensibility.core [3.2.2, 4.0.0). With xunit.v3 4.x its discoverer
          throws MissingMethodException for every [AvaloniaFact], so the whole UI
          view-model suite fails in CI — and xunit.v3 4.x drops the VSTest target
          that `dotnet test` uses here, which fails the run even earlier
@@ -34,8 +34,8 @@
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
-    <PackageReference Include="Avalonia.Headless" Version="12.2.0" />
-    <PackageReference Include="Avalonia.Headless.XUnit" Version="12.2.0" />
+    <PackageReference Include="Avalonia.Headless" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Headless.XUnit" Version="12.2.2" />
     <PackageReference Update="Microsoft.SourceLink.GitHub" Version="11.0.101" />
   </ItemGroup>
 
