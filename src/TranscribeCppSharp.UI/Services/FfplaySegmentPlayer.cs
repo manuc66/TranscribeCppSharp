@@ -15,6 +15,29 @@ public interface ISegmentPlayer
 }
 
 /// <summary>
+/// Optional playback lifecycle for an <see cref="ISegmentPlayer"/>.
+/// </summary>
+/// <remarks>
+/// A player that only implements <see cref="ISegmentPlayer"/> still works; the
+/// review panel can select the row it was asked to play but has no honest way to
+/// know when the excerpt ended. <see cref="FfplaySegmentPlayer"/> implements this
+/// from the <c>ffplay</c> process lifetime, not from an audio clock: the event
+/// says the process ended (naturally or because it was stopped/replaced), not
+/// where the playback head is.
+/// </remarks>
+public interface ISegmentPlaybackControl
+{
+    /// <summary>Raised when the current excerpt is no longer playing.</summary>
+    event Action? PlaybackEnded;
+
+    /// <summary>Whether an excerpt process is currently running.</summary>
+    bool IsPlaying { get; }
+
+    /// <summary>Stops the current excerpt, if any.</summary>
+    void StopPlayback();
+}
+
+/// <summary>
 /// Plays a segment with <c>ffplay</c>, the player that ships with ffmpeg.
 /// </summary>
 /// <remarks>
@@ -23,9 +46,38 @@ public interface ISegmentPlayer
 /// is absent, and the caller gets a sentence rather than a silent no-op. Starting
 /// a second segment stops the first, so two excerpts never play over each other.
 /// </remarks>
-public sealed class FfplaySegmentPlayer : ISegmentPlayer
+public sealed class FfplaySegmentPlayer : ISegmentPlayer, ISegmentPlaybackControl
 {
+    private readonly object _gate = new();
     private Process? _process;
+
+    /// <inheritdoc/>
+    public event Action? PlaybackEnded;
+
+    /// <inheritdoc/>
+    public bool IsPlaying
+    {
+        get
+        {
+            lock (_gate)
+            {
+                if (_process is null)
+                {
+                    return false;
+                }
+
+                try
+                {
+                    return !_process.HasExited;
+                }
+                catch (Exception ex) when (ex is InvalidOperationException
+                                              or System.ComponentModel.Win32Exception)
+                {
+                    return false;
+                }
+            }
+        }
+    }
 
     /// <inheritdoc/>
     public bool TryPlay(string audioPath, TimeSpan start, TimeSpan endTime, out string? failure)
@@ -46,7 +98,7 @@ public sealed class FfplaySegmentPlayer : ISegmentPlayer
             return false;
         }
 
-        Stop();
+        StopPlayback();
 
         var info = new ProcessStartInfo(ffplay)
         {
@@ -60,14 +112,67 @@ public sealed class FfplaySegmentPlayer : ISegmentPlayer
 
         try
         {
-            _process = Process.Start(info);
-            return _process is not null;
+            Process? started = Process.Start(info);
+            if (started is null)
+            {
+                failure = "ffplay could not be started.";
+                return false;
+            }
+
+            lock (_gate)
+            {
+                _process = started;
+            }
+
+            started.EnableRaisingEvents = true;
+            started.Exited += (_, _) => OnProcessExited(started);
+
+            // The process can end between Start and the subscription above; the
+            // check closes that window rather than leaving a stale "playing".
+            if (started.HasExited)
+            {
+                OnProcessExited(started);
+            }
+
+            return true;
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
             failure = ex.Message;
             return false;
         }
+    }
+
+    /// <inheritdoc/>
+    public void StopPlayback()
+    {
+        Process? process;
+        lock (_gate)
+        {
+            process = _process;
+            _process = null;
+        }
+
+        if (process is null)
+        {
+            return;
+        }
+
+        try
+        {
+            if (!process.HasExited)
+            {
+                process.Kill(entireProcessTree: true);
+            }
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception
+                                      or NotSupportedException)
+        {
+            // The process ended between the check and the kill: nothing to stop.
+        }
+
+        process.Dispose();
+        PlaybackEnded?.Invoke();
     }
 
     /// <summary>
@@ -90,23 +195,23 @@ public sealed class FfplaySegmentPlayer : ISegmentPlayer
         ];
     }
 
-    private void Stop()
+    private void OnProcessExited(Process process)
     {
-        try
+        bool ended = false;
+        lock (_gate)
         {
-            if (_process is { HasExited: false })
+            if (ReferenceEquals(_process, process))
             {
-                _process.Kill(entireProcessTree: true);
+                _process = null;
+                ended = true;
             }
         }
-        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception
-                                      or NotSupportedException)
-        {
-            // The process ended between the check and the kill: nothing to stop.
-        }
 
-        _process?.Dispose();
-        _process = null;
+        process.Dispose();
+        if (ended)
+        {
+            PlaybackEnded?.Invoke();
+        }
     }
 
     /// <summary>The trusted ffplay executable, or null when it is not installed.</summary>

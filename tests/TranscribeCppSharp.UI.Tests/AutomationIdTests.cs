@@ -95,6 +95,8 @@ public class AutomationIdTests
         "transcription-find-next",
         "transcription-copy-timestamps",
         "transcription-results",
+        "transcription-review-hint",
+        "transcription-segments-grid",
     ];
 
     private static readonly string[] StreamingIds =

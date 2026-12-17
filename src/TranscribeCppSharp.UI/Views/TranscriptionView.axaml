@@ -580,7 +580,7 @@
           <Button Click="OnCopyTranscript" Margin="8,0,0,0"
                   AutomationProperties.AutomationId="transcription-copy"
                   AutomationProperties.Name="Copy transcript"
-                  ToolTip.Tip="Copy the whole transcript to the clipboard. A passage can also be selected in the Text tab and copied by hand.">
+                  ToolTip.Tip="Copy the whole transcript to the clipboard. A passage can also be selected in the transcript and copied by hand.">
             <StackPanel Classes="buttonContent">
               <materialIcons:MaterialIcon Kind="ContentCopy" />
               <TextBlock Text="Copy" />
@@ -598,8 +598,8 @@
         </StackPanel>
 
         <!-- Export options. They change only the exported document: the
-             transcript the model produced is not rewritten, and the Text tab
-             still shows it as it came back. -->
+             transcript the model produced is not rewritten, and the transcript
+             pane still shows it as it came back. -->
         <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto"
               AutomationProperties.AutomationId="transcription-export-options"
               AutomationProperties.Name="Export options">
@@ -625,208 +625,226 @@
           </StackPanel>
         </Grid>
 
-        <TabControl MinHeight="320"
-                    AutomationProperties.AutomationId="transcription-results"
-                    AutomationProperties.Name="Transcription results">
-          <TabItem AutomationProperties.Name="Transcript text">
-            <TabItem.Header>
-              <StackPanel Orientation="Horizontal">
-                <materialIcons:MaterialIcon Classes="tabIcon" Kind="TextLong" />
-                <TextBlock Text="Text" VerticalAlignment="Center" />
-              </StackPanel>
-            </TabItem.Header>
-            <Grid RowDefinitions="Auto,*">
-              <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,6">
-                <TextBox Text="{Binding SearchQuery}" PlaceholderText="Find in transcript..." Width="240"
-                         KeyDown="OnSearchKeyDown"
-                         AutomationProperties.AutomationId="transcription-search"
-                         AutomationProperties.Name="Find in transcript" />
-                <Button Content="Find next" Click="OnFindNext" Margin="6,0,0,0"
-                        AutomationProperties.AutomationId="transcription-find-next"
-                        AutomationProperties.Name="Find next" />
-              </StackPanel>
-              <TextBox Grid.Row="1" x:Name="TranscriptTextBox" MinHeight="220"
-                       Text="{Binding FullText, Mode=OneWay}"
-                       IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
-                       SelectionStart="{Binding SearchSelectionStart, Mode=OneWay}"
-                       SelectionEnd="{Binding SearchSelectionEnd, Mode=OneWay}"
-                       ScrollViewer.VerticalScrollBarVisibility="Auto"
-                       AutomationProperties.AutomationId="transcription-text"
-                       AutomationProperties.Name="Transcript text" />
-            </Grid>
-          </TabItem>
-          <TabItem AutomationProperties.Name="Transcript segments">
-            <TabItem.Header>
-              <StackPanel Orientation="Horizontal">
-                <materialIcons:MaterialIcon Classes="tabIcon" Kind="FormatListBulleted" />
-                <TextBlock Text="Segments" VerticalAlignment="Center" />
-              </StackPanel>
-            </TabItem.Header>
-            <DataGrid ItemsSource="{Binding Segments}" AutoGenerateColumns="False" IsReadOnly="True">
-              <DataGrid.Columns>
-                <DataGridTemplateColumn Header="" Width="Auto">
-                  <DataGridTemplateColumn.CellTemplate>
-                    <DataTemplate>
-                      <Button Click="OnPlaySegment" Padding="4"
-                              AutomationProperties.Name="Play segment"
-                              ToolTip.Tip="Play this segment's audio. Requires ffplay, which ships with ffmpeg; a missing player is reported in the status line.">
-                        <materialIcons:MaterialIcon Classes="small" Kind="Play" />
-                      </Button>
-                    </DataTemplate>
-                  </DataGridTemplateColumn.CellTemplate>
-                </DataGridTemplateColumn>
-                <DataGridTextColumn Header="Start" Binding="{Binding Start, StringFormat={}{0:hh\\:mm\\:ss}}" />
-                <DataGridTextColumn Header="End" Binding="{Binding End, StringFormat={}{0:hh\\:mm\\:ss}}" />
-                <DataGridTextColumn Header="Speaker" Binding="{Binding SpeakerId}" />
-                <DataGridTextColumn Header="Text" Binding="{Binding Text}" Width="*" />
-              </DataGrid.Columns>
-            </DataGrid>
-          </TabItem>
-          <TabItem AutomationProperties.Name="Transcript words">
-            <TabItem.Header>
-              <StackPanel Orientation="Horizontal">
-                <materialIcons:MaterialIcon Classes="tabIcon" Kind="TextShort" />
-                <TextBlock Text="Words" VerticalAlignment="Center" />
-              </StackPanel>
-            </TabItem.Header>
-            <DataGrid ItemsSource="{Binding Words}" AutoGenerateColumns="False" IsReadOnly="True">
-              <DataGrid.Columns>
-                <DataGridTextColumn Header="Start" Binding="{Binding Start, StringFormat={}{0:F2}s}" />
-                <DataGridTextColumn Header="End" Binding="{Binding End, StringFormat={}{0:F2}s}" />
-                <DataGridTextColumn Header="Word" Binding="{Binding Text}" Width="*" />
-              </DataGrid.Columns>
-            </DataGrid>
-          </TabItem>
-          <TabItem AutomationProperties.Name="Transcript speakers">
-            <TabItem.Header>
-              <StackPanel Orientation="Horizontal">
-                <materialIcons:MaterialIcon Classes="tabIcon" Kind="AccountMultiple" />
-                <TextBlock Text="Speakers" VerticalAlignment="Center" />
-              </StackPanel>
-            </TabItem.Header>
-            <Grid RowDefinitions="Auto,Auto,*">
-              <Border Grid.Row="0" Classes="card" Margin="0,0,0,8" IsVisible="{Binding HasResult}"
-                      AutomationProperties.AutomationId="transcription-voice-actions"
-                      AutomationProperties.Name="Optional voice identification">
-                <StackPanel Spacing="6">
-                  <TextBlock Text="Want names instead of Speaker N?" Classes="section" />
-                  <TextBlock Classes="hint"
-                             Text="Compare these speakers with voices saved on this device. Recognition is optional and only suggests names." />
-                  <WrapPanel>
-                    <Button Content="Choose voice model" Click="OnChooseVoiceModel"
-                            IsVisible="{Binding Voices.NeedsVoiceModel}"
-                            Margin="0,0,8,0"
-                            AutomationProperties.AutomationId="transcription-choose-voice-model"
-                            AutomationProperties.Name="Choose local voice model"
-                            ToolTip.Tip="Choose a local ONNX speaker model for voiceprint enrollment and recognition. It is the same choice as the Voices tab's model file." />
-                    <Button Content="Identify with saved voices" Classes="accent"
-                            Command="{Binding Voices.IdentifyCurrentCommand}" IsEnabled="{Binding Voices.CanIdentify}"
-                            AutomationProperties.AutomationId="transcription-identify-voices"
-                            AutomationProperties.Name="Identify transcript speakers" />
-                    <Button Content="Manage voices" Margin="8,0,0,0" Command="{Binding OpenVoicesCommand}"
-                            AutomationProperties.AutomationId="transcription-open-voices"
-                            AutomationProperties.Name="Manage saved voices" />
-                  </WrapPanel>
-                  <TextBlock Text="{Binding Voices.SettingsProblem}" Classes="hint"
-                             IsVisible="{Binding !Voices.CanIdentify}" />
-                  <TextBlock Text="{Binding Voices.StatusMessage}" Classes="hint"
-                             IsVisible="{Binding Voices.ShowStatus}" />
-                  <WrapPanel IsVisible="{Binding Voices.HasResolution}">
-                    <TextBlock Text="{Binding Voices.ResolutionSummary}" Classes="hint" VerticalAlignment="Center" Margin="0,0,8,0" />
-                    <Button Content="Use recognized names" Command="{Binding Voices.ApplyKnownNamesCommand}"
-                            AutomationProperties.AutomationId="transcription-apply-voice-names"
-                            AutomationProperties.Name="Use recognized names in exports" />
-                  </WrapPanel>
-                </StackPanel>
-              </Border>
-              <StackPanel Grid.Row="1" Margin="0,0,0,8" IsVisible="{Binding HasSpeakerNames}"
-                          AutomationProperties.AutomationId="transcription-speaker-names"
-                          AutomationProperties.Name="Speaker names">
-                <TextBlock Text="Names" Classes="label"
-                           ToolTip.Tip="A name for each speaker id, used by the HTML and WebVTT exports. Play a sample to hear the voice before naming it. Leave a field empty to keep 'Speaker N'." />
-                <ItemsControl ItemsSource="{Binding SpeakerNames}">
-                  <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate>
-                      <WrapPanel />
-                    </ItemsPanelTemplate>
-                  </ItemsControl.ItemsPanel>
-                  <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                      <StackPanel Orientation="Horizontal" Margin="0,0,16,4">
-                        <TextBlock Text="{Binding Label}" VerticalAlignment="Center" Margin="0,0,6,0" />
-                        <TextBox Text="{Binding Name}" Width="160" PlaceholderText="Name"
-                                 AutomationProperties.Name="{Binding Label, StringFormat='Name {0}'}" />
-                        <Button Margin="4,0,0,0" Padding="5"
-                                Command="{Binding $parent[ItemsControl].((vm:TranscriptionViewModel)DataContext).PlaySpeakerCommand}"
-                                CommandParameter="{Binding SpeakerId}"
-                                AutomationProperties.Name="{Binding Label, StringFormat='Play a {0} sample'}"
-                                ToolTip.Tip="Play the longest turn of this speaker. Requires ffplay, which ships with ffmpeg; a missing player is reported in the status line.">
-                          <materialIcons:MaterialIcon Classes="small" Kind="Play" />
-                        </Button>
-                      </StackPanel>
-                    </DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
-              </StackPanel>
-              <DataGrid Grid.Row="2" ItemsSource="{Binding SpeakerSegments}" AutoGenerateColumns="False" IsReadOnly="True"
-                        AutomationProperties.AutomationId="transcription-speakers-grid"
-                        AutomationProperties.Name="Speaker turns">
-                <DataGrid.Columns>
-                  <DataGridTemplateColumn Header="" Width="Auto">
-                    <DataGridTemplateColumn.CellTemplate>
-                      <DataTemplate>
-                        <Button Padding="4"
-                                Command="{Binding $parent[DataGrid].((vm:TranscriptionViewModel)DataContext).PlayTurnCommand}"
-                                CommandParameter="{Binding}"
-                                AutomationProperties.Name="Play speaker turn"
-                                ToolTip.Tip="Play this speaker turn. Requires ffplay, which ships with ffmpeg; a missing player is reported in the status line.">
-                          <materialIcons:MaterialIcon Classes="small" Kind="Play" />
-                        </Button>
-                      </DataTemplate>
-                    </DataGridTemplateColumn.CellTemplate>
-                  </DataGridTemplateColumn>
-                  <DataGridTextColumn Header="Start" Binding="{Binding Start, StringFormat={}{0:hh\\:mm\\:ss}}" />
-                  <DataGridTextColumn Header="End" Binding="{Binding End, StringFormat={}{0:hh\\:mm\\:ss}}" />
-                  <DataGridTextColumn Header="Speaker" Binding="{Binding SpeakerId}" />
-                  <DataGridTextColumn Header="Probability" Binding="{Binding Probability, StringFormat={}{0:P0}}" />
-                </DataGrid.Columns>
-              </DataGrid>
-            </Grid>
-          </TabItem>
-          <TabItem IsVisible="{Binding ShowLangIdTab}"
-                   AutomationProperties.AutomationId="transcription-langid-grid"
-                   AutomationProperties.Name="Language candidates">
-            <TabItem.Header>
-              <StackPanel Orientation="Horizontal">
-                <materialIcons:MaterialIcon Classes="tabIcon" Kind="Translate" />
-                <TextBlock Text="Languages" VerticalAlignment="Center" />
-              </StackPanel>
-            </TabItem.Header>
-            <DataGrid ItemsSource="{Binding LangIdCandidates}" AutoGenerateColumns="False" IsReadOnly="True">
-              <DataGrid.Columns>
-                <DataGridTextColumn Header="Code" Binding="{Binding Code}" />
-                <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="*" />
-                <DataGridTextColumn Header="Probability" Binding="{Binding Probability, StringFormat={}{0:P1}}" />
-              </DataGrid.Columns>
-            </DataGrid>
-          </TabItem>
-          <TabItem IsVisible="{Binding ShowVadTab}"
-                   AutomationProperties.AutomationId="transcription-vad-grid"
-                   AutomationProperties.Name="Speech segments">
-            <TabItem.Header>
-              <StackPanel Orientation="Horizontal">
-                <materialIcons:MaterialIcon Classes="tabIcon" Kind="RecordRec" />
-                <TextBlock Text="Speech" VerticalAlignment="Center" />
-              </StackPanel>
-            </TabItem.Header>
-            <DataGrid ItemsSource="{Binding VadSegments}" AutoGenerateColumns="False" IsReadOnly="True">
-              <DataGrid.Columns>
-                <DataGridTextColumn Header="Start (sample)" Binding="{Binding StartSample}" />
-                <DataGridTextColumn Header="End (sample)" Binding="{Binding EndSample}" />
-              </DataGrid.Columns>
-            </DataGrid>
-          </TabItem>
-        </TabControl>
+        <!-- The review workspace: transcript on the left, timed segments and the
+             other result views on the right. The transcript stays read-only and
+             binds the raw FullText; the review grid wraps each raw segment only
+             to add selection and playback state. -->
+        <Grid ColumnDefinitions="*,*" Margin="0,8,0,0">
+          <Grid Grid.Column="0" RowDefinitions="Auto,Auto,*" Margin="0,0,6,0">
+            <TextBlock Grid.Row="0" Text="Transcript" Classes="section" />
+            <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,6">
+              <TextBox Text="{Binding SearchQuery}" PlaceholderText="Find in transcript..." Width="180"
+                       KeyDown="OnSearchKeyDown"
+                       AutomationProperties.AutomationId="transcription-search"
+                       AutomationProperties.Name="Find in transcript" />
+              <Button Content="Find next" Click="OnFindNext" Margin="6,0,0,0"
+                      AutomationProperties.AutomationId="transcription-find-next"
+                      AutomationProperties.Name="Find next" />
+            </StackPanel>
+            <TextBox Grid.Row="2" x:Name="TranscriptTextBox" MinHeight="320"
+                     Text="{Binding FullText, Mode=OneWay}"
+                     IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
+                     SelectionStart="{Binding SearchSelectionStart, Mode=OneWay}"
+                     SelectionEnd="{Binding SearchSelectionEnd, Mode=OneWay}"
+                     ScrollViewer.VerticalScrollBarVisibility="Auto"
+                     AutomationProperties.AutomationId="transcription-text"
+                     AutomationProperties.Name="Transcript text" />
+          </Grid>
+
+          <Grid Grid.Column="1" RowDefinitions="Auto,*" Margin="6,0,0,0">
+            <TextBlock Grid.Row="0" Classes="hint" Margin="0,0,0,6"
+                       Text="Click a segment row or its play button to replay that passage. Playback uses ffplay; a missing player is reported in the status line."
+                       AutomationProperties.AutomationId="transcription-review-hint"
+                       AutomationProperties.Name="Segment review hint" />
+            <TabControl Grid.Row="1" MinHeight="320"
+                        AutomationProperties.AutomationId="transcription-results"
+                        AutomationProperties.Name="Transcription results">
+              <TabItem AutomationProperties.Name="Transcript segments">
+                <TabItem.Header>
+                  <StackPanel Orientation="Horizontal">
+                    <materialIcons:MaterialIcon Classes="tabIcon" Kind="FormatListBulleted" />
+                    <TextBlock Text="Segments" VerticalAlignment="Center" />
+                  </StackPanel>
+                </TabItem.Header>
+                <DataGrid x:Name="SegmentReviewGrid"
+                          ItemsSource="{Binding ReviewSegments}"
+                          SelectedItem="{Binding SelectedReviewSegment, Mode=TwoWay}"
+                          SelectionMode="Single"
+                          LoadingRow="OnSegmentsLoadingRow"
+                          UnloadingRow="OnSegmentsUnloadingRow"
+                          AutomationProperties.AutomationId="transcription-segments-grid"
+                          AutomationProperties.Name="Transcript segments"
+                          AutoGenerateColumns="False" IsReadOnly="True">
+                  <DataGrid.Columns>
+                    <DataGridTemplateColumn Header="" Width="Auto">
+                      <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                          <StackPanel Orientation="Horizontal" Spacing="2">
+                            <Button Click="OnPlaySegment" Padding="4"
+                                    AutomationProperties.Name="Play segment"
+                                    ToolTip.Tip="Play this segment's audio. Requires ffplay, which ships with ffmpeg; a missing player is reported in the status line.">
+                              <materialIcons:MaterialIcon Classes="small" Kind="Play" />
+                            </Button>
+                            <materialIcons:MaterialIcon Classes="small" Kind="VolumeHigh"
+                                                      IsVisible="{Binding IsPlaying}" />
+                          </StackPanel>
+                        </DataTemplate>
+                      </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTextColumn Header="Start" Binding="{Binding Start, StringFormat={}{0:hh\\:mm\\:ss}}" />
+                    <DataGridTextColumn Header="End" Binding="{Binding End, StringFormat={}{0:hh\\:mm\\:ss}}" />
+                    <DataGridTextColumn Header="Speaker" Binding="{Binding SpeakerId}" />
+                    <DataGridTextColumn Header="Text" Binding="{Binding Text}" Width="*" />
+                  </DataGrid.Columns>
+                </DataGrid>
+              </TabItem>
+              <TabItem AutomationProperties.Name="Transcript words">
+                <TabItem.Header>
+                  <StackPanel Orientation="Horizontal">
+                    <materialIcons:MaterialIcon Classes="tabIcon" Kind="TextShort" />
+                    <TextBlock Text="Words" VerticalAlignment="Center" />
+                  </StackPanel>
+                </TabItem.Header>
+                <DataGrid ItemsSource="{Binding Words}" AutoGenerateColumns="False" IsReadOnly="True">
+                  <DataGrid.Columns>
+                    <DataGridTextColumn Header="Start" Binding="{Binding Start, StringFormat={}{0:F2}s}" />
+                    <DataGridTextColumn Header="End" Binding="{Binding End, StringFormat={}{0:F2}s}" />
+                    <DataGridTextColumn Header="Word" Binding="{Binding Text}" Width="*" />
+                  </DataGrid.Columns>
+                </DataGrid>
+              </TabItem>
+              <TabItem AutomationProperties.Name="Transcript speakers">
+                <TabItem.Header>
+                  <StackPanel Orientation="Horizontal">
+                    <materialIcons:MaterialIcon Classes="tabIcon" Kind="AccountMultiple" />
+                    <TextBlock Text="Speakers" VerticalAlignment="Center" />
+                  </StackPanel>
+                </TabItem.Header>
+                <Grid RowDefinitions="Auto,Auto,*">
+                  <Border Grid.Row="0" Classes="card" Margin="0,0,0,8" IsVisible="{Binding HasResult}"
+                          AutomationProperties.AutomationId="transcription-voice-actions"
+                          AutomationProperties.Name="Optional voice identification">
+                    <StackPanel Spacing="6">
+                      <TextBlock Text="Want names instead of Speaker N?" Classes="section" />
+                      <TextBlock Classes="hint"
+                                 Text="Compare these speakers with voices saved on this device. Recognition is optional and only suggests names." />
+                      <WrapPanel>
+                        <Button Content="Choose voice model" Click="OnChooseVoiceModel"
+                                IsVisible="{Binding Voices.NeedsVoiceModel}"
+                                Margin="0,0,8,0"
+                                AutomationProperties.AutomationId="transcription-choose-voice-model"
+                                AutomationProperties.Name="Choose local voice model"
+                                ToolTip.Tip="Choose a local ONNX speaker model for voiceprint enrollment and recognition. It is the same choice as the Voices tab's model file." />
+                        <Button Content="Identify with saved voices" Classes="accent"
+                                Command="{Binding Voices.IdentifyCurrentCommand}" IsEnabled="{Binding Voices.CanIdentify}"
+                                AutomationProperties.AutomationId="transcription-identify-voices"
+                                AutomationProperties.Name="Identify transcript speakers" />
+                        <Button Content="Manage voices" Margin="8,0,0,0" Command="{Binding OpenVoicesCommand}"
+                                AutomationProperties.AutomationId="transcription-open-voices"
+                                AutomationProperties.Name="Manage saved voices" />
+                      </WrapPanel>
+                      <TextBlock Text="{Binding Voices.SettingsProblem}" Classes="hint"
+                                 IsVisible="{Binding !Voices.CanIdentify}" />
+                      <TextBlock Text="{Binding Voices.StatusMessage}" Classes="hint"
+                                 IsVisible="{Binding Voices.ShowStatus}" />
+                      <WrapPanel IsVisible="{Binding Voices.HasResolution}">
+                        <TextBlock Text="{Binding Voices.ResolutionSummary}" Classes="hint" VerticalAlignment="Center" Margin="0,0,8,0" />
+                        <Button Content="Use recognized names" Command="{Binding Voices.ApplyKnownNamesCommand}"
+                                AutomationProperties.AutomationId="transcription-apply-voice-names"
+                                AutomationProperties.Name="Use recognized names in exports" />
+                      </WrapPanel>
+                    </StackPanel>
+                  </Border>
+                  <StackPanel Grid.Row="1" Margin="0,0,0,8" IsVisible="{Binding HasSpeakerNames}"
+                              AutomationProperties.AutomationId="transcription-speaker-names"
+                              AutomationProperties.Name="Speaker names">
+                    <TextBlock Text="Names" Classes="label"
+                               ToolTip.Tip="A name for each speaker id, used by the HTML and WebVTT exports. Play a sample to hear the voice before naming it. Leave a field empty to keep 'Speaker N'." />
+                    <ItemsControl ItemsSource="{Binding SpeakerNames}">
+                      <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                          <WrapPanel />
+                        </ItemsPanelTemplate>
+                      </ItemsControl.ItemsPanel>
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                          <StackPanel Orientation="Horizontal" Margin="0,0,16,4">
+                            <TextBlock Text="{Binding Label}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <TextBox Text="{Binding Name}" Width="160" PlaceholderText="Name"
+                                     AutomationProperties.Name="{Binding Label, StringFormat='Name {0}'}" />
+                            <Button Margin="4,0,0,0" Padding="5"
+                                    Command="{Binding $parent[ItemsControl].((vm:TranscriptionViewModel)DataContext).PlaySpeakerCommand}"
+                                    CommandParameter="{Binding SpeakerId}"
+                                    AutomationProperties.Name="{Binding Label, StringFormat='Play a {0} sample'}"
+                                    ToolTip.Tip="Play the longest turn of this speaker. Requires ffplay, which ships with ffmpeg; a missing player is reported in the status line.">
+                              <materialIcons:MaterialIcon Classes="small" Kind="Play" />
+                            </Button>
+                          </StackPanel>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </StackPanel>
+                  <DataGrid Grid.Row="2" ItemsSource="{Binding SpeakerSegments}" AutoGenerateColumns="False" IsReadOnly="True"
+                            AutomationProperties.AutomationId="transcription-speakers-grid"
+                            AutomationProperties.Name="Speaker turns">
+                    <DataGrid.Columns>
+                      <DataGridTemplateColumn Header="" Width="Auto">
+                        <DataGridTemplateColumn.CellTemplate>
+                          <DataTemplate>
+                            <Button Padding="4"
+                                    Command="{Binding $parent[DataGrid].((vm:TranscriptionViewModel)DataContext).PlayTurnCommand}"
+                                    CommandParameter="{Binding}"
+                                    AutomationProperties.Name="Play speaker turn"
+                                    ToolTip.Tip="Play this speaker turn. Requires ffplay, which ships with ffmpeg; a missing player is reported in the status line.">
+                              <materialIcons:MaterialIcon Classes="small" Kind="Play" />
+                            </Button>
+                          </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                      </DataGridTemplateColumn>
+                      <DataGridTextColumn Header="Start" Binding="{Binding Start, StringFormat={}{0:hh\\:mm\\:ss}}" />
+                      <DataGridTextColumn Header="End" Binding="{Binding End, StringFormat={}{0:hh\\:mm\\:ss}}" />
+                      <DataGridTextColumn Header="Speaker" Binding="{Binding SpeakerId}" />
+                      <DataGridTextColumn Header="Probability" Binding="{Binding Probability, StringFormat={}{0:P0}}" />
+                    </DataGrid.Columns>
+                  </DataGrid>
+                </Grid>
+              </TabItem>
+              <TabItem IsVisible="{Binding ShowLangIdTab}"
+                       AutomationProperties.AutomationId="transcription-langid-grid"
+                       AutomationProperties.Name="Language candidates">
+                <TabItem.Header>
+                  <StackPanel Orientation="Horizontal">
+                    <materialIcons:MaterialIcon Classes="tabIcon" Kind="Translate" />
+                    <TextBlock Text="Languages" VerticalAlignment="Center" />
+                  </StackPanel>
+                </TabItem.Header>
+                <DataGrid ItemsSource="{Binding LangIdCandidates}" AutoGenerateColumns="False" IsReadOnly="True">
+                  <DataGrid.Columns>
+                    <DataGridTextColumn Header="Code" Binding="{Binding Code}" />
+                    <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="*" />
+                    <DataGridTextColumn Header="Probability" Binding="{Binding Probability, StringFormat={}{0:P1}}" />
+                  </DataGrid.Columns>
+                </DataGrid>
+              </TabItem>
+              <TabItem IsVisible="{Binding ShowVadTab}"
+                       AutomationProperties.AutomationId="transcription-vad-grid"
+                       AutomationProperties.Name="Speech segments">
+                <TabItem.Header>
+                  <StackPanel Orientation="Horizontal">
+                    <materialIcons:MaterialIcon Classes="tabIcon" Kind="RecordRec" />
+                    <TextBlock Text="Speech" VerticalAlignment="Center" />
+                  </StackPanel>
+                </TabItem.Header>
+                <DataGrid ItemsSource="{Binding VadSegments}" AutoGenerateColumns="False" IsReadOnly="True">
+                  <DataGrid.Columns>
+                    <DataGridTextColumn Header="Start (sample)" Binding="{Binding StartSample}" />
+                    <DataGridTextColumn Header="End (sample)" Binding="{Binding EndSample}" />
+                  </DataGrid.Columns>
+                </DataGrid>
+              </TabItem>
+            </TabControl>
+          </Grid>
+        </Grid>
       </StackPanel>
     </StackPanel>
   </DockPanel>

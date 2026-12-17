@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
@@ -6,7 +7,7 @@ using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
-using TranscribeCppSharp.Audio;
+using Avalonia.VisualTree;
 using TranscribeCppSharp.UI.Services;
 using TranscribeCppSharp.UI.ViewModels;
 
@@ -16,6 +17,14 @@ public partial class TranscriptionView : UserControl
 {
     /// <summary>The view model this view listens to for live-preview updates.</summary>
     private TranscriptionViewModel? _liveTextViewModel;
+
+    /// <summary>The review rows currently materialized, so the playing mark can
+    /// follow a row's <see cref="SegmentReviewItem.IsPlaying"/> property.</summary>
+    private readonly Dictionary<DataGridRow, SegmentReviewItem> _reviewRows = new();
+
+    /// <summary>Rows whose pointer handler was attached, so a recycled row is
+    /// not hooked twice.</summary>
+    private readonly HashSet<DataGridRow> _hookedRows = new();
 
     public TranscriptionView()
     {
@@ -211,15 +220,95 @@ public partial class TranscriptionView : UserControl
     }
 
     /// <summary>
-    /// Plays the row's segment. The row's data is the segment, so the handler needs
-    /// no per-row command binding inside a DataTemplate.
+    /// Plays the row's segment and selects it. The DataGrid's items are
+    /// <see cref="SegmentReviewItem"/> rows wrapping the immutable raw segments.
     /// </summary>
     private void OnPlaySegment(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {
-        if (sender is Button { DataContext: MergedSegment segment }
+        if (sender is Button { DataContext: SegmentReviewItem item }
             && DataContext is TranscriptionViewModel viewModel)
         {
-            viewModel.PlaySegment(segment);
+            viewModel.PlayReviewSegment(item);
+        }
+    }
+
+    /// <summary>
+    /// Clicking anywhere on a segment row (including its timestamp) selects and
+    /// plays that passage. The per-row play button keeps its own handler, so a
+    /// press inside a button is left to it rather than playing twice.
+    /// </summary>
+    private void OnSegmentRowPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (DataContext is not TranscriptionViewModel viewModel
+            || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed
+            || e.Source is not Visual source)
+        {
+            return;
+        }
+
+        if (source.FindAncestorOfType<Button>(includeSelf: true) is not null)
+        {
+            return;
+        }
+
+        if (source.FindAncestorOfType<DataGridRow>(includeSelf: true)?.DataContext is SegmentReviewItem item)
+        {
+            viewModel.PlayReviewSegment(item);
+        }
+    }
+
+    private void OnSegmentsLoadingRow(object? sender, DataGridRowEventArgs e)
+    {
+        if (e.Row.DataContext is not SegmentReviewItem item)
+        {
+            return;
+        }
+
+        if (_reviewRows.Remove(e.Row, out SegmentReviewItem? previous))
+        {
+            previous.PropertyChanged -= OnReviewItemPropertyChanged;
+        }
+
+        _reviewRows[e.Row] = item;
+        item.PropertyChanged += OnReviewItemPropertyChanged;
+        e.Row.Classes.Set("playing", item.IsPlaying);
+
+        // DataGrid handles pointer presses on its cells before they bubble back up,
+        // so the row listens on the tunnel route and sees handled events too.
+        // Hooking the row itself also avoids depending on finding the named grid
+        // before its tab content has been materialized.
+        if (_hookedRows.Add(e.Row))
+        {
+            e.Row.AddHandler(
+                InputElement.PointerPressedEvent,
+                OnSegmentRowPointerPressed,
+                RoutingStrategies.Tunnel,
+                handledEventsToo: true);
+        }
+    }
+
+    private void OnSegmentsUnloadingRow(object? sender, DataGridRowEventArgs e)
+    {
+        if (_reviewRows.Remove(e.Row, out SegmentReviewItem? item))
+        {
+            item.PropertyChanged -= OnReviewItemPropertyChanged;
+        }
+    }
+
+    private void OnReviewItemPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(SegmentReviewItem.IsPlaying)
+            || sender is not SegmentReviewItem item)
+        {
+            return;
+        }
+
+        foreach ((DataGridRow row, SegmentReviewItem candidate) in _reviewRows)
+        {
+            if (ReferenceEquals(candidate, item))
+            {
+                row.Classes.Set("playing", item.IsPlaying);
+            }
         }
     }
 }

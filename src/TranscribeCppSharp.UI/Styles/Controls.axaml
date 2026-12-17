@@ -141,6 +141,12 @@
     <Setter Property="Foreground" Value="{DynamicResource ComboBoxForeground}" />
   </Style>
 
+  <!-- The segment row whose excerpt is playing. Presentation only: the state
+       comes from SegmentReviewItem.IsPlaying, set from the player lifecycle. -->
+  <Style Selector="DataGridRow.playing">
+    <Setter Property="Background" Value="{DynamicResource AppAccentSoftBrush}" />
+  </Style>
+
   <!-- A link reads as text that can be clicked rather than as another button:
        no padding or border, the accent colour and a hand cursor. The navigation
        itself is HyperlinkButton's own (it asks the top level's launcher), so
