@@ -681,9 +681,9 @@
                         <DataTemplate>
                           <StackPanel Orientation="Horizontal" Spacing="2">
                             <Button Click="OnPlaySegment" Padding="4"
+                                    IsEnabled="{Binding HasTiming}"
                                     AutomationProperties.Name="Play segment"
-                                    ToolTip.Tip="Play this segment's audio. Requires ffplay, which ships with ffmpeg; a missing player is reported in the status line.">
-                              <materialIcons:MaterialIcon Classes="small" Kind="Play" />
+                                    ToolTip.Tip="{Binding PlayHint}">                              <materialIcons:MaterialIcon Classes="small" Kind="Play" />
                             </Button>
                             <materialIcons:MaterialIcon Classes="small" Kind="VolumeHigh"
                                                       IsVisible="{Binding IsPlaying}" />
@@ -691,8 +691,8 @@
                         </DataTemplate>
                       </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTextColumn Header="Start" Binding="{Binding Start, StringFormat={}{0:hh\\:mm\\:ss}}" />
-                    <DataGridTextColumn Header="End" Binding="{Binding End, StringFormat={}{0:hh\\:mm\\:ss}}" />
+                    <DataGridTextColumn Header="Start" Binding="{Binding StartText}" />
+                    <DataGridTextColumn Header="End" Binding="{Binding EndText}" />
                     <DataGridTextColumn Header="Speaker" Binding="{Binding SpeakerId}" />
                     <DataGridTextColumn Header="Text" Binding="{Binding Text}" Width="*" />
                   </DataGrid.Columns>

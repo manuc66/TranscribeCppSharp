@@ -349,7 +349,11 @@ player process lifetime, not a measured audio position, so there is no seek or p
 `ffplay` is not in a trusted `PATH` location (or at `TRANSCRIBE_FFPLAY`), the status line says
 so. The row wraps the raw segment for selection and playback state without changing
 `Result.FullText`, `Result.Segments`, `Result.Words` or `Result.SpeakerSegments`; the text is
-still read-only and cannot be corrected yet.
+still read-only and cannot be corrected yet. A row the model gave no interval for (its start
+and end are equal) shows empty time cells and a disabled play button: the only time known is
+the window it came from, and playing from there would play something else. Granite and MOSS,
+which diarize themselves, can report no per-segment timing (measured on the repository's test
+asset); Whisper reports real ones.
 
 The **Speakers** tab adds a play button beside each name field, and the Voices tab does the same
 for each speaker suggestion. It plays the longest turn the transcript attributes to that

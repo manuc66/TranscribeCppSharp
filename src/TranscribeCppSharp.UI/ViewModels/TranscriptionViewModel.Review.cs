@@ -46,6 +46,16 @@ public partial class TranscriptionViewModel
 
         SelectedReviewSegment = item;
 
+        if (!item.HasTiming)
+        {
+            // The model attributed words to a speaker but reported no interval:
+            // the only time known is the window it came from, and playing from
+            // there would be playing something else.
+            StatusMessage = "Cannot play this segment: the model reported no timing for its words.";
+            ClearPlayingReviewSegment();
+            return false;
+        }
+
         bool started = PlaySpan(
             item.Start,
             item.End,
