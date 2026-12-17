@@ -351,9 +351,9 @@ for selection and playback state without changing `Result.FullText`, `Result.Seg
 `Result.Words` or `Result.SpeakerSegments`; the text is still read-only and cannot be
 corrected yet. A row the model gave no interval for (its start and end are equal) shows empty
 time cells and a disabled play button: the only time known is the window it came from, and
-playing from there would play something else. Granite and MOSS, which diarize themselves, can
-report no per-segment timing (measured on the repository's test asset); Whisper reports real
-ones.
+playing from there would play something else. Granite reports one segment for the whole
+window rather than one per utterance (measured on the repository's test asset); Whisper and
+MOSS report real per-segment times.
 
 Above the right-hand result tabs, the waveform panel draws the audio's peak envelope. It is
 built in the background from the same decoder the transcription uses (`AudioLoader`: a 16 kHz
