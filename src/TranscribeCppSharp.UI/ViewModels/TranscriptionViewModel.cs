@@ -1468,6 +1468,11 @@ public partial class TranscriptionViewModel : ObservableObject
     {
         _transcriptionService = transcriptionService;
         _segmentPlayer = segmentPlayer ?? new FfplaySegmentPlayer();
+        if (_segmentPlayer is ISegmentPlaybackControl playbackControl)
+        {
+            playbackControl.PlaybackEnded += OnSegmentPlaybackEnded;
+        }
+
         _settings = settings;
         _capabilityCache = capabilityCache;
         Voices = voices ?? new VoicesViewModel(
@@ -2149,17 +2154,19 @@ public partial class TranscriptionViewModel : ObservableObject
             $"the turn of Speaker {turn.SpeakerId} {FormatClock(turn.Start)}–{FormatClock(turn.End)}");
     }
 
-    private void PlaySpan(TimeSpan start, TimeSpan end, string description)
+    private bool PlaySpan(TimeSpan start, TimeSpan end, string description)
     {
         if (string.IsNullOrEmpty(AudioPath) || !File.Exists(AudioPath))
         {
             StatusMessage = $"Cannot play {description}: the audio file is no longer there.";
-            return;
+            return false;
         }
 
-        StatusMessage = _segmentPlayer.TryPlay(AudioPath, start, end, out string? error)
+        bool played = _segmentPlayer.TryPlay(AudioPath, start, end, out string? error);
+        StatusMessage = played
             ? $"Playing {description}."
             : $"Cannot play {description}: {error}";
+        return played;
     }
 
     /// <summary>
@@ -2419,7 +2426,8 @@ public partial class TranscriptionViewModel : ObservableObject
         FullText = result.FullText;
         Segments = new ObservableCollection<MergedSegment>(result.Segments);
         Words = new ObservableCollection<WordResult>(result.Words);
-        SpeakerSegments = new ObservableCollection<SpeakerSegmentResult>(result.SpeakerSegments);
+        SpeakerSegments = new ObservableCollection<SpeakerSegmentResult>(
+            SpeakerTurnMerger.Merge(result.SpeakerSegments));
         LangIdCandidates = new ObservableCollection<LangIdSession.LangIdCandidate>(result.LangIdCandidates);
         VadSegments = new ObservableCollection<VadSession.VadSegmentResult>(result.VadSegments);
         OnPropertyChanged(nameof(ShowLangIdTab));

@@ -323,24 +323,33 @@ them (Sortformer declares English only). During the second pass the progress blo
 **Diarizing — attributing speakers** and the bar is indeterminate, because the diarizer reports
 no finer progress.
 
-The result is shown four ways: as text, as segments with timings, as words with timings, and
-as speaker-attributed segments. `Export` writes `.txt`, `.vtt`, `.html`, `.md`, `.json`, `.srt` or `.ass`, picked by the
+The result workspace is split side by side: the transcript is on the left, and the timed
+result tabs are on the right — **Segments** first, then **Words**, **Speakers**, and
+**Languages** or **Speech** when the run produced them. The result is still shown four ways:
+as text, as segments with timings, as words with timings, and as speaker-attributed segments.
+`Export` writes `.txt`, `.vtt`, `.html`, `.md`, `.json`, `.srt` or `.ass`, picked by the
 extension you type; the formats themselves are the same as
 [the CLI's](exporting.md) — the HTML document is produced by the same shared
 renderer. The app now records the audio file's length from the samples it read, so the HTML
 `audio:` line is the real duration; a run restored from an older history entry that did not
 record it says `audio: unknown` rather than passing the last segment's end for it. The Markdown
 export is the app's own: a header, then one paragraph per segment with the speaker in bold and
-the timestamp in code, and the pause markers when they are on. The Text tab is a read-only text
-box: a passage can be selected and copied, **Find next** moves through the matches of the search
-box, and **Copy** writes the whole result to the clipboard without going through a file.
-**Copy + time** writes one `[hh:mm:ss] Speaker: text` line per segment, with the names you gave
-the speakers.
+the timestamp in code, and the pause markers when they are on. The transcript pane is a
+read-only text box: a passage can be selected and copied, **Find next** moves through the
+matches of the search box, and **Copy** writes the whole result to the clipboard without going
+through a file. **Copy + time** writes one `[hh:mm:ss] Speaker: text` line per segment, with
+the names you gave the speakers. Neither copy command rewrites the transcript the model
+returned.
 
-Each row of the Segments grid has a **play** button: it plays that segment's audio with
-`ffplay`, which ships with ffmpeg but is a separate executable. If it is not in a trusted
-`PATH` location (or at `TRANSCRIBE_FFPLAY`), the status line says so. This is not an editor:
-playback does not follow the cursor, and the text cannot be changed.
+Each row of the Segments grid is a review row: clicking the row (including its timestamp) or
+its **play** button selects that segment and plays its audio with `ffplay`, which ships with
+ffmpeg but is a separate executable. Starting another excerpt stops the previous one. The row
+that is playing is highlighted until `ffplay` exits or is stopped; that highlight follows the
+player process lifetime, not a measured audio position, so there is no seek or pause. If
+`ffplay` is not in a trusted `PATH` location (or at `TRANSCRIBE_FFPLAY`), the status line says
+so. The row wraps the raw segment for selection and playback state without changing
+`Result.FullText`, `Result.Segments`, `Result.Words` or `Result.SpeakerSegments`; the text is
+still read-only and cannot be corrected yet.
 
 The **Speakers** tab adds a play button beside each name field, and the Voices tab does the same
 for each speaker suggestion. It plays the longest turn the transcript attributes to that
@@ -348,6 +357,13 @@ speaker, so a name can be chosen by ear before it is typed. Nothing is stored by
 missing `ffplay` is reported in the status line. Speaker ids are per run: they can be renumbered
 across windows or runs, so a voiceprint is still enrolled from the finished result, not from a
 provisional id seen during decoding.
+
+The turn grid joins consecutive rows of one speaker that a pause of half a second or less
+split: the native diarizer emits frame-level rows, so one utterance often arrives as several
+turns of a second or less. This is a display merge only — the run's own rows are unchanged,
+the saved history keeps them, and a joined row whose parts reported different probabilities
+shows the probability as unknown rather than picking one. Each row's play button plays that
+row's span.
 
 An audio or video file can also be dropped onto the tab; the drop and the **Browse…** dialog
 accept the same extensions, and a drop of anything else leaves the current path alone.
@@ -357,7 +373,7 @@ file records its folder in `ui-settings.json` beside the log. A folder that has 
 removed is ignored for that launch and the dialog falls back to its own default; the path stays
 in the file, so a drive that comes back is still the last one used.
 
-Above the result tabs, beside **Export**, sit three export options that change the
+Above the result workspace, beside **Export**, sit three export options that change the
 exported document and nothing else:
 
 | Setting | Default | What it does |
@@ -370,7 +386,7 @@ The three are remembered between launches, in `ui-settings.json` beside the log;
 a value outside the range the controls allow is read back as its default rather
 than passed to the export.
 
-None of the three rewrites the transcript: the Text tab still shows the model's
+None of the three rewrites the transcript: the transcript pane still shows the model's
 text as it came back, and the same result can be exported twice with different
 options. The pause markers and names are not carried into the `.txt` export, which
 has no speaker column to put them in.
