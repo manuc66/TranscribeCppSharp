@@ -184,7 +184,7 @@ public class ReviewFeaturesTests
             "/audio/a b.wav", TimeSpan.FromSeconds(4.5), TimeSpan.FromSeconds(9.25));
 
         Assert.Equal(
-            ["-nodisp", "-autoexit", "-loglevel", "error", "-protocol_whitelist", "file", "-ss", "4.5", "-t", "4.75", "/audio/a b.wav"],
+            ["-nodisp", "-autoexit", "-loglevel", "error", "-stats", "-protocol_whitelist", "file", "-ss", "4.5", "-t", "4.75", "/audio/a b.wav"],
             arguments);
     }
 

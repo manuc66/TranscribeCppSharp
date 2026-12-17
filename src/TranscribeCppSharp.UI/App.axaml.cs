@@ -36,6 +36,7 @@ public partial class App : Application
 
         services.AddSingleton<ITranscriptionService, TranscriptionService>();
         services.AddSingleton<ISegmentPlayer, FfplaySegmentPlayer>();
+        services.AddSingleton<IAudioWaveformProvider, AudioWaveformProvider>();
         services.AddSingleton<IVoiceprintService, VoiceprintService>();
 
         // One cache for the whole window: the transcription tab and the streaming

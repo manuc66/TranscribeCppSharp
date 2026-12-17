@@ -41,7 +41,11 @@ public class TranscriptionReviewLayoutTests
         try
         {
             var viewModel = new TranscriptionViewModel(
-                new StubTranscriptionService(), new SettingsViewModel(), new ModelCapabilityCache(), player);
+                new StubTranscriptionService(),
+                new SettingsViewModel(),
+                new ModelCapabilityCache(),
+                player,
+                waveformProvider: new FakeWaveformProvider());
             viewModel.AudioPath = audio;
             test(viewModel, audio);
         }
@@ -177,6 +181,30 @@ public class TranscriptionReviewLayoutTests
             Assert.False(firstItem.IsPlaying);
             Assert.DoesNotContain("playing", row.Classes);
             Assert.Null(viewModel.PlayingReviewSegment);
+        });
+    }
+
+    [AvaloniaFact]
+    public void ClickingTheWaveformSeeksFromThatPointToTheEnd()
+    {
+        var player = new FakeSegmentPlaybackControl();
+        WithViewModel(player, (viewModel, _) =>
+        {
+            LoadResult(viewModel);
+            var (window, view) = Show(viewModel);
+
+            Control waveform = Find(view, "transcription-waveform");
+            Assert.True(waveform.IsEffectivelyVisible, "the waveform is not visible");
+            Assert.True(viewModel.CanSeekWaveform);
+
+            Click(window, waveform);
+
+            Assert.Equal(1, player.Calls);
+            Assert.NotNull(player.Last);
+            Assert.InRange(player.Last.Value.Start.TotalSeconds, 2.7, 3.3);
+            Assert.Equal(TimeSpan.FromSeconds(6), player.Last.Value.End);
+            Assert.Equal(player.Last.Value.Start, viewModel.PlaybackPosition);
+            Assert.True(viewModel.IsAudioPlaying);
         });
     }
 

@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Text;
+using System.Text.RegularExpressions;
 using TranscribeCppSharp.SharedSource;
 
 namespace TranscribeCppSharp.UI.Services;
@@ -30,6 +32,13 @@ public interface ISegmentPlaybackControl
     /// <summary>Raised when the current excerpt is no longer playing.</summary>
     event Action? PlaybackEnded;
 
+    /// <summary>
+    /// Raised with the media-timeline clock the player reports while an excerpt
+    /// plays. It is the player's own clock, not a sample-accurate probe; a player
+    /// that does not report one simply never raises this.
+    /// </summary>
+    event Action<TimeSpan>? PositionChanged;
+
     /// <summary>Whether an excerpt process is currently running.</summary>
     bool IsPlaying { get; }
 
@@ -48,11 +57,18 @@ public interface ISegmentPlaybackControl
 /// </remarks>
 public sealed class FfplaySegmentPlayer : ISegmentPlayer, ISegmentPlaybackControl
 {
+    private static readonly Regex PositionPattern = new(
+        @"(?<seconds>-?\d+(?:\.\d+)?)\s+M-A:",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
     private readonly object _gate = new();
     private Process? _process;
 
     /// <inheritdoc/>
     public event Action? PlaybackEnded;
+
+    /// <inheritdoc/>
+    public event Action<TimeSpan>? PositionChanged;
 
     /// <inheritdoc/>
     public bool IsPlaying
@@ -104,6 +120,7 @@ public sealed class FfplaySegmentPlayer : ISegmentPlayer, ISegmentPlaybackContro
         {
             UseShellExecute = false,
             CreateNoWindow = true,
+            RedirectStandardError = true,
         };
         foreach (string argument in BuildArguments(audioPath, start, endTime))
         {
@@ -134,6 +151,7 @@ public sealed class FfplaySegmentPlayer : ISegmentPlayer, ISegmentPlaybackContro
                 OnProcessExited(started);
             }
 
+            StartPositionPump(started);
             return true;
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
@@ -188,11 +206,99 @@ public sealed class FfplaySegmentPlayer : ISegmentPlayer, ISegmentPlaybackContro
             "-nodisp",
             "-autoexit",
             "-loglevel", "error",
+            "-stats",
             "-protocol_whitelist", "file",
             "-ss", from.ToString("0.###", CultureInfo.InvariantCulture),
             "-t", duration.ToString("0.###", CultureInfo.InvariantCulture),
             audioPath,
         ];
+    }
+
+    /// <summary>
+    /// Parses one ffplay status line for its media-timeline clock. Returns false
+    /// for the header/other lines, which carry no <c>M-A:</c> field.
+    /// </summary>
+    internal static bool TryParsePosition(string line, out TimeSpan position)
+    {
+        position = default;
+        Match match = PositionPattern.Match(line);
+        if (!match.Success
+            || !double.TryParse(
+                match.Groups["seconds"].Value,
+                NumberStyles.Float,
+                CultureInfo.InvariantCulture,
+                out double seconds)
+            || double.IsNaN(seconds)
+            || double.IsInfinity(seconds))
+        {
+            return false;
+        }
+
+        // ffplay can print a tiny negative value before the clock starts; the
+        // media timeline cannot go before the file.
+        position = TimeSpan.FromSeconds(Math.Max(0, seconds));
+        return true;
+    }
+
+    private void StartPositionPump(Process process)
+    {
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                StreamReader reader = process.StandardError;
+                char[] buffer = new char[512];
+                var line = new StringBuilder();
+                int read;
+                while ((read = await reader.ReadAsync(buffer.AsMemory()).ConfigureAwait(false)) > 0)
+                {
+                    for (int i = 0; i < read; i++)
+                    {
+                        char c = buffer[i];
+                        if (c is '\r' or '\n')
+                        {
+                            if (line.Length > 0)
+                            {
+                                HandlePositionLine(process, line.ToString());
+                                line.Clear();
+                            }
+                        }
+                        else if (line.Length < 4096)
+                        {
+                            line.Append(c);
+                        }
+                    }
+                }
+
+                if (line.Length > 0)
+                {
+                    HandlePositionLine(process, line.ToString());
+                }
+            }
+            catch (Exception ex) when (ex is IOException or OperationCanceledException
+                                          or ObjectDisposedException or InvalidOperationException)
+            {
+                // The process ended or was stopped while the pump was reading.
+            }
+        });
+    }
+
+    private void HandlePositionLine(Process process, string line)
+    {
+        if (!TryParsePosition(line, out TimeSpan position))
+        {
+            return;
+        }
+
+        lock (_gate)
+        {
+            if (!ReferenceEquals(_process, process))
+            {
+                return;
+            }
+        }
+
+        PositionChanged?.Invoke(position);
     }
 
     private void OnProcessExited(Process process)

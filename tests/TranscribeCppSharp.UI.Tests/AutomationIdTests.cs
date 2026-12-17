@@ -97,6 +97,10 @@ public class AutomationIdTests
         "transcription-results",
         "transcription-review-hint",
         "transcription-segments-grid",
+        "transcription-waveform-card",
+        "transcription-waveform",
+        "transcription-waveform-status",
+        "transcription-stop-playback",
     ];
 
     private static readonly string[] StreamingIds =

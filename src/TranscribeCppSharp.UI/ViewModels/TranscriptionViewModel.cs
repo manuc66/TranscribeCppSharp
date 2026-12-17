@@ -1464,13 +1464,16 @@ public partial class TranscriptionViewModel : ObservableObject
         SettingsViewModel settings,
         ModelCapabilityCache capabilityCache,
         ISegmentPlayer? segmentPlayer = null,
-        VoicesViewModel? voices = null)
+        VoicesViewModel? voices = null,
+        IAudioWaveformProvider? waveformProvider = null)
     {
         _transcriptionService = transcriptionService;
         _segmentPlayer = segmentPlayer ?? new FfplaySegmentPlayer();
+        _waveformProvider = waveformProvider ?? new AudioWaveformProvider();
         if (_segmentPlayer is ISegmentPlaybackControl playbackControl)
         {
             playbackControl.PlaybackEnded += OnSegmentPlaybackEnded;
+            playbackControl.PositionChanged += OnSegmentPositionChanged;
         }
 
         _settings = settings;
@@ -2166,6 +2169,15 @@ public partial class TranscriptionViewModel : ObservableObject
         StatusMessage = played
             ? $"Playing {description}."
             : $"Cannot play {description}: {error}";
+        if (played)
+        {
+            PlaybackPosition = start < TimeSpan.Zero ? TimeSpan.Zero : start;
+            if (_segmentPlayer is ISegmentPlaybackControl playback)
+            {
+                IsAudioPlaying = playback.IsPlaying;
+            }
+        }
+
         return played;
     }
 

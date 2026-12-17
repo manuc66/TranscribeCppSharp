@@ -28,6 +28,8 @@ internal sealed class FakeSegmentPlaybackControl : ISegmentPlayer, ISegmentPlayb
 
     public event Action? PlaybackEnded;
 
+    public event Action<TimeSpan>? PositionChanged;
+
     public bool TryPlay(string audioPath, TimeSpan start, TimeSpan endTime, out string? failure)
     {
         Calls++;
@@ -65,6 +67,9 @@ internal sealed class FakeSegmentPlaybackControl : ISegmentPlayer, ISegmentPlayb
         IsPlaying = false;
         PlaybackEnded?.Invoke();
     }
+
+    /// <summary>Reports a media-timeline position as ffplay's status line would.</summary>
+    public void ReportPosition(TimeSpan position) => PositionChanged?.Invoke(position);
 }
 
 /// <summary>
@@ -88,7 +93,11 @@ public class SegmentReviewTests
         try
         {
             var viewModel = new TranscriptionViewModel(
-                new StubTranscriptionService(), new SettingsViewModel(), new ModelCapabilityCache(), player);
+                new StubTranscriptionService(),
+                new SettingsViewModel(),
+                new ModelCapabilityCache(),
+                player,
+                waveformProvider: new FakeWaveformProvider());
             viewModel.AudioPath = audio;
             test(viewModel, audio);
         }

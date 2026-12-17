@@ -345,15 +345,30 @@ Each row of the Segments grid is a review row: clicking the row (including its t
 its **play** button selects that segment and plays its audio with `ffplay`, which ships with
 ffmpeg but is a separate executable. Starting another excerpt stops the previous one. The row
 that is playing is highlighted until `ffplay` exits or is stopped; that highlight follows the
-player process lifetime, not a measured audio position, so there is no seek or pause. If
-`ffplay` is not in a trusted `PATH` location (or at `TRANSCRIBE_FFPLAY`), the status line says
-so. The row wraps the raw segment for selection and playback state without changing
-`Result.FullText`, `Result.Segments`, `Result.Words` or `Result.SpeakerSegments`; the text is
-still read-only and cannot be corrected yet. A row the model gave no interval for (its start
-and end are equal) shows empty time cells and a disabled play button: the only time known is
-the window it came from, and playing from there would play something else. Granite and MOSS,
-which diarize themselves, can report no per-segment timing (measured on the repository's test
-asset); Whisper reports real ones.
+player process lifetime, not a measured audio position. If `ffplay` is not in a trusted `PATH`
+location (or at `TRANSCRIBE_FFPLAY`), the status line says so. The row wraps the raw segment
+for selection and playback state without changing `Result.FullText`, `Result.Segments`,
+`Result.Words` or `Result.SpeakerSegments`; the text is still read-only and cannot be
+corrected yet. A row the model gave no interval for (its start and end are equal) shows empty
+time cells and a disabled play button: the only time known is the window it came from, and
+playing from there would play something else. Granite and MOSS, which diarize themselves, can
+report no per-segment timing (measured on the repository's test asset); Whisper reports real
+ones.
+
+Above the right-hand result tabs, the waveform panel draws the audio's peak envelope. It is
+built in the background from the same decoder the transcription uses (`AudioLoader`: a 16 kHz
+WAV is read directly, other formats go through ffmpeg), so it adds no audio dependency. While
+it loads, or when the file is missing or cannot be decoded (for example a non-WAV file with no
+`ffmpeg`), the line under the waveform says so and clicking the waveform does nothing. Clicking
+the waveform seeks by restarting `ffplay` at the clicked point (`-ss`) and playing to the end of
+the file; the **Stop** button ends the excerpt through the same process. The position label
+and cursor follow the media clock `ffplay` reports in its `-stats` output, not a
+sample-accurate probe. There is no pause control: `ffplay -nodisp` was measured to ignore the
+stdin pause command, and the UI does not show a pause that would only be simulated by stopping
+and restarting. On the development Linux machine (`ffplay` n9.0.2, PulseAudio on PipeWire
+1.6.11), an excerpt process started in about 0.27 s and a short seek/restart took about
+0.52 s; these are process timings, not measured audible latency, and Windows and macOS were
+not measured.
 
 The **Speakers** tab adds a play button beside each name field, and the Voices tab does the same
 for each speaker suggestion. It plays the longest turn the transcript attributes to that

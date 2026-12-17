@@ -97,26 +97,49 @@ public partial class TranscriptionViewModel
     private void RebuildReviewSegments()
     {
         ClearPlayingReviewSegment();
+        IsAudioPlaying = false;
         SelectedReviewSegment = null;
+        PlaybackPosition = TimeSpan.Zero;
         ReviewSegments.Clear();
 
         for (int i = 0; i < Segments.Count; i++)
         {
             ReviewSegments.Add(new SegmentReviewItem(Segments[i]));
         }
+
+        _ = LoadWaveformAsync();
     }
 
     private void OnSegmentPlaybackEnded()
     {
         if (Dispatcher.UIThread.CheckAccess())
         {
-            ClearPlayingReviewSegment();
+            ClearAfterPlaybackEnded();
         }
         else
         {
             // Process.Exited is raised on a worker thread; the row is bound to the
             // UI, so the clear has to run there.
-            Dispatcher.UIThread.Post(() => ClearPlayingReviewSegment());
+            Dispatcher.UIThread.Post(ClearAfterPlaybackEnded);
+        }
+    }
+
+    private void ClearAfterPlaybackEnded()
+    {
+        ClearPlayingReviewSegment();
+        IsAudioPlaying = false;
+    }
+
+    private void OnSegmentPositionChanged(TimeSpan position)
+    {
+        TimeSpan clamped = position < TimeSpan.Zero ? TimeSpan.Zero : position;
+        if (Dispatcher.UIThread.CheckAccess())
+        {
+            PlaybackPosition = clamped;
+        }
+        else
+        {
+            Dispatcher.UIThread.Post(() => PlaybackPosition = clamped);
         }
     }
 

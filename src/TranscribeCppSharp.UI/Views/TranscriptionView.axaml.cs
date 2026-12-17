@@ -8,6 +8,7 @@ using Avalonia.Markup.Xaml;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using TranscribeCppSharp.UI.Controls;
 using TranscribeCppSharp.UI.Services;
 using TranscribeCppSharp.UI.ViewModels;
 
@@ -309,6 +310,14 @@ public partial class TranscriptionView : UserControl
             {
                 row.Classes.Set("playing", item.IsPlaying);
             }
+        }
+    }
+
+    private void OnWaveformSeekRequested(object? sender, WaveformSeekEventArgs e)
+    {
+        if (DataContext is TranscriptionViewModel viewModel)
+        {
+            viewModel.SeekFromWaveform(e.Position);
         }
     }
 }

@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:TranscribeCppSharp.UI.ViewModels"
              xmlns:c="using:TranscribeCppSharp.UI.Converters"
+             xmlns:controls="using:TranscribeCppSharp.UI.Controls"
              xmlns:materialIcons="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
              x:Class="TranscribeCppSharp.UI.Views.TranscriptionView"
              x:DataType="vm:TranscriptionViewModel"
@@ -651,12 +652,45 @@
                      AutomationProperties.Name="Transcript text" />
           </Grid>
 
-          <Grid Grid.Column="1" RowDefinitions="Auto,*" Margin="6,0,0,0">
-            <TextBlock Grid.Row="0" Classes="hint" Margin="0,0,0,6"
-                       Text="Click a segment row or its play button to replay that passage. Playback uses ffplay; a missing player is reported in the status line."
+          <Grid Grid.Column="1" RowDefinitions="Auto,Auto,*" Margin="6,0,0,0">
+            <Border Grid.Row="0" Classes="card" Padding="8" Margin="0,0,0,6"
+                    AutomationProperties.AutomationId="transcription-waveform-card"
+                    AutomationProperties.Name="Audio waveform">
+              <StackPanel Spacing="4">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Text="Waveform" Classes="label" VerticalAlignment="Center" />
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding PlaybackPositionText}" Classes="hint" VerticalAlignment="Center" />
+                    <Button Content="Stop" Command="{Binding StopReviewPlaybackCommand}"
+                            IsEnabled="{Binding CanStopPlayback}"
+                            AutomationProperties.AutomationId="transcription-stop-playback"
+                            AutomationProperties.Name="Stop playback"
+                            ToolTip.Tip="Stop the current excerpt. There is no pause control with ffplay here, so Stop ends the excerpt." />
+                  </StackPanel>
+                </Grid>
+                <controls:WaveformControl Height="64"
+                    Peaks="{Binding WaveformPeaks}"
+                    Duration="{Binding WaveformDuration}"
+                    Position="{Binding PlaybackPosition}"
+                    IsEnabled="{Binding CanSeekWaveform}"
+                    Background="{DynamicResource AppTentativeBrush}"
+                    WaveBrush="{DynamicResource AppAccentBrush}"
+                    CursorBrush="{DynamicResource AppDangerBrush}"
+                    SeekRequested="OnWaveformSeekRequested"
+                    AutomationProperties.AutomationId="transcription-waveform"
+                    AutomationProperties.Name="Audio waveform"
+                    ToolTip.Tip="Click the waveform to seek and play from that point. Playback uses ffplay; the cursor follows the clock ffplay reports." />
+                <TextBlock Text="{Binding WaveformStatus}" Classes="hint"
+                           IsVisible="{Binding HasWaveformStatus}"
+                           AutomationProperties.AutomationId="transcription-waveform-status"
+                           AutomationProperties.Name="Waveform status" />
+              </StackPanel>
+            </Border>
+            <TextBlock Grid.Row="1" Classes="hint" Margin="0,0,0,6"
+                       Text="Click a segment row or its play button to replay that passage; click the waveform to seek from that point. Playback uses ffplay; there is no pause, and a missing player is reported in the status line."
                        AutomationProperties.AutomationId="transcription-review-hint"
                        AutomationProperties.Name="Segment review hint" />
-            <TabControl Grid.Row="1" MinHeight="320"
+            <TabControl Grid.Row="2" MinHeight="320"
                         AutomationProperties.AutomationId="transcription-results"
                         AutomationProperties.Name="Transcription results">
               <TabItem AutomationProperties.Name="Transcript segments">
