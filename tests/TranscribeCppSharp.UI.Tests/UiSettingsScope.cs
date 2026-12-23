@@ -1,25 +1,53 @@
 using TranscribeCppSharp.UI.Services;
+using TranscribeCppSharp.Voiceprint;
 
 namespace TranscribeCppSharp.UI.Tests;
 
 /// <summary>
-/// Points <see cref="UiSettings"/> at a temporary file for the duration of a test.
+/// Points the UI's persisted state — settings and transcript history — at
+/// temporary files and an in-memory vault for the duration of a test.
 /// </summary>
 /// <remarks>
-/// A run records its model in the settings file. Without this the test would write
-/// to the developer's real one, and a file left over from a real run could steer
-/// the selection the test asserts on. The path is unique per scope, so two scopes
-/// can never share a file even if they overlap.
+/// A run records its model in the settings file and saves its result to history.
+/// Without this the test would write to the developer's real files, and on a
+/// machine or CI runner without a Secret Service keyring the history save would
+/// replace the status the test is asserting on. The path is unique per scope, so
+/// two scopes can never share a file even if they overlap.
 /// </remarks>
 internal sealed class UiSettingsScope : IDisposable
 {
     private readonly string? _previous = UiSettings.FilePathOverride;
+    private readonly string? _previousHistoryDirectory = TranscriptionHistory.DirectoryOverride;
+    private readonly IVaultSecretStore? _previousVault = TranscriptionHistory.VaultOverride;
+    private readonly string _historyDirectory = Path.Combine(
+        Path.GetTempPath(),
+        "tcsharp-ui-history-" + Guid.NewGuid().ToString("N"));
 
     public UiSettingsScope()
-        => UiSettings.FilePathOverride = Path.Combine(
+    {
+        UiSettings.FilePathOverride = Path.Combine(
             Path.GetTempPath(),
             "tcsharp-ui-settings-" + Guid.NewGuid().ToString("N"),
             "ui-settings.json");
+        TranscriptionHistory.DirectoryOverride = _historyDirectory;
+        TranscriptionHistory.VaultOverride = new TestVaultSecretStore();
+    }
 
-    public void Dispose() => UiSettings.FilePathOverride = _previous;
+    public void Dispose()
+    {
+        UiSettings.FilePathOverride = _previous;
+        TranscriptionHistory.DirectoryOverride = _previousHistoryDirectory;
+        TranscriptionHistory.VaultOverride = _previousVault;
+        try
+        {
+            if (Directory.Exists(_historyDirectory))
+            {
+                Directory.Delete(_historyDirectory, recursive: true);
+            }
+        }
+        catch (IOException)
+        {
+            // A test that leaves a file open should not fail on cleanup.
+        }
+    }
 }
