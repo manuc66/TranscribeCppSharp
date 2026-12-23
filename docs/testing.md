@@ -94,6 +94,11 @@ The voiceprint tests are split between `TranscribeCppSharp.Voiceprint.Tests`
 - The opt-in ONNX stress test loads, infers and disposes the ReDimNet embedder
   20 times and checks that the process handle count does not grow beyond a
   small tolerance (Windows and Linux).
+- The opt-in OS vault round-trip (`OsVaultSecretStoreRoundTripsWhenOptedIn`)
+  runs in CI on all three platforms. Linux uses
+  `scripts/run-linux-vault-test.sh` under `dbus-run-session` with a headless
+  GNOME Keyring login collection; Windows DPAPI and macOS Keychain use their
+  native stores.
 
 ```bash
 dotnet test tests/TranscribeCppSharp.Voiceprint.Tests -f net10.0

@@ -14,6 +14,16 @@ packages track the upstream
 > below include preview and prototype work; check that page before treating a
 > feature as production-supported.
 
+### CI: Linux OS vault round-trip
+
+- The opt-in `OsVaultSecretStoreRoundTripsWhenOptedIn` test now runs on Linux
+  in CI under `dbus-run-session` with a headless GNOME Keyring created by
+  `scripts/run-linux-vault-test.sh`, alongside the existing Windows DPAPI and
+  macOS Keychain runs.
+- UI tests now isolate transcript history and its vault inside
+  `UiSettingsScope`, so a CI runner without a keyring cannot turn a successful
+  transcription status into a history-save failure.
+
 ### History: unreadable files are reported and failed Open keeps its message
 
 - `TranscriptionHistory.ListDetailed()` returns readable entries plus the count
