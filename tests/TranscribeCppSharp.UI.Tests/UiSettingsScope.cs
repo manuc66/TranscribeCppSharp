@@ -22,6 +22,7 @@ internal sealed class UiSettingsScope : IDisposable
     private readonly string _historyDirectory = Path.Combine(
         Path.GetTempPath(),
         "tcsharp-ui-history-" + Guid.NewGuid().ToString("N"));
+    private readonly bool _ownsHistory;
 
     public UiSettingsScope()
     {
@@ -29,13 +30,26 @@ internal sealed class UiSettingsScope : IDisposable
             Path.GetTempPath(),
             "tcsharp-ui-settings-" + Guid.NewGuid().ToString("N"),
             "ui-settings.json");
-        TranscriptionHistory.DirectoryOverride = _historyDirectory;
-        TranscriptionHistory.VaultOverride = new TestVaultSecretStore();
+
+        // A test that already opened a HistoryDirectoryScope owns the history
+        // location and vault; do not shadow them. Otherwise isolate this test
+        // from the developer's real history and OS keyring.
+        if (_previousHistoryDirectory is null && _previousVault is null)
+        {
+            TranscriptionHistory.DirectoryOverride = _historyDirectory;
+            TranscriptionHistory.VaultOverride = new TestVaultSecretStore();
+            _ownsHistory = true;
+        }
     }
 
     public void Dispose()
     {
         UiSettings.FilePathOverride = _previous;
+        if (!_ownsHistory)
+        {
+            return;
+        }
+
         TranscriptionHistory.DirectoryOverride = _previousHistoryDirectory;
         TranscriptionHistory.VaultOverride = _previousVault;
         try
