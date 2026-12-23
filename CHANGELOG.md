@@ -10,6 +10,25 @@ packages track the upstream
 
 ## [Unreleased]
 
+> Maturity is tracked per feature in [docs/status.md](docs/status.md). Entries
+> below include preview and prototype work; check that page before treating a
+> feature as production-supported.
+
+### Review workspace: waveform cache, status matrix and server image smoke
+
+- The waveform provider keeps a bounded four-entry in-memory cache keyed by
+  audio path, length and last-write time, so restoring a history entry or
+  rebuilding the review list for the same file no longer decodes it again; a
+  replaced file misses the cache. Covered by cache-hit, invalidation and LRU
+  eviction tests.
+- Added [docs/status.md](docs/status.md): per-feature stable/preview/prototype
+  status, the evidence behind it, what CI does not cover, and the promotion
+  rules. The changelog, README and UI docs point to it so prototype and preview
+  work is not presented as production-supported.
+- CI now starts the NativeAOT Docker image and transcribes `test-audio/jfk.wav`
+  with the tiny model through `POST /v1/audio/transcriptions`, checking the
+  returned text instead of only `--help`.
+
 ### Desktop: contextual model filters and multi-model task banners
 
 - Every **Get more…** button now opens the Models tab with the active task

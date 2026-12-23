@@ -141,6 +141,9 @@ each has its own session type: see [Roles and sessions](roles.md).
 
 ## What it does not do
 
+Status of each feature — stable, preview or prototype — and what CI actually covers:
+[Maturity status](status.md).
+
 Stated plainly, so nothing is implied. Each item has its own page with the detail.
 
 - **The library is not thread-safe.** At most one run per model at a time, across *all*

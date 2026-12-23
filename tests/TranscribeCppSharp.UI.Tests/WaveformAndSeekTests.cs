@@ -479,4 +479,70 @@ public class WaveformAndSeekTests
 
         Assert.False(requested);
     }
+
+    [Fact]
+    public async Task ProviderCachesPeaksForAnUnchangedFileAndRebuildsAfterAChange()
+    {
+        string path = Path.Combine(
+            Path.GetTempPath(), "tcsharp-waveform-cache-" + Guid.NewGuid().ToString("N") + ".wav");
+        try
+        {
+            WriteWav(path, [0, 12000, -24000, 0]);
+            var provider = new AudioWaveformProvider();
+            CancellationToken token = TestContext.Current.CancellationToken;
+
+            AudioWaveform first = await provider.LoadAsync(path, token);
+            AudioWaveform second = await provider.LoadAsync(path, token);
+
+            Assert.Same(first, second);
+            Assert.Equal(1, provider.BuildCount);
+
+            WriteWav(path, [0, 30000, -30000, 12000, -12000, 0]);
+            AudioWaveform changed = await provider.LoadAsync(path, token);
+
+            Assert.NotSame(first, changed);
+            Assert.Equal(2, provider.BuildCount);
+            Assert.True(changed.Duration > first.Duration);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public async Task ProviderEvictsTheLeastRecentlyUsedWaveform()
+    {
+        string[] paths = Enumerable.Range(0, 3)
+            .Select(i => Path.Combine(
+                Path.GetTempPath(),
+                $"tcsharp-waveform-lru-{i}-{Guid.NewGuid():N}.wav"))
+            .ToArray();
+        try
+        {
+            foreach (string path in paths)
+            {
+                WriteWav(path, [0, 12000, -24000, 0]);
+            }
+
+            var provider = new AudioWaveformProvider(capacity: 2);
+            CancellationToken token = TestContext.Current.CancellationToken;
+            await provider.LoadAsync(paths[0], token);
+            await provider.LoadAsync(paths[1], token);
+            await provider.LoadAsync(paths[0], token); // refreshes 0; 1 is now oldest
+            await provider.LoadAsync(paths[2], token); // evicts 1
+            await provider.LoadAsync(paths[0], token);
+            Assert.Equal(3, provider.BuildCount);
+
+            await provider.LoadAsync(paths[1], token); // miss: rebuilt
+            Assert.Equal(4, provider.BuildCount);
+        }
+        finally
+        {
+            foreach (string path in paths)
+            {
+                File.Delete(path);
+            }
+        }
+    }
 }

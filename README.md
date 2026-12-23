@@ -214,7 +214,9 @@ Per-tab detail, and what the app does not do: [Desktop app](docs/ui.md).
 
 ## What it does not do
 
-Stated plainly, so nothing is implied. Each item has its own page with the detail.
+Stated plainly, so nothing is implied — and per-feature maturity (stable, preview
+or prototype) is tracked in [Maturity status](docs/status.md). Each item has its
+own page with the detail.
 
 - **The library is not thread-safe.** At most one run per model at a time, across *all* of
   that model's sessions; parallel workers each need their own `Model`. This is an upstream

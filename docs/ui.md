@@ -357,7 +357,10 @@ MOSS report real per-segment times.
 
 Above the right-hand result tabs, the waveform panel draws the audio's peak envelope. It is
 built in the background from the same decoder the transcription uses (`AudioLoader`: a 16 kHz
-WAV is read directly, other formats go through ffmpeg), so it adds no audio dependency. While
+WAV is read directly, other formats go through ffmpeg), so it adds no audio dependency. The
+provider keeps the last four decoded waveforms in memory, keyed by path, file length and
+modification time, so reopening the same file does not decode it again; a changed file misses
+the cache. This area is **preview**, not stable — see [Maturity status](status.md). While
 it loads, or when the file is missing or cannot be decoded (for example a non-WAV file with no
 `ffmpeg`), the line under the waveform says so and clicking the waveform does nothing. Clicking
 the waveform seeks by restarting `ffplay` at the clicked point (`-ss`) and playing to the end of
