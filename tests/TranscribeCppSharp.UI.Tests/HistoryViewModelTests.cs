@@ -73,6 +73,56 @@ public class HistoryViewModelTests
     }
 
     [Fact]
+    public void SkippedFilesAreReportedInsteadOfLookingLikeEmptyHistory()
+    {
+        using var directory = new HistoryDirectoryScope();
+        WithEnvironment(() =>
+        {
+            TranscriptionHistory.Save(
+                "/audio/a.wav", "m", "en", "on", 300, Result("readable"),
+                new DateTimeOffset(2026, 10, 20, 10, 0, 0, TimeSpan.Zero));
+            Directory.CreateDirectory(directory.DirectoryPath);
+            File.WriteAllText(Path.Combine(directory.DirectoryPath, "damaged.json"), "{ not json");
+
+            var viewModel = new HistoryViewModel();
+
+            Assert.Single(viewModel.Entries);
+            Assert.Contains("1 saved transcription", viewModel.StatusMessage, StringComparison.Ordinal);
+            Assert.Contains("could not be read or decrypted", viewModel.StatusMessage, StringComparison.Ordinal);
+            Assert.Contains("missing vault key or damaged file", viewModel.StatusMessage, StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public void OpeningADeletedEntryKeepsTheFailureMessage()
+    {
+        using var directory = new HistoryDirectoryScope();
+        WithEnvironment(() =>
+        {
+            TranscriptionHistory.Save(
+                "/audio/a.wav", "m", "en", "on", 300, Result(),
+                new DateTimeOffset(2026, 10, 20, 10, 0, 0, TimeSpan.Zero));
+            var transcription = new TranscriptionViewModel(
+                new StubTranscriptionService(), new SettingsViewModel(), new ModelCapabilityCache());
+            var streaming = new StreamingViewModel(
+                new StubTranscriptionService(), new SettingsViewModel(), new ModelCapabilityCache());
+            var batch = new BatchViewModel(new StubTranscriptionService(), new SettingsViewModel());
+            var history = new HistoryViewModel();
+            var main = new MainWindowViewModel(
+                transcription, streaming, batch, new ModelManagerViewModel(),
+                new SettingsViewModel(), history);
+
+            history.SelectedEntry = history.Entries[0];
+            File.Delete(history.SelectedEntry.FilePath);
+            history.OpenCommand.Execute(null);
+
+            Assert.Empty(history.Entries);
+            Assert.Contains("could not be read", history.StatusMessage, StringComparison.Ordinal);
+            Assert.False(transcription.HasResult);
+        });
+    }
+
+    [Fact]
     public void OpenRaisesTheSelectedEntry()
     {
         using var directory = new HistoryDirectoryScope();

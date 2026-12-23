@@ -540,8 +540,10 @@ moved. **Delete all** empties the history after the same inline confirmation. **
 the history folder in the file manager, for the cases the tab does not cover.
 
 A file that cannot be parsed or decrypted (including a tampered one) is left out of the
-list rather than failing the tab. Nothing is pruned automatically — entries stay until they
-are deleted — and the tab shows the folder path so it can be managed outside the app as well.
+list rather than failing the tab, and the status line says how many files were skipped so a
+missing vault key is not mistaken for an empty history. Nothing is pruned automatically —
+entries stay until they are deleted — and the tab shows the folder path so it can be managed
+outside the app as well.
 
 What it does **not** save: a cancelled run (its partial result is discarded), a failed run, or a
 batch's per-file results. Only a finished run from the Transcription tab is written. If the

@@ -1,6 +1,12 @@
 namespace TranscribeCppSharp.UI.Models;
 
 /// <summary>
+/// The result of scanning the history directory: readable entries and how many
+/// files were skipped because they could not be parsed or decrypted.
+/// </summary>
+public sealed record HistoryListing(IReadOnlyList<HistoryEntry> Entries, int UnreadableCount);
+
+/// <summary>
 /// One saved run in the local history: what ran on what, and when. The result
 /// itself stays in the JSON file; this is what the History tab's grid shows.
 /// </summary>

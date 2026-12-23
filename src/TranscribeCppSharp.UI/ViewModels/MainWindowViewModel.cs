@@ -115,8 +115,10 @@ public partial class MainWindowViewModel : ObservableObject
         TranscriptionResult? result = TranscriptionHistory.Load(entry);
         if (result is null)
         {
-            History.StatusMessage = "That entry could not be read; it may have been deleted or damaged.";
+            // Refresh overwrites the status line, so rebuild the list first and
+            // put the failure message back afterwards.
             History.Refresh();
+            History.StatusMessage = "That entry could not be read; it may have been deleted or damaged.";
             return;
         }
 

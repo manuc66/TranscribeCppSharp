@@ -14,6 +14,15 @@ packages track the upstream
 > below include preview and prototype work; check that page before treating a
 > feature as production-supported.
 
+### History: unreadable files are reported and failed Open keeps its message
+
+- `TranscriptionHistory.ListDetailed()` returns readable entries plus the count
+  of files that could not be parsed or decrypted; the History tab shows that
+  count in its status line instead of presenting a missing vault key or damaged
+  file as an empty history.
+- Opening an entry whose file vanished or became unreadable now keeps the
+  "could not be read" status after the list refresh instead of overwriting it.
+
 ### Review workspace: waveform cache, status matrix and server image smoke
 
 - The waveform provider keeps a bounded four-entry in-memory cache keyed by

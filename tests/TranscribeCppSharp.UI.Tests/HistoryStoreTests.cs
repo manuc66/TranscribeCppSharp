@@ -131,6 +131,10 @@ public class HistoryStoreTests
 
         HistoryEntry entry = Assert.Single(TranscriptionHistory.List());
         Assert.Equal("a.wav", entry.AudioName);
+
+        HistoryListing listing = TranscriptionHistory.ListDetailed();
+        Assert.Single(listing.Entries);
+        Assert.Equal(1, listing.UnreadableCount);
     }
 
     [Fact]

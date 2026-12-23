@@ -73,7 +73,8 @@ public partial class HistoryViewModel : ObservableObject
         string[] selectedPaths = SelectedEntries.Select(e => e.FilePath).ToArray();
 
         Entries.Clear();
-        foreach (HistoryEntry entry in TranscriptionHistory.List())
+        HistoryListing listing = TranscriptionHistory.ListDetailed();
+        foreach (HistoryEntry entry in listing.Entries)
         {
             Entries.Add(entry);
         }
@@ -94,9 +95,19 @@ public partial class HistoryViewModel : ObservableObject
             : Entries.FirstOrDefault();
 
         long bytes = Entries.Sum(e => e.FileSizeBytes);
-        StatusMessage = Entries.Count == 0
-            ? "No saved transcriptions yet. A finished run is saved here automatically."
-            : $"{Entries.Count} saved transcription(s), {ModelSizeFormat.Format(bytes)} on disk.";
+        string unreadable = $"{listing.UnreadableCount} saved transcription(s) could not be read or decrypted "
+            + "(missing vault key or damaged file).";
+        if (Entries.Count == 0)
+        {
+            StatusMessage = listing.UnreadableCount > 0
+                ? unreadable
+                : "No saved transcriptions yet. A finished run is saved here automatically.";
+        }
+        else
+        {
+            StatusMessage = $"{Entries.Count} saved transcription(s), {ModelSizeFormat.Format(bytes)} on disk."
+                + (listing.UnreadableCount > 0 ? " " + unreadable : string.Empty);
+        }
     }
 
     /// <summary>

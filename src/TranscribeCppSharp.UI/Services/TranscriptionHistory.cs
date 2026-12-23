@@ -146,16 +146,24 @@ public static class TranscriptionHistory
     /// permission change on the folder is not a reason for the app to fail. A
     /// failure part-way through keeps the entries read so far.
     /// </remarks>
-    public static IReadOnlyList<HistoryEntry> List()
+    public static IReadOnlyList<HistoryEntry> List() => ListDetailed().Entries;
+
+    /// <summary>
+    /// Every readable entry plus how many files were skipped because they could
+    /// not be parsed or decrypted. The History tab reports the skipped count so a
+    /// missing vault key does not look like an empty history.
+    /// </summary>
+    public static HistoryListing ListDetailed()
     {
         lock (Gate)
         {
             if (!Directory.Exists(DirectoryPath))
             {
-                return [];
+                return new HistoryListing([], 0);
             }
 
             var entries = new List<HistoryEntry>();
+            int unreadable = 0;
             try
             {
                 // One-time migration for entries an earlier version wrote 0644:
@@ -170,6 +178,10 @@ public static class TranscriptionHistory
                     {
                         entries.Add(Entry(path, document));
                     }
+                    else
+                    {
+                        unreadable++;
+                    }
                 }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -178,10 +190,12 @@ public static class TranscriptionHistory
                 // a failure the History tab has to report and recover from.
             }
 
-            return entries
-                .OrderByDescending(e => e.SavedAt)
-                .ThenByDescending(e => e.FilePath, StringComparer.Ordinal)
-                .ToList();
+            return new HistoryListing(
+                entries
+                    .OrderByDescending(e => e.SavedAt)
+                    .ThenByDescending(e => e.FilePath, StringComparer.Ordinal)
+                    .ToList(),
+                unreadable);
         }
     }
 
