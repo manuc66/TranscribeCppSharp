@@ -366,6 +366,7 @@ public class WaveformAndSeekTests
             Assert.True(viewModel.CanStopPlayback);
 
             viewModel.StopReviewPlaybackCommand.Execute(null);
+            Dispatcher.UIThread.RunJobs();
 
             Assert.False(player.IsPlaying);
             Assert.False(viewModel.IsAudioPlaying);
