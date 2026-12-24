@@ -355,7 +355,7 @@ public class WaveformAndSeekTests
         });
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void StopUsesThePlayerLifecycleAndUpdatesTheStateViaPlaybackEnded()
     {
         var player = new FakeSegmentPlaybackControl();
