@@ -110,6 +110,17 @@ jobs:
           TRANSCRIBE_OS_VAULT_TEST: '1'
         run: dotnet test tests/TranscribeCppSharp.Voiceprint.Tests/TranscribeCppSharp.Voiceprint.Tests.csproj -f net10.0 --filter "FullyQualifiedName~OsVaultSecretStoreRoundTripsWhenOptedIn"
 
+      - name: Install headless Linux keyring packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gnome-keyring dbus-x11 libsecret-tools
+
+      - name: Verify real OS vault key round-trip (Linux Secret Service)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: chmod +x scripts/run-linux-vault-test.sh && dbus-run-session -- bash scripts/run-linux-vault-test.sh
+
       - name: Upload coverage report
         if: runner.os == 'Linux'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
