@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Platform;
+using System.Diagnostics;
 
 namespace TrayDictationPoc;
 
@@ -10,6 +11,7 @@ internal static class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        Trace.Listeners.Add(new ConsoleTraceListener());
         BuildAvaloniaApp().StartWithClassicDesktopLifetime(args, ShutdownMode.OnExplicitShutdown);
     }
 
@@ -74,6 +76,20 @@ public sealed class App : Application, IDisposable
                 Menu = menu,
             };
 
+            // A TrayIcon only gets a platform implementation when attached to a
+            // TopLevel via TrayIcon.Icons. A tray-only app still needs an
+            // invisible host window for that (and for the portal parent handle).
+            _leaseWindow = new Window
+            {
+                Width = 1,
+                Height = 1,
+                Opacity = 0,
+                ShowInTaskbar = false,
+                WindowDecorations = WindowDecorations.None,
+            };
+            this.SetValue(TrayIcon.IconsProperty, new TrayIcons { _tray });
+            _leaseWindow.Show();
+
             void SetStatus(string status)
             {
                 void Apply()
@@ -133,20 +149,8 @@ public sealed class App : Application, IDisposable
     {
         return await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(async () =>
         {
-            if (_leaseWindow is null)
-            {
-                _leaseWindow = new Window
-                {
-                    Width = 1,
-                    Height = 1,
-                    Opacity = 0,
-                    ShowInTaskbar = false,
-                    WindowDecorations = WindowDecorations.None,
-                };
-                _leaseWindow.Show();
-            }
-
-            return _parentLease ??= await PortalParentLease.AcquireAsync(_leaseWindow);
+            return _parentLease ??= await PortalParentLease.AcquireAsync(
+                _leaseWindow ?? throw new InvalidOperationException("Tray host window is not available."));
         });
     }
 
