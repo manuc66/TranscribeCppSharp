@@ -7,6 +7,7 @@
 
 using System.Globalization;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using JsonSubTypes.Text.Json;
 using JsonSubTypes.Text.Json.Aot.Generated;
 
@@ -22,6 +23,7 @@ internal static class RoleReportWriter
     {
         WriteIndented = true,
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
+        TypeInfoResolver = RoleReportJsonContext.Default,
         Converters = { JsonSubTypesAotConverters.RoleReport },
     };
 
@@ -196,3 +198,17 @@ internal sealed record VadSegmentReport(
     long EndSample,
     double Start,
     double End);
+
+/// <summary>
+/// Source-generated metadata for the role reports. Paired with the compiled
+/// discriminator converter, it keeps the whole JSON path free of reflection.
+/// </summary>
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower)]
+[JsonSerializable(typeof(RoleReport))]
+[JsonSerializable(typeof(DiarizeReport))]
+[JsonSerializable(typeof(DiarizeSegmentReport))]
+[JsonSerializable(typeof(LangIdReport))]
+[JsonSerializable(typeof(LangIdCandidateReport))]
+[JsonSerializable(typeof(VadReport))]
+[JsonSerializable(typeof(VadSegmentReport))]
+internal partial class RoleReportJsonContext : JsonSerializerContext;
