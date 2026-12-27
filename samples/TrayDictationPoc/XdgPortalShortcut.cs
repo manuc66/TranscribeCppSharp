@@ -26,6 +26,7 @@ internal sealed class XdgPortalShortcut : IGlobalShortcut
     private readonly List<IDisposable> _subscriptions = [];
     private DBusConnection? _connection;
     private string? _sessionHandle;
+    private string _parentWindow = string.Empty;
     private bool _disposed;
 
     public string Description => $"Ctrl+Alt+Space (portal, app id {ShortcutFactory.AppId})";
@@ -33,7 +34,13 @@ internal sealed class XdgPortalShortcut : IGlobalShortcut
     public event Action? Triggered;
     public event Action<string>? StatusChanged;
 
-    public async Task ConfigureAsync()
+    public Task ConfigureAsync(string parentWindow)
+    {
+        _parentWindow = parentWindow;
+        return ConfigureShortcutsAsync();
+    }
+
+    private async Task ConfigureShortcutsAsync()
     {
         if (_connection is null || _sessionHandle is null)
         {
@@ -44,15 +51,16 @@ internal sealed class XdgPortalShortcut : IGlobalShortcut
         var writer = _connection.GetMessageWriter();
         writer.WriteMethodCallHeader(Service, Path, GlobalInterface, "ConfigureShortcuts", "osa{sv}");
         writer.WriteObjectPath(_sessionHandle);
-        writer.WriteString(string.Empty);
+        writer.WriteString(_parentWindow);
         var options = writer.WriteDictionaryStart();
         writer.WriteDictionaryEnd(options);
         await _connection.CallMethodAsync(writer.CreateMessage()).ConfigureAwait(false);
     }
 
-    public async Task StartAsync()
+    public async Task StartAsync(string parentWindow)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        _parentWindow = parentWindow;
         string address = Environment.GetEnvironmentVariable("DBUS_SESSION_BUS_ADDRESS")
             ?? throw new InvalidOperationException("DBUS_SESSION_BUS_ADDRESS is not set; no session bus available.");
         StatusChanged?.Invoke("Connecting to portal…");
@@ -201,7 +209,7 @@ internal sealed class XdgPortalShortcut : IGlobalShortcut
         writer.WriteVariantString(PreferredTrigger);
         writer.WriteArrayEnd(properties);
         writer.WriteArrayEnd(shortcuts);
-        writer.WriteString(string.Empty); // parent_window: no window in a tray-only app
+        writer.WriteString(_parentWindow);
         var options = writer.WriteDictionaryStart();
         writer.WriteDictionaryEntryStart();
         writer.WriteString("handle_token");
@@ -223,16 +231,28 @@ internal sealed class XdgPortalShortcut : IGlobalShortcut
             StatusChanged?.Invoke(result.Response != 0
                 ? $"Shortcut binding was refused (response {result.Response})."
                 : string.IsNullOrEmpty(result.Trigger)
-                    ? "Shortcut bound with no key — use Configure shortcut in the tray menu."
+                    ? "Shortcut bound with no key — opening shortcut configuration."
                     : $"Shortcut active: {result.Trigger}");
         }
         catch (TimeoutException)
         {
-            StatusChanged?.Invoke("Shortcut approval dialog is still open.");
+            StatusChanged?.Invoke("Shortcut approval timed out — assign a key in System Settings → Shortcuts or via Configure shortcut.");
         }
         catch (Exception ex) when (ex is DBusErrorReplyException or InvalidOperationException)
         {
             StatusChanged?.Invoke($"Shortcut binding failed: {ex.Message}");
+        }
+    }
+
+    private async Task TryOpenConfigurationAsync()
+    {
+        try
+        {
+            await ConfigureShortcutsAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is DBusErrorReplyException or InvalidOperationException)
+        {
+            StatusChanged?.Invoke($"Could not open shortcut configuration: {ex.Message}");
         }
     }
 

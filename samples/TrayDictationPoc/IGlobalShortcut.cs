@@ -21,8 +21,8 @@ internal interface IGlobalShortcut : IDisposable
     event Action<string>? StatusChanged;
 
     /// <summary>Registers the shortcut; may complete asynchronously on Wayland.</summary>
-    Task StartAsync();
+    Task StartAsync(string parentWindow);
 
     /// <summary>Opens the OS shortcut configuration UI where available.</summary>
-    Task ConfigureAsync();
+    Task ConfigureAsync(string parentWindow);
 }

@@ -34,7 +34,7 @@ internal sealed class WindowsHotKeyShortcut : IGlobalShortcut
     public event Action? Triggered;
     public event Action<string>? StatusChanged;
 
-    public Task StartAsync()
+    public Task StartAsync(string parentWindow)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (!OperatingSystem.IsWindows())
@@ -131,7 +131,7 @@ internal sealed class WindowsHotKeyShortcut : IGlobalShortcut
         }
     }
 
-    public Task ConfigureAsync()
+    public Task ConfigureAsync(string parentWindow)
     {
         StatusChanged?.Invoke("Windows shortcut is fixed to Ctrl+Alt+Space; no configuration UI in this POC.");
         return Task.CompletedTask;

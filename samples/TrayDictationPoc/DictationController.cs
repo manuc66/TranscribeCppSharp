@@ -15,18 +15,20 @@ internal sealed class DictationController : IDisposable
     private readonly bool _cpuOnly;
     private readonly int _utteranceSeconds;
     private readonly Action<string> _status;
+    private readonly Func<Task<string>>? _parentWindowProvider;
     private readonly IGlobalShortcut _shortcut;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private Model? _model;
     private CancellationTokenSource? _cts;
     private bool _disposed;
 
-    public DictationController(string modelPath, bool cpuOnly, int utteranceSeconds, Action<string> status)
+    public DictationController(string modelPath, bool cpuOnly, int utteranceSeconds, Action<string> status, Func<Task<string>>? parentWindowProvider = null)
     {
         _modelPath = modelPath;
         _cpuOnly = cpuOnly;
         _utteranceSeconds = utteranceSeconds;
         _status = status;
+        _parentWindowProvider = parentWindowProvider;
         _shortcut = ShortcutFactory.Create();
         _shortcut.Triggered += OnTriggered;
         _shortcut.StatusChanged += status;
@@ -37,10 +39,15 @@ internal sealed class DictationController : IDisposable
     public async Task StartAsync()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        await _shortcut.StartAsync().ConfigureAwait(false);
+        string parentWindow = _parentWindowProvider is null ? string.Empty : await _parentWindowProvider().ConfigureAwait(false);
+        await _shortcut.StartAsync(parentWindow).ConfigureAwait(false);
     }
 
-    public Task ConfigureShortcutAsync() => _shortcut.ConfigureAsync();
+    public async Task ConfigureShortcutAsync()
+    {
+        string parentWindow = _parentWindowProvider is null ? string.Empty : await _parentWindowProvider().ConfigureAwait(false);
+        await _shortcut.ConfigureAsync(parentWindow).ConfigureAwait(false);
+    }
 
     public void Toggle()
     {

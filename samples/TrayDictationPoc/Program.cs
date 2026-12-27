@@ -23,6 +23,8 @@ public sealed class App : Application, IDisposable
 {
     private TrayIcon? _tray;
     private DictationController? _controller;
+    private Window? _leaseWindow;
+    private string? _parentLease;
 
     public override void OnFrameworkInitializationCompleted()
     {
@@ -94,7 +96,7 @@ public sealed class App : Application, IDisposable
 
             try
             {
-                _controller = new DictationController(modelPath, cpuOnly, utteranceSeconds, SetStatus);
+                _controller = new DictationController(modelPath, cpuOnly, utteranceSeconds, SetStatus, AcquireParentWindowAsync);
                 dictateItem.Click += (_, _) => _controller.Toggle();
                 configureItem.Click += (_, _) => _ = _controller.ConfigureShortcutAsync();
                 quitItem.Click += (_, _) => desktop.TryShutdown();
@@ -127,6 +129,27 @@ public sealed class App : Application, IDisposable
         base.OnFrameworkInitializationCompleted();
     }
 
+    private async Task<string> AcquireParentWindowAsync()
+    {
+        return await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(async () =>
+        {
+            if (_leaseWindow is null)
+            {
+                _leaseWindow = new Window
+                {
+                    Width = 1,
+                    Height = 1,
+                    Opacity = 0,
+                    ShowInTaskbar = false,
+                    WindowDecorations = WindowDecorations.None,
+                };
+                _leaseWindow.Show();
+            }
+
+            return _parentLease ??= await PortalParentLease.AcquireAsync(_leaseWindow);
+        });
+    }
+
     public void Dispose() => Shutdown();
 
     private void Shutdown()
@@ -135,5 +158,8 @@ public sealed class App : Application, IDisposable
         _controller = null;
         _tray?.Dispose();
         _tray = null;
+        _leaseWindow?.Close();
+        _leaseWindow = null;
+        _parentLease = null;
     }
 }
