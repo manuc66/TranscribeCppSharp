@@ -55,7 +55,16 @@ public sealed class DictationEngine(Model model)
                     stream.Begin(null, sp => sp.WithCommitPolicy(commitPolicy));
                 }
 
-                await System.Threading.Tasks.Task.Delay(50, cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    await System.Threading.Tasks.Task.Delay(50, cancellationToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    // Cancellation ends the dictation cleanly: finalise and
+                    // return whatever the stream has committed so far.
+                    break;
+                }
             }
 
             stream.Complete();
