@@ -40,6 +40,8 @@ internal sealed class DictationController : IDisposable
         await _shortcut.StartAsync().ConfigureAwait(false);
     }
 
+    public Task ConfigureShortcutAsync() => _shortcut.ConfigureAsync();
+
     public void Toggle()
     {
         CancellationTokenSource? cts = _cts;

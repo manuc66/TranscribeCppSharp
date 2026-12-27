@@ -15,7 +15,7 @@ namespace TrayDictationPoc;
 internal sealed class WindowsHotKeyShortcut : IGlobalShortcut
 {
     private const uint ModAlt = 0x0001;
-    private const uint ModShift = 0x0002;
+    private const uint ModCtrl = 0x0004;
     private const uint ModNoRepeat = 0x4000;
     private const uint VkSpace = 0x20;
     private const int HotkeyId = 1;
@@ -29,7 +29,7 @@ internal sealed class WindowsHotKeyShortcut : IGlobalShortcut
     private IntPtr _window = IntPtr.Zero;
     private bool _disposed;
 
-    public string Description => "Alt+Shift+Space (RegisterHotKey)";
+    public string Description => "Ctrl+Alt+Space (RegisterHotKey)";
 
     public event Action? Triggered;
     public event Action<string>? StatusChanged;
@@ -89,16 +89,16 @@ internal sealed class WindowsHotKeyShortcut : IGlobalShortcut
         }
 
         _window = window;
-        bool registered = Win32.RegisterHotKey(window, HotkeyId, ModAlt | ModShift | ModNoRepeat, VkSpace);
+        bool registered = Win32.RegisterHotKey(window, HotkeyId, ModAlt | ModCtrl | ModNoRepeat, VkSpace);
         if (!registered)
         {
             Win32.PostMessageW(window, WmClose, IntPtr.Zero, IntPtr.Zero);
             started.TrySetException(new InvalidOperationException(
-                "RegisterHotKey failed for Alt+Shift+Space; another application may own that shortcut."));
+                "RegisterHotKey failed for Ctrl+Alt+Space; another application may own that shortcut."));
             return;
         }
 
-        StatusChanged?.Invoke("Shortcut active: Alt+Shift+Space");
+        StatusChanged?.Invoke("Shortcut active: Ctrl+Alt+Space");
         started.TrySetResult();
 
         while (Win32.GetMessageW(out Win32.Msg message, IntPtr.Zero, 0, 0) > 0)
@@ -129,6 +129,12 @@ internal sealed class WindowsHotKeyShortcut : IGlobalShortcut
             default:
                 return Win32.DefWindowProcW(hwnd, message, wParam, lParam);
         }
+    }
+
+    public Task ConfigureAsync()
+    {
+        StatusChanged?.Invoke("Windows shortcut is fixed to Ctrl+Alt+Space; no configuration UI in this POC.");
+        return Task.CompletedTask;
     }
 
     public void Dispose()

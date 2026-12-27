@@ -21,17 +21,34 @@ internal sealed class XdgPortalShortcut : IGlobalShortcut
     private const string RegistryInterface = "org.freedesktop.host.portal.Registry";
     private const string RequestInterface = "org.freedesktop.portal.Request";
     private const string ShortcutId = "dictate";
-    private const string PreferredTrigger = "<Alt><Shift>Space";
+    private const string PreferredTrigger = "<Ctrl><Alt>Space";
 
     private readonly List<IDisposable> _subscriptions = [];
     private DBusConnection? _connection;
     private string? _sessionHandle;
     private bool _disposed;
 
-    public string Description => $"Alt+Shift+Space (portal, app id {ShortcutFactory.AppId})";
+    public string Description => $"Ctrl+Alt+Space (portal, app id {ShortcutFactory.AppId})";
 
     public event Action? Triggered;
     public event Action<string>? StatusChanged;
+
+    public async Task ConfigureAsync()
+    {
+        if (_connection is null || _sessionHandle is null)
+        {
+            StatusChanged?.Invoke("Portal session is not ready yet.");
+            return;
+        }
+
+        var writer = _connection.GetMessageWriter();
+        writer.WriteMethodCallHeader(Service, Path, GlobalInterface, "ConfigureShortcuts", "osa{sv}");
+        writer.WriteObjectPath(_sessionHandle);
+        writer.WriteString(string.Empty);
+        var options = writer.WriteDictionaryStart();
+        writer.WriteDictionaryEnd(options);
+        await _connection.CallMethodAsync(writer.CreateMessage()).ConfigureAwait(false);
+    }
 
     public async Task StartAsync()
     {
@@ -150,11 +167,11 @@ internal sealed class XdgPortalShortcut : IGlobalShortcut
     {
         string bindToken = $"bindreq{pid}";
         string bindRequestPath = $"{Path}/request/{unique}/{bindToken}";
-        var bindResponse = new TaskCompletionSource<uint>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var bindResponse = new TaskCompletionSource<(uint Response, string Trigger)>(TaskCreationOptions.RunContinuationsAsynchronously);
         IDisposable sub = await connection.AddMatchAsync(
             new MatchRule { Type = MessageType.Signal, Interface = RequestInterface, Member = "Response", Path = bindRequestPath },
-            static (Message message, object? _) => message.GetBodyReader().ReadUInt32(),
-            (Exception? ex, uint value, object? _, object? __) =>
+            static (Message message, object? _) => ReadBindResponse(message),
+            (Exception? ex, (uint Response, string Trigger) value, object? _, object? __) =>
             {
                 if (ex is not null)
                 {
@@ -202,10 +219,12 @@ internal sealed class XdgPortalShortcut : IGlobalShortcut
 
         try
         {
-            uint result = await bindResponse.Task.WaitAsync(TimeSpan.FromMinutes(2)).ConfigureAwait(false);
-            StatusChanged?.Invoke(result == 0
-                ? "Shortcut active: Alt+Shift+Space"
-                : $"Shortcut binding was refused (response {result}).");
+            var result = await bindResponse.Task.WaitAsync(TimeSpan.FromMinutes(2)).ConfigureAwait(false);
+            StatusChanged?.Invoke(result.Response != 0
+                ? $"Shortcut binding was refused (response {result.Response})."
+                : string.IsNullOrEmpty(result.Trigger)
+                    ? "Shortcut bound with no key — use Configure shortcut in the tray menu."
+                    : $"Shortcut active: {result.Trigger}");
         }
         catch (TimeoutException)
         {
@@ -215,6 +234,25 @@ internal sealed class XdgPortalShortcut : IGlobalShortcut
         {
             StatusChanged?.Invoke($"Shortcut binding failed: {ex.Message}");
         }
+    }
+
+    private static (uint Response, string Trigger) ReadBindResponse(Message message)
+    {
+        var reader = message.GetBodyReader();
+        uint response = reader.ReadUInt32();
+        string trigger = string.Empty;
+        var shortcuts = reader.ReadArrayStart(DBusType.Struct);
+        while (reader.HasNext(shortcuts))
+        {
+            string id = reader.ReadString();
+            var props = reader.ReadDictionaryOfStringToVariantValue();
+            if (id == ShortcutId && props.TryGetValue("trigger_description", out var value))
+            {
+                trigger = value.GetString();
+            }
+        }
+        reader.SkipTo(shortcuts);
+        return (response, trigger);
     }
 
     private static async Task RegisterAppIdAsync(DBusConnection connection)

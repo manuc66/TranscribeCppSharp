@@ -13,9 +13,9 @@ is copied to the clipboard.
 dotnet run --project samples/TrayDictationPoc -- --model test-models/moonshine-streaming-tiny-Q8_0.gguf --cpu
 ```
 
-- Tray icon menu: status line, **Dictate (toggle)**, **Quit**. Clicking the tray
+- Tray icon menu: status line, **Dictate (toggle)**, **Configure shortcut**, **Quit**. Clicking the tray
   icon also toggles dictation.
-- Shortcut: **Alt+Shift+Space** toggles dictation from any focused app.
+- Shortcut: **Ctrl+Alt+Space** toggles dictation from any focused app.
 - `--model`, `--cpu`, `--utterance N` and `TRANSCRIBE_DICTATION_MODEL` are
   supported; microphone and ffmpeg overrides follow the app's
   `TRANSCRIBE_MIC_*` / `TRANSCRIBE_FFMPEG` variables.
@@ -40,14 +40,14 @@ first time; dictation via the tray/menu works even before approval.
 - Portal sequence on KDE Wayland 1.21+: `Register`, `CreateSession` with both
   `handle_token` and `session_handle_token` (omitting the latter crashes
   `xdg-desktop-portal` with `session->token != NULL`), `BindShortcuts` returning
-  response 0, and the tray reporting `Shortcut active: Alt+Shift+Space`.
+  response 0, and the tray reporting `Shortcut active: Ctrl+Alt+Space`.
 - The underlying live dictation → clipboard pipeline is verified in
   `DictationPoc/README.md`.
 
 ## What is not verified
 
 - **End-to-end shortcut activation** (`Activated` → dictation → clipboard):
-  the portal binding is active, but pressing Alt+Shift+Space and checking the
+  the portal binding is active, but pressing Ctrl+Alt+Space and checking the
   resulting clipboard text needs a human on the Wayland desktop.
 - **Windows runtime** (`RegisterHotKey`, hidden message window, Win32 clipboard):
   compiles but was not executed on Windows.

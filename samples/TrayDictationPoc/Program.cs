@@ -56,11 +56,13 @@ public sealed class App : Application, IDisposable
 
             var statusItem = new NativeMenuItem("Starting…") { IsEnabled = false };
             var dictateItem = new NativeMenuItem("Dictate (toggle)");
+            var configureItem = new NativeMenuItem("Configure shortcut");
             var quitItem = new NativeMenuItem("Quit");
 
             var menu = new NativeMenu();
             menu.Items.Add(statusItem);
             menu.Items.Add(dictateItem);
+            menu.Items.Add(configureItem);
             menu.Items.Add(quitItem);
 
             _tray = new TrayIcon
@@ -94,6 +96,7 @@ public sealed class App : Application, IDisposable
             {
                 _controller = new DictationController(modelPath, cpuOnly, utteranceSeconds, SetStatus);
                 dictateItem.Click += (_, _) => _controller.Toggle();
+                configureItem.Click += (_, _) => _ = _controller.ConfigureShortcutAsync();
                 quitItem.Click += (_, _) => desktop.TryShutdown();
                 _tray.Clicked += (_, _) => _controller.Toggle();
 

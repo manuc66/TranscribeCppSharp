@@ -22,4 +22,7 @@ internal interface IGlobalShortcut : IDisposable
 
     /// <summary>Registers the shortcut; may complete asynchronously on Wayland.</summary>
     Task StartAsync();
+
+    /// <summary>Opens the OS shortcut configuration UI where available.</summary>
+    Task ConfigureAsync();
 }
