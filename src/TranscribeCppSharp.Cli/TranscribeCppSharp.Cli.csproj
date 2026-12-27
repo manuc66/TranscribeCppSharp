@@ -80,9 +80,11 @@
     <!-- Role reports are a discriminated union on "role" (diarize/langid/vad).
          JsonSubTypes.Text.Json supplies the attributes and JsonSubTypes.Text.Json.Aot
          emits the compiled converter (no reflection), so the tool can be trimmed or
-         published AOT without losing the discriminator mapping. -->
+         published AOT without losing the discriminator mapping. 1.0.1 is the AOT
+         generator that matches its generated converter accessibility to internal
+         base types. -->
     <PackageReference Include="JsonSubTypes.Text.Json" Version="1.0.0" />
-    <PackageReference Include="JsonSubTypes.Text.Json.Aot" Version="1.0.0"
+    <PackageReference Include="JsonSubTypes.Text.Json.Aot" Version="1.0.1"
                       OutputItemType="Analyzer"
                       ReferenceOutputAssembly="false" />
     <PackageReference Update="Microsoft.SourceLink.GitHub" Version="11.0.101" />

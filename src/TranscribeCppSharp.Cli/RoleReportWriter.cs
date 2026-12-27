@@ -158,20 +158,20 @@ internal static class RoleReportWriter
 [KnownSubType(typeof(DiarizeReport), "diarize")]
 [KnownSubType(typeof(LangIdReport), "langid")]
 [KnownSubType(typeof(VadReport), "vad")]
-public abstract record RoleReport;
+internal abstract record RoleReport;
 
 /// <summary><c>role=diarize</c>: speaker turns with no text.</summary>
-public sealed record DiarizeReport(
+internal sealed record DiarizeReport(
     string Source,
     string Model,
     double Audio,
     IReadOnlyList<DiarizeSegmentReport> Segments) : RoleReport;
 
 /// <summary>One diarization segment in a <see cref="DiarizeReport"/>.</summary>
-public sealed record DiarizeSegmentReport(double Start, double End, int Speaker);
+internal sealed record DiarizeSegmentReport(double Start, double End, int Speaker);
 
 /// <summary><c>role=langid</c>: ranked languages for the clip.</summary>
-public sealed record LangIdReport(
+internal sealed record LangIdReport(
     string Source,
     string Model,
     double Audio,
@@ -179,10 +179,10 @@ public sealed record LangIdReport(
     IReadOnlyList<LangIdCandidateReport> Candidates) : RoleReport;
 
 /// <summary>One ranked language in a <see cref="LangIdReport"/>.</summary>
-public sealed record LangIdCandidateReport(string Code, string Name, float Probability);
+internal sealed record LangIdCandidateReport(string Code, string Name, float Probability);
 
 /// <summary><c>role=vad</c>: speech intervals in samples and milliseconds.</summary>
-public sealed record VadReport(
+internal sealed record VadReport(
     string Source,
     string Model,
     double Audio,
@@ -191,7 +191,7 @@ public sealed record VadReport(
     IReadOnlyList<VadSegmentReport> Segments) : RoleReport;
 
 /// <summary>One speech interval in a <see cref="VadReport"/>.</summary>
-public sealed record VadSegmentReport(
+internal sealed record VadSegmentReport(
     long StartSample,
     long EndSample,
     double Start,

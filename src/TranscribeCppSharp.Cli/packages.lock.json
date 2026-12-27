@@ -10,9 +10,9 @@
       },
       "JsonSubTypes.Text.Json.Aot": {
         "type": "Direct",
-        "requested": "[1.0.0, )",
-        "resolved": "1.0.0",
-        "contentHash": "kuv1XJRfnyZg3n/bJT5YYua1wrAjXxqlh6BWXSkyQsDk+bl5B97+0q0mm/PIzKTbU2vfH6ja6vWMoOvSHq2Gkw=="
+        "requested": "[1.0.1, )",
+        "resolved": "1.0.1",
+        "contentHash": "X+G6A2PsC/1gIjgY/45vEZYftayw7QRqo90fvnq7LfcW3TES31ncGipuDT3wAKwhi5EueFYevw4yzSYY8OuIZw=="
       },
       "Microsoft.SourceLink.GitHub": {
         "type": "Direct",

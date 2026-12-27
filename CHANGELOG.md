@@ -20,10 +20,11 @@ packages track the upstream
   modelled as a discriminated union on their `role` field, with concrete report
   records declared as `[KnownSubType]`s of an abstract `RoleReport` through
   `JsonSubTypes.Text.Json` 1.0.0. The compiled converter comes from
-  `JsonSubTypes.Text.Json.Aot` 1.0.0 (source generator, no reflection), so the
-  mapping survives trimming/AOT. The report records are public because the
-  generator emits a public converter for them. The JSON fields, names and values
-  are unchanged; the CLI tool package now carries both dependencies.
+  `JsonSubTypes.Text.Json.Aot` 1.0.1 (source generator, no reflection), so the
+  mapping survives trimming/AOT. The report records stay `internal`; 1.0.1 is
+  the generator release that matches generated converter accessibility to an
+  internal base type. The JSON fields, names and values are unchanged; the CLI
+  tool package now carries both dependencies.
 - Added unit tests that write each report, check its JSON fields, deserialize it
   back as the concrete report type through the discriminator, and verify an
   unknown `role` is rejected.
