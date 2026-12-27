@@ -1,0 +1,136 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Platform;
+
+namespace TrayDictationPoc;
+
+internal static class Program
+{
+    [STAThread]
+    public static void Main(string[] args)
+    {
+        BuildAvaloniaApp().StartWithClassicDesktopLifetime(args, ShutdownMode.OnExplicitShutdown);
+    }
+
+    public static AppBuilder BuildAvaloniaApp()
+        => AppBuilder.Configure<App>()
+            .UsePlatformDetect()
+            .LogToTrace();
+}
+
+public sealed class App : Application, IDisposable
+{
+    private TrayIcon? _tray;
+    private DictationController? _controller;
+
+    public override void OnFrameworkInitializationCompleted()
+    {
+        if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+        {
+            string modelPath = "test-models/moonshine-streaming-tiny-Q8_0.gguf";
+            bool cpuOnly = false;
+            int utteranceSeconds = 15;
+
+            string[] args = desktop.Args ?? [];
+            for (int i = 0; i < args.Length; i++)
+            {
+                switch (args[i])
+                {
+                    case "--model" when i + 1 < args.Length:
+                        modelPath = args[++i];
+                        break;
+                    case "--cpu":
+                        cpuOnly = true;
+                        break;
+                    case "--utterance" when i + 1 < args.Length:
+                        if (!int.TryParse(args[++i], out utteranceSeconds) || utteranceSeconds < 0 || utteranceSeconds > 60)
+                        {
+                            utteranceSeconds = 15;
+                        }
+                        break;
+                }
+            }
+
+            modelPath = Environment.GetEnvironmentVariable("TRANSCRIBE_DICTATION_MODEL") ?? modelPath;
+
+            var statusItem = new NativeMenuItem("Starting…") { IsEnabled = false };
+            var dictateItem = new NativeMenuItem("Dictate (toggle)");
+            var quitItem = new NativeMenuItem("Quit");
+
+            var menu = new NativeMenu();
+            menu.Items.Add(statusItem);
+            menu.Items.Add(dictateItem);
+            menu.Items.Add(quitItem);
+
+            _tray = new TrayIcon
+            {
+                Icon = new WindowIcon(AssetLoader.Open(new Uri("avares://TrayDictationPoc/Assets/icon.png"))),
+                ToolTipText = "TranscribeCppSharp Dictation — starting…",
+                Menu = menu,
+            };
+
+            void SetStatus(string status)
+            {
+                void Apply()
+                {
+                    statusItem.Header = status;
+                    _tray!.ToolTipText = $"TranscribeCppSharp Dictation — {status}";
+                    Console.Error.WriteLine(status);
+                    Console.Error.Flush();
+                }
+
+                if (Avalonia.Threading.Dispatcher.UIThread.CheckAccess())
+                {
+                    Apply();
+                }
+                else
+                {
+                    Avalonia.Threading.Dispatcher.UIThread.Post(Apply);
+                }
+            }
+
+            try
+            {
+                _controller = new DictationController(modelPath, cpuOnly, utteranceSeconds, SetStatus);
+                dictateItem.Click += (_, _) => _controller.Toggle();
+                quitItem.Click += (_, _) => desktop.TryShutdown();
+                _tray.Clicked += (_, _) => _controller.Toggle();
+
+                SetStatus($"Ready — {_controller.ShortcutDescription}");
+                var shortcutThread = new Thread(() =>
+                {
+                    SetStatus("Shortcut task starting…");
+                    try
+                    {
+                        _controller.StartAsync().GetAwaiter().GetResult();
+                    }
+                    catch (Exception ex) when (ex is InvalidOperationException or PlatformNotSupportedException)
+                    {
+                        SetStatus($"Shortcut error: {ex.Message}");
+                    }
+                }) { IsBackground = true, Name = "ShortcutSetup" };
+                shortcutThread.Start();
+            }
+            catch (Exception ex) when (ex is PlatformNotSupportedException or InvalidOperationException)
+            {
+                SetStatus($"Unavailable: {ex.Message}");
+                dictateItem.IsEnabled = false;
+            }
+
+            desktop.Exit += (_, _) => Shutdown();
+        }
+
+        base.OnFrameworkInitializationCompleted();
+    }
+
+    public void Dispose() => Shutdown();
+
+    private void Shutdown()
+    {
+        _controller?.Dispose();
+        _controller = null;
+        _tray?.Dispose();
+        _tray = null;
+    }
+}

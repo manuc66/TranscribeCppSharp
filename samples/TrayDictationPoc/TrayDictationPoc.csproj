@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <IncludeSymbols>false</IncludeSymbols>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <AvaloniaResource Include="..\..\docs\assets\images\icon-128.png" Link="Assets\icon.png" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
+    <PackageReference Include="Tmds.DBus.Protocol" Version="0.94.1" />
+    <PackageReference Update="Microsoft.SourceLink.GitHub" Version="11.0.101" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\TranscribeCppSharp\TranscribeCppSharp.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- One implementation of the proven live dictation pipeline and its
+         helpers, linked instead of copied into a second POC. -->
+    <Compile Include="..\..\src\Shared\SafeToolResolver.cs" Link="Shared\SafeToolResolver.cs" />
+    <Compile Include="..\..\src\TranscribeCppSharp.UI\Services\MicrophoneCapture.cs" Link="Services\MicrophoneCapture.cs" />
+    <Compile Include="..\..\src\TranscribeCppSharp.UI\Services\UtteranceRotation.cs" Link="Services\UtteranceRotation.cs" />
+    <Compile Include="..\DictationPoc\DictationEngine.cs" Link="Dictation\DictationEngine.cs" />
+    <Compile Include="..\DictationPoc\ClipboardWriter.cs" Link="Dictation\ClipboardWriter.cs" />
+  </ItemGroup>
+
+  <Import Project="..\..\build\CopyNativeLib.targets" />
+
+</Project>

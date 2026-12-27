@@ -1,0 +1,249 @@
+#pragma warning disable CS0618 // Tmds.DBus.Protocol 0.94.1: the non-obsolete AddMatchAsync overload does not deliver signals to a dedicated thread here.
+using Tmds.DBus.Protocol;
+
+namespace TrayDictationPoc;
+
+/// <summary>
+/// Global shortcut over xdg-desktop-portal's GlobalShortcuts interface (Wayland).
+/// </summary>
+/// <remarks>
+/// Verified portal sequence on KDE Wayland 1.21+: register the app id via
+/// org.freedesktop.host.portal.Registry.Register, create a session with both
+/// handle_token and session_handle_token (omitting the latter crashes the
+/// portal), then bind the shortcut. Binding presents a desktop permission
+/// dialog that the user must approve before Activated/Deactivated arrive.
+/// </remarks>
+internal sealed class XdgPortalShortcut : IGlobalShortcut
+{
+    private const string Service = "org.freedesktop.portal.Desktop";
+    private const string Path = "/org/freedesktop/portal/desktop";
+    private const string GlobalInterface = "org.freedesktop.portal.GlobalShortcuts";
+    private const string RegistryInterface = "org.freedesktop.host.portal.Registry";
+    private const string RequestInterface = "org.freedesktop.portal.Request";
+    private const string ShortcutId = "dictate";
+    private const string PreferredTrigger = "<Alt><Shift>Space";
+
+    private readonly List<IDisposable> _subscriptions = [];
+    private DBusConnection? _connection;
+    private string? _sessionHandle;
+    private bool _disposed;
+
+    public string Description => $"Alt+Shift+Space (portal, app id {ShortcutFactory.AppId})";
+
+    public event Action? Triggered;
+    public event Action<string>? StatusChanged;
+
+    public async Task StartAsync()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        string address = Environment.GetEnvironmentVariable("DBUS_SESSION_BUS_ADDRESS")
+            ?? throw new InvalidOperationException("DBUS_SESSION_BUS_ADDRESS is not set; no session bus available.");
+        StatusChanged?.Invoke("Connecting to portal…");
+        var connection = new DBusConnection(address);
+        await connection.ConnectAsync().ConfigureAwait(false);
+        _connection = connection;
+        StatusChanged?.Invoke("Connected to session bus.");
+
+        string unique = (connection.UniqueName ?? throw new InvalidOperationException("D-Bus connection has no unique name.")).TrimStart(':').Replace('.', '_');
+        int pid = Environment.ProcessId;
+        string createToken = $"dictreq{pid}";
+        string sessionToken = $"dictsess{pid}";
+        string createRequestPath = $"{Path}/request/{unique}/{createToken}";
+
+        var createResponse = new TaskCompletionSource<(uint Response, string SessionHandle)>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        AddSubscription(await connection.AddMatchAsync(
+            new MatchRule { Type = MessageType.Signal, Interface = RequestInterface, Member = "Response", Path = createRequestPath },
+            static (Message message, object? _) =>
+            {
+                var reader = message.GetBodyReader();
+                uint response = reader.ReadUInt32();
+                var results = reader.ReadDictionaryOfStringToVariantValue();
+                string session = results.TryGetValue("session_handle", out var value) ? value.GetString() : string.Empty;
+                return (response, session);
+            },
+            (Exception? ex, (uint Response, string SessionHandle) value, object? _, object? __) =>
+            {
+                if (ex is not null)
+                {
+                    createResponse.TrySetException(ex);
+                }
+                else
+                {
+                    createResponse.TrySetResult(value);
+                }
+            },
+            ObserverFlags.None, null, null, true).ConfigureAwait(false));
+
+        await RegisterAppIdAsync(connection).ConfigureAwait(false);
+        StatusChanged?.Invoke("Portal app id registered; creating session…");
+
+        var writer = connection.GetMessageWriter();
+        writer.WriteMethodCallHeader(Service, Path, GlobalInterface, "CreateSession", "a{sv}");
+        var options = writer.WriteDictionaryStart();
+        writer.WriteDictionaryEntryStart();
+        writer.WriteString("handle_token");
+        writer.WriteVariantString(createToken);
+        writer.WriteDictionaryEntryStart();
+        writer.WriteString("session_handle_token");
+        writer.WriteVariantString(sessionToken);
+        writer.WriteDictionaryEnd(options);
+        string returnedRequest = await connection.CallMethodAsync<string>(
+            writer.CreateMessage(),
+            static (Message message, object? _) => message.GetBodyReader().ReadObjectPathAsString()).ConfigureAwait(false);
+        if (returnedRequest != createRequestPath)
+        {
+            StatusChanged?.Invoke($"Portal CreateSession returned an unexpected request path: {returnedRequest}");
+            return;
+        }
+
+        var response = await createResponse.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+        if (response.Response != 0 || string.IsNullOrEmpty(response.SessionHandle))
+        {
+            StatusChanged?.Invoke($"Portal CreateSession refused (response {response.Response}).");
+            return;
+        }
+
+        var activated = await connection.AddMatchAsync(
+            new MatchRule { Type = MessageType.Signal, Interface = GlobalInterface, Member = "Activated", Path = Path },
+            static (Message message, object? _) =>
+            {
+                var reader = message.GetBodyReader();
+                return (Session: reader.ReadObjectPathAsString(), Id: reader.ReadString());
+            },
+            (Exception? ex, (string Session, string Id) value, object? _, object? __) =>
+            {
+                if (ex is not null || _sessionHandle is null)
+                {
+                    return;
+                }
+
+                if (value.Session == _sessionHandle && value.Id == ShortcutId)
+                {
+                    Triggered?.Invoke();
+                }
+            },
+            ObserverFlags.None, null, null, true).ConfigureAwait(false);
+        AddSubscription(activated);
+
+        // Deactivated is subscribed so the portal knows we handle push-to-talk
+        // signals, but toggle mode ignores the key release.
+        var deactivated = await connection.AddMatchAsync(
+            new MatchRule { Type = MessageType.Signal, Interface = GlobalInterface, Member = "Deactivated", Path = Path },
+            static (Message message, object? _) =>
+            {
+                var reader = message.GetBodyReader();
+                return (Session: reader.ReadObjectPathAsString(), Id: reader.ReadString());
+            },
+            (Exception? ex, (string Session, string Id) value, object? _, object? __) => { },
+            ObserverFlags.None, null, null, true).ConfigureAwait(false);
+        AddSubscription(deactivated);
+
+        _sessionHandle = response.SessionHandle;
+        StatusChanged?.Invoke("Session created; subscribing shortcut signals…");
+        _ = BindAsync(connection, unique, pid).ContinueWith(
+            t => StatusChanged?.Invoke($"Shortcut error: {t.Exception?.InnerException?.Message ?? "unknown"}"),
+            System.Threading.Tasks.TaskContinuationOptions.OnlyOnFaulted);
+    }
+
+    private async Task BindAsync(DBusConnection connection, string unique, int pid)
+    {
+        string bindToken = $"bindreq{pid}";
+        string bindRequestPath = $"{Path}/request/{unique}/{bindToken}";
+        var bindResponse = new TaskCompletionSource<uint>(TaskCreationOptions.RunContinuationsAsynchronously);
+        IDisposable sub = await connection.AddMatchAsync(
+            new MatchRule { Type = MessageType.Signal, Interface = RequestInterface, Member = "Response", Path = bindRequestPath },
+            static (Message message, object? _) => message.GetBodyReader().ReadUInt32(),
+            (Exception? ex, uint value, object? _, object? __) =>
+            {
+                if (ex is not null)
+                {
+                    bindResponse.TrySetException(ex);
+                }
+                else
+                {
+                    bindResponse.TrySetResult(value);
+                }
+            },
+            ObserverFlags.None, null, null, true).ConfigureAwait(false);
+        AddSubscription(sub);
+
+        var writer = connection.GetMessageWriter();
+        writer.WriteMethodCallHeader(Service, Path, GlobalInterface, "BindShortcuts", "oa(sa{sv})sa{sv}");
+        string session = _sessionHandle ?? throw new InvalidOperationException("No portal session handle.");
+        writer.WriteObjectPath(session);
+        var shortcuts = writer.WriteArrayStart(DBusType.Struct);
+        writer.WriteStructureStart();
+        writer.WriteString(ShortcutId);
+        var properties = writer.WriteArrayStart(DBusType.DictEntry);
+        writer.WriteDictionaryEntryStart();
+        writer.WriteString("description");
+        writer.WriteVariantString("Toggle local dictation");
+        writer.WriteDictionaryEntryStart();
+        writer.WriteString("preferred_trigger");
+        writer.WriteVariantString(PreferredTrigger);
+        writer.WriteArrayEnd(properties);
+        writer.WriteArrayEnd(shortcuts);
+        writer.WriteString(string.Empty); // parent_window: no window in a tray-only app
+        var options = writer.WriteDictionaryStart();
+        writer.WriteDictionaryEntryStart();
+        writer.WriteString("handle_token");
+        writer.WriteVariantString(bindToken);
+        writer.WriteDictionaryEnd(options);
+
+        string returnedRequest = await connection.CallMethodAsync<string>(
+            writer.CreateMessage(),
+            static (Message message, object? _) => message.GetBodyReader().ReadObjectPathAsString()).ConfigureAwait(false);
+        if (returnedRequest != bindRequestPath)
+        {
+            StatusChanged?.Invoke($"Portal BindShortcuts returned an unexpected request path: {returnedRequest}");
+            return;
+        }
+
+        try
+        {
+            uint result = await bindResponse.Task.WaitAsync(TimeSpan.FromMinutes(2)).ConfigureAwait(false);
+            StatusChanged?.Invoke(result == 0
+                ? "Shortcut active: Alt+Shift+Space"
+                : $"Shortcut binding was refused (response {result}).");
+        }
+        catch (TimeoutException)
+        {
+            StatusChanged?.Invoke("Shortcut approval dialog is still open.");
+        }
+        catch (Exception ex) when (ex is DBusErrorReplyException or InvalidOperationException)
+        {
+            StatusChanged?.Invoke($"Shortcut binding failed: {ex.Message}");
+        }
+    }
+
+    private static async Task RegisterAppIdAsync(DBusConnection connection)
+    {
+        var writer = connection.GetMessageWriter();
+        writer.WriteMethodCallHeader(Service, Path, RegistryInterface, "Register", "sa{sv}");
+        writer.WriteString(ShortcutFactory.AppId);
+        var options = writer.WriteDictionaryStart();
+        writer.WriteDictionaryEnd(options);
+        await connection.CallMethodAsync(writer.CreateMessage()).ConfigureAwait(false);
+    }
+
+    private void AddSubscription(IDisposable subscription) => _subscriptions.Add(subscription);
+
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        foreach (IDisposable subscription in _subscriptions)
+        {
+            subscription.Dispose();
+        }
+
+        _subscriptions.Clear();
+        _connection?.Dispose();
+        _connection = null;
+    }
+}
