@@ -77,10 +77,14 @@
 
 
   <ItemGroup>
-    <!-- Role reports are a discriminated union on "role" (diarize/langid/vad);
-         JsonSubTypes.Text.Json maps that discriminator to the concrete report
-         records for both writing and reading. -->
+    <!-- Role reports are a discriminated union on "role" (diarize/langid/vad).
+         JsonSubTypes.Text.Json supplies the attributes and JsonSubTypes.Text.Json.Aot
+         emits the compiled converter (no reflection), so the tool can be trimmed or
+         published AOT without losing the discriminator mapping. -->
     <PackageReference Include="JsonSubTypes.Text.Json" Version="1.0.0" />
+    <PackageReference Include="JsonSubTypes.Text.Json.Aot" Version="1.0.0"
+                      OutputItemType="Analyzer"
+                      ReferenceOutputAssembly="false" />
     <PackageReference Update="Microsoft.SourceLink.GitHub" Version="11.0.101" />
   </ItemGroup>
 </Project>

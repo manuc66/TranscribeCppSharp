@@ -8,6 +8,7 @@
 using System.Globalization;
 using System.Text.Json;
 using JsonSubTypes.Text.Json;
+using JsonSubTypes.Text.Json.Aot.Generated;
 
 namespace TranscribeCppSharp.Cli;
 
@@ -21,6 +22,7 @@ internal static class RoleReportWriter
     {
         WriteIndented = true,
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
+        Converters = { JsonSubTypesAotConverters.RoleReport },
     };
 
     private static double Seconds(TimeSpan t) => Math.Round(t.TotalSeconds, 3);
@@ -152,24 +154,24 @@ internal static class RoleReportWriter
 }
 
 /// <summary>One JSON role report, discriminated by its <c>role</c> field.</summary>
-[JsonSubTypeConverter("role")]
+[JsonSubTypesAotConverter("role")]
 [KnownSubType(typeof(DiarizeReport), "diarize")]
 [KnownSubType(typeof(LangIdReport), "langid")]
 [KnownSubType(typeof(VadReport), "vad")]
-internal abstract record RoleReport;
+public abstract record RoleReport;
 
 /// <summary><c>role=diarize</c>: speaker turns with no text.</summary>
-internal sealed record DiarizeReport(
+public sealed record DiarizeReport(
     string Source,
     string Model,
     double Audio,
     IReadOnlyList<DiarizeSegmentReport> Segments) : RoleReport;
 
 /// <summary>One diarization segment in a <see cref="DiarizeReport"/>.</summary>
-internal sealed record DiarizeSegmentReport(double Start, double End, int Speaker);
+public sealed record DiarizeSegmentReport(double Start, double End, int Speaker);
 
 /// <summary><c>role=langid</c>: ranked languages for the clip.</summary>
-internal sealed record LangIdReport(
+public sealed record LangIdReport(
     string Source,
     string Model,
     double Audio,
@@ -177,10 +179,10 @@ internal sealed record LangIdReport(
     IReadOnlyList<LangIdCandidateReport> Candidates) : RoleReport;
 
 /// <summary>One ranked language in a <see cref="LangIdReport"/>.</summary>
-internal sealed record LangIdCandidateReport(string Code, string Name, float Probability);
+public sealed record LangIdCandidateReport(string Code, string Name, float Probability);
 
 /// <summary><c>role=vad</c>: speech intervals in samples and milliseconds.</summary>
-internal sealed record VadReport(
+public sealed record VadReport(
     string Source,
     string Model,
     double Audio,
@@ -189,7 +191,7 @@ internal sealed record VadReport(
     IReadOnlyList<VadSegmentReport> Segments) : RoleReport;
 
 /// <summary>One speech interval in a <see cref="VadReport"/>.</summary>
-internal sealed record VadSegmentReport(
+public sealed record VadSegmentReport(
     long StartSample,
     long EndSample,
     double Start,

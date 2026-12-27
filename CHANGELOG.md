@@ -19,8 +19,11 @@ packages track the upstream
 - The non-ASR role reports (`--format json` for diarize, langid and vad) are now
   modelled as a discriminated union on their `role` field, with concrete report
   records declared as `[KnownSubType]`s of an abstract `RoleReport` through
-  `JsonSubTypes.Text.Json` 1.0.0. The JSON fields, names and values are
-  unchanged; the CLI tool package now carries that dependency.
+  `JsonSubTypes.Text.Json` 1.0.0. The compiled converter comes from
+  `JsonSubTypes.Text.Json.Aot` 1.0.0 (source generator, no reflection), so the
+  mapping survives trimming/AOT. The report records are public because the
+  generator emits a public converter for them. The JSON fields, names and values
+  are unchanged; the CLI tool package now carries both dependencies.
 - Added unit tests that write each report, check its JSON fields, deserialize it
   back as the concrete report type through the discriminator, and verify an
   unknown `role` is rejected.

@@ -8,6 +8,12 @@
         "resolved": "1.0.0",
         "contentHash": "4gQ3fA3s2kDG0EkV+9vcYJ+StEU8ebDdR7Hu/8whwT26rWcZBEYS7o1VLfvhg8B9LqwbIeVIYVT0fTP+fs55Vw=="
       },
+      "JsonSubTypes.Text.Json.Aot": {
+        "type": "Direct",
+        "requested": "[1.0.0, )",
+        "resolved": "1.0.0",
+        "contentHash": "kuv1XJRfnyZg3n/bJT5YYua1wrAjXxqlh6BWXSkyQsDk+bl5B97+0q0mm/PIzKTbU2vfH6ja6vWMoOvSHq2Gkw=="
+      },
       "Microsoft.SourceLink.GitHub": {
         "type": "Direct",
         "requested": "[11.0.101, )",
