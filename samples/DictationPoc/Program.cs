@@ -2,8 +2,8 @@
 //
 // Push-to-talk, global hotkey and tray are NOT implemented here yet: this POC
 // verifies the capture/stream/clipboard pipeline on Linux and Windows. On Linux
-// Wayland, xdg-desktop-portal GlobalShortcuts requires a registered app id, so
-// the hotkey belongs to the packaged app rather than a bare console project.
+// Wayland, xdg-desktop-portal GlobalShortcuts requires an app id, so the hotkey
+// belongs to the packaged app rather than a bare console project.
 
 using System.Diagnostics;
 using System.Globalization;
@@ -11,7 +11,6 @@ using System.Text.Json;
 using DictationPoc;
 using TranscribeCppSharp;
 using TranscribeCppSharp.Interop;
-using TranscribeCppSharp.UI.Services;
 
 const int DefaultSeconds = 10;
 const int DefaultUtteranceSeconds = 15;
@@ -90,6 +89,7 @@ Console.CancelKeyPress += (_, e) =>
     e.Cancel = true;
     cancel.Cancel();
 };
+cancel.CancelAfter(TimeSpan.FromSeconds(maxSeconds));
 
 Backends.InitDefault();
 Model model;
@@ -110,109 +110,76 @@ catch (Exception ex) when (ex is TranscribeException or DllNotFoundException or 
 
 using (model)
 {
+    string lastText = string.Empty;
+    var engine = new DictationEngine(model);
+    var wall = Stopwatch.StartNew();
+
+    string finalText;
     try
     {
-        using var session = model.CreateSession();
-        using var stream = session.CreateStream();
-        using var microphone = new MicrophoneCapture();
-        var rotation = new UtteranceRotation(utteranceSeconds);
-
-        stream.Begin(null, sp => sp.WithCommitPolicy(commitPolicy));
-        microphone.Start();
-
-        string lastCommitted = string.Empty;
-        string lastTentative = string.Empty;
-        var wall = Stopwatch.StartNew();
-
-        try
-        {
-            while (!cancel.IsCancellationRequested && wall.Elapsed.TotalSeconds < maxSeconds)
-            {
-                float[] samples = microphone.ReadAvailable();
-                if (samples.Length > 0)
-                {
-                    stream.Feed(samples);
-                }
-
-                StreamTextResult current = stream.GetCurrentText();
-                string committed = rotation.ClosedCommittedText + current.CommittedText;
-                if (!quiet && (committed != lastCommitted || current.TentativeText != lastTentative))
-                {
-                    Console.WriteLine($"committed: {committed}");
-                    Console.WriteLine($"tentative: {current.TentativeText}");
-                    lastCommitted = committed;
-                    lastTentative = current.TentativeText;
-                }
-
-                if (samples.Length > 0 && rotation.AddFed(samples.Length))
-                {
-                    stream.Complete();
-                    rotation.Close(stream.GetCurrentText().CommittedText);
-                    stream.Reset();
-                    stream.Begin(null, sp => sp.WithCommitPolicy(commitPolicy));
-                }
-
-                await System.Threading.Tasks.Task.Delay(50);
-            }
-
-            stream.Complete();
-        }
-        finally
-        {
-            microphone.Stop();
-        }
-
-        string finalText = (rotation.ClosedCommittedText + stream.GetCurrentText().FullText).Trim();
-        var payload = new
-        {
-            text = finalText,
-            model = modelPath,
-            audioSeconds = Math.Round(wall.Elapsed.TotalSeconds, 3),
-            commitPolicy = commitPolicy.ToString(),
+        finalText = await engine.DictateAsync(
+            commitPolicy,
             utteranceSeconds,
-            capturedAt = DateTimeOffset.UtcNow,
-        };
-
-        if (jsonPath is not null)
-        {
-            string? directory = Path.GetDirectoryName(Path.GetFullPath(jsonPath));
-            if (!string.IsNullOrEmpty(directory))
+            cancel.Token,
+            text =>
             {
-                Directory.CreateDirectory(directory);
-            }
-
-            await File.WriteAllTextAsync(jsonPath, JsonSerializer.Serialize(payload, new JsonSerializerOptions { WriteIndented = true }));
-        }
-
-        Console.WriteLine($"final    : {finalText}");
-        Console.WriteLine($"duration : {payload.audioSeconds.ToString("0.00", CultureInfo.InvariantCulture)} s");
-
-        if (finalText.Length == 0)
-        {
-            Console.Error.WriteLine("No text was transcribed; nothing was copied to the clipboard.");
-            return 1;
-        }
-
-        if (copyToClipboard)
-        {
-            try
-            {
-                ClipboardWriter.Write(finalText);
-                Console.WriteLine("clipboard: copied");
-            }
-            catch (Exception ex) when (ex is InvalidOperationException or PlatformNotSupportedException)
-            {
-                Console.Error.WriteLine($"clipboard: {ex.Message}");
-                return 1;
-            }
-        }
-
-        return 0;
+                if (!quiet && text != lastText)
+                {
+                    Console.WriteLine($"live     : {text}");
+                    lastText = text;
+                }
+            });
     }
     catch (Exception ex) when (ex is TranscribeException or InvalidOperationException or OperationCanceledException)
     {
         return Fail($"Dictation failed: {ex.Message}");
     }
+
+    var payload = new
+    {
+        text = finalText,
+        model = modelPath,
+        audioSeconds = Math.Round(wall.Elapsed.TotalSeconds, 3),
+        commitPolicy = commitPolicy.ToString(),
+        utteranceSeconds,
+        capturedAt = DateTimeOffset.UtcNow,
+    };
+
+    if (jsonPath is not null)
+    {
+        string? directory = Path.GetDirectoryName(Path.GetFullPath(jsonPath));
+        if (!string.IsNullOrEmpty(directory))
+        {
+            Directory.CreateDirectory(directory);
+        }
+
+        await File.WriteAllTextAsync(jsonPath, JsonSerializer.Serialize(payload, new JsonSerializerOptions { WriteIndented = true }));
+    }
+
+    Console.WriteLine($"final    : {finalText}");
+    Console.WriteLine($"duration : {payload.audioSeconds.ToString("0.00", CultureInfo.InvariantCulture)} s");
+
+    if (finalText.Length == 0)
+    {
+        Console.Error.WriteLine("No text was transcribed; nothing was copied to the clipboard.");
+        return 1;
+    }
+
+    if (copyToClipboard)
+    {
+        try
+        {
+            ClipboardWriter.Write(finalText);
+            Console.WriteLine("clipboard: copied");
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or PlatformNotSupportedException)
+        {
+            Console.Error.WriteLine($"clipboard: {ex.Message}");
+            return 1;
+        }
+    }
+
+    return 0;
 }
 
 static int Fail(string message)
