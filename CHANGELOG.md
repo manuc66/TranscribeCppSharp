@@ -14,6 +14,17 @@ packages track the upstream
 > below include preview and prototype work; check that page before treating a
 > feature as production-supported.
 
+### CLI: role report JSON uses JsonSubTypes.Text.Json
+
+- The non-ASR role reports (`--format json` for diarize, langid and vad) are now
+  modelled as a discriminated union on their `role` field, with concrete report
+  records declared as `[KnownSubType]`s of an abstract `RoleReport` through
+  `JsonSubTypes.Text.Json` 1.0.0. The JSON fields, names and values are
+  unchanged; the CLI tool package now carries that dependency.
+- Added unit tests that write each report, check its JSON fields, deserialize it
+  back as the concrete report type through the discriminator, and verify an
+  unknown `role` is rejected.
+
 ### CI: Linux OS vault round-trip
 
 - The opt-in `OsVaultSecretStoreRoundTripsWhenOptedIn` test now runs on Linux

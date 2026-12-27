@@ -7,6 +7,7 @@
 
 using System.Globalization;
 using System.Text.Json;
+using JsonSubTypes.Text.Json;
 
 namespace TranscribeCppSharp.Cli;
 
@@ -16,7 +17,11 @@ internal static class RoleReportWriter
     // over the serialized graph, which is why CA1869 flags a new one per call.
     // System.Text.Json freezes the instance on first use and documents it as safe
     // to use concurrently, so a single static field serves every report.
-    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
+    internal static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        WriteIndented = true,
+        PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
+    };
 
     private static double Seconds(TimeSpan t) => Math.Round(t.TotalSeconds, 3);
 
@@ -26,14 +31,13 @@ internal static class RoleReportWriter
     {
         if (format == TranscriptFormat.Json)
         {
-            WriteJson(w, new
-            {
-                role = "diarize",
-                source = audioPath,
-                model = modelLabel,
-                audio = Seconds(duration),
-                segments = segments.Select(s => new { start = Seconds(s.Start), end = Seconds(s.End), speaker = s.SpeakerId }),
-            });
+            WriteJson(w, new DiarizeReport(
+                audioPath,
+                modelLabel,
+                Seconds(duration),
+                segments
+                    .Select(s => new DiarizeSegmentReport(Seconds(s.Start), Seconds(s.End), s.SpeakerId))
+                    .ToList()));
             return;
         }
 
@@ -52,15 +56,14 @@ internal static class RoleReportWriter
     {
         if (format == TranscriptFormat.Json)
         {
-            WriteJson(w, new
-            {
-                role = "langid",
-                source = audioPath,
-                model = modelLabel,
-                audio = Seconds(duration),
-                allowed_mass = result.AllowedMass,
-                candidates = result.Candidates.Select(c => new { code = c.Code, name = c.Name, probability = c.Probability }),
-            });
+            WriteJson(w, new LangIdReport(
+                audioPath,
+                modelLabel,
+                Seconds(duration),
+                result.AllowedMass,
+                result.Candidates
+                    .Select(c => new LangIdCandidateReport(c.Code, c.Name, c.Probability))
+                    .ToList()));
             return;
         }
 
@@ -90,22 +93,19 @@ internal static class RoleReportWriter
 
         if (format == TranscriptFormat.Json)
         {
-            WriteJson(w, new
-            {
-                role = "vad",
-                source = run.AudioPath,
-                model = run.ModelLabel,
-                audio = Seconds(run.Duration),
-                sample_rate = run.SampleRate,
-                frames = run.FrameCount,
-                segments = run.Segments.Select(s => new
-                {
-                    start_sample = s.StartSample,
-                    end_sample = s.EndSample,
-                    start = Math.Round(s.StartSample * 1000.0 / run.SampleRate, 3),
-                    end = Math.Round(s.EndSample * 1000.0 / run.SampleRate, 3),
-                }),
-            });
+            WriteJson(w, new VadReport(
+                run.AudioPath,
+                run.ModelLabel,
+                Seconds(run.Duration),
+                run.SampleRate,
+                run.FrameCount,
+                run.Segments
+                    .Select(s => new VadSegmentReport(
+                        s.StartSample,
+                        s.EndSample,
+                        Math.Round(s.StartSample * 1000.0 / run.SampleRate, 3),
+                        Math.Round(s.EndSample * 1000.0 / run.SampleRate, 3)))
+                    .ToList()));
             return;
         }
 
@@ -137,7 +137,7 @@ internal static class RoleReportWriter
         Line(w, $"# done: {generated:yyyy-MM-dd HH:mm:ss}");
     }
 
-    private static void WriteJson(TextWriter w, object document)
+    private static void WriteJson(TextWriter w, RoleReport document)
         => Line(w, JsonSerializer.Serialize(document, JsonOptions));
 
     // LF-terminated regardless of the writer's convention, like TranscriptWriter:
@@ -150,3 +150,47 @@ internal static class RoleReportWriter
 
     private static void Line(TextWriter w) => Line(w, string.Empty);
 }
+
+/// <summary>One JSON role report, discriminated by its <c>role</c> field.</summary>
+[JsonSubTypeConverter("role")]
+[KnownSubType(typeof(DiarizeReport), "diarize")]
+[KnownSubType(typeof(LangIdReport), "langid")]
+[KnownSubType(typeof(VadReport), "vad")]
+internal abstract record RoleReport;
+
+/// <summary><c>role=diarize</c>: speaker turns with no text.</summary>
+internal sealed record DiarizeReport(
+    string Source,
+    string Model,
+    double Audio,
+    IReadOnlyList<DiarizeSegmentReport> Segments) : RoleReport;
+
+/// <summary>One diarization segment in a <see cref="DiarizeReport"/>.</summary>
+internal sealed record DiarizeSegmentReport(double Start, double End, int Speaker);
+
+/// <summary><c>role=langid</c>: ranked languages for the clip.</summary>
+internal sealed record LangIdReport(
+    string Source,
+    string Model,
+    double Audio,
+    float AllowedMass,
+    IReadOnlyList<LangIdCandidateReport> Candidates) : RoleReport;
+
+/// <summary>One ranked language in a <see cref="LangIdReport"/>.</summary>
+internal sealed record LangIdCandidateReport(string Code, string Name, float Probability);
+
+/// <summary><c>role=vad</c>: speech intervals in samples and milliseconds.</summary>
+internal sealed record VadReport(
+    string Source,
+    string Model,
+    double Audio,
+    int SampleRate,
+    int Frames,
+    IReadOnlyList<VadSegmentReport> Segments) : RoleReport;
+
+/// <summary>One speech interval in a <see cref="VadReport"/>.</summary>
+internal sealed record VadSegmentReport(
+    long StartSample,
+    long EndSample,
+    double Start,
+    double End);
