@@ -28,6 +28,7 @@ internal sealed class XdgPortalShortcut : IGlobalShortcut
     private string? _sessionHandle;
     private string _parentWindow = string.Empty;
     private bool _disposed;
+    private long _lastTriggerTicks;
 
     public string Description => $"Ctrl+Alt+Space (portal, app id {ShortcutFactory.AppId})";
 
@@ -145,7 +146,7 @@ internal sealed class XdgPortalShortcut : IGlobalShortcut
 
                 if (value.Session == _sessionHandle && value.Id == ShortcutId)
                 {
-                    Triggered?.Invoke();
+                    RaiseTriggered();
                 }
             },
             ObserverFlags.None, null, null, true).ConfigureAwait(false);
@@ -166,9 +167,55 @@ internal sealed class XdgPortalShortcut : IGlobalShortcut
 
         _sessionHandle = response.SessionHandle;
         StatusChanged?.Invoke("Session created; subscribing shortcut signals…");
+        await SubscribeKdeShortcutAsync(connection).ConfigureAwait(false);
         _ = BindAsync(connection, unique, pid).ContinueWith(
             t => StatusChanged?.Invoke($"Shortcut error: {t.Exception?.InnerException?.Message ?? "unknown"}"),
             System.Threading.Tasks.TaskContinuationOptions.OnlyOnFaulted);
+    }
+
+    /// <summary>
+    /// KDE-specific fallback: xdg-desktop-portal-kde 1.21 may register the
+    /// KGlobalAccel component without ever answering BindShortcuts, so no
+    /// portal Activated signal is emitted even after the user assigns a key in
+    /// System Settings. Listening to KGlobalAccel directly makes that key work.
+    /// </summary>
+    private async Task SubscribeKdeShortcutAsync(DBusConnection connection)
+    {
+        string componentPath = $"/component/{ShortcutFactory.AppId.Replace('.', '_')}";
+        AddSubscription(await connection.AddMatchAsync(
+            new MatchRule
+            {
+                Type = MessageType.Signal,
+                Interface = "org.kde.kglobalaccel.Component",
+                Member = "globalShortcutPressed",
+                Path = componentPath,
+            },
+            static (Message message, object? _) =>
+            {
+                var reader = message.GetBodyReader();
+                reader.ReadString(); // componentUnique
+                return reader.ReadString(); // shortcutUnique
+            },
+            (Exception? ex, string shortcut, object? _, object? __) =>
+            {
+                if (ex is null && shortcut == ShortcutId)
+                {
+                    RaiseTriggered();
+                }
+            },
+            ObserverFlags.None, null, null, true).ConfigureAwait(false));
+        StatusChanged?.Invoke($"KDE shortcut bridge active for {ShortcutFactory.AppId}");
+    }
+
+    private void RaiseTriggered()
+    {
+        long now = Environment.TickCount64;
+        if (now - Interlocked.Exchange(ref _lastTriggerTicks, now) < 250)
+        {
+            return; // Both portal and KGlobalAccel may fire for the same press.
+        }
+
+        Triggered?.Invoke();
     }
 
     private async Task BindAsync(DBusConnection connection, string unique, int pid)
