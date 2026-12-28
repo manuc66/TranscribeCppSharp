@@ -52,6 +52,28 @@ the process has, so there is no privilege boundary for a path check to enforce.
 The CLI passes the file named on its command line; the server never passes user
 input there, because an upload is staged to a private temporary file first.
 
+## Paths derived from data
+
+`src/Shared/ContainedPath.cs` confines paths taken from data inside a directory
+the caller already chose. It is a lexical check: `Path.GetFullPath` normalises
+`..`, but symbolic links are not resolved.
+
+- `VoiceprintEval` and `MeetingAnalyticsEval` resolve audio names from a corpus
+  manifest inside the manifest's directory, refusing `..` and rooted paths.
+- `TranscriptionHistory.Load` and `Delete` require `HistoryEntry.FilePath` to
+  resolve inside the history directory; `List` only returns paths it enumerated
+  there.
+- The HTTP server builds its staged upload path from a GUID plus the extension
+  of the multipart file name, reduced by `ServerApp.SafeExtension` to a dot and
+  1–9 ASCII letters or digits (`../../evil.wav` cannot steer the path).
+- `ModelStore` confines paths built from HF specs and the model catalog to the
+  model cache, resolving symbolic links component by component
+  (`Contain`, `ContainResolved`).
+
+Paths typed on the command line or picked in the file dialog are deliberately
+not confined: they are the operator's input, and rejecting `..` there would
+break legitimate use.
+
 ## What is not claimed
 
 There is no bug bounty and no third-party audit. Nothing here is claimed to be

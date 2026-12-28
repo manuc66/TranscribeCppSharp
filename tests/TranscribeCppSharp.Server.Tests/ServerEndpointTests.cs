@@ -112,6 +112,25 @@ public sealed class ServerEndpointTests
     }
 
     [Theory]
+    [InlineData("../../escaped.wav")]
+    [InlineData("..\\..\\escaped.wav")]
+    [InlineData("/tmp/escaped.wav")]
+    [InlineData("clip.wav/../../escaped")]
+    public async Task A_traversing_upload_file_name_stays_in_the_temp_directory(string fileName)
+    {
+        var backend = new FakeBackend();
+        Reply reply = await PostAsync(Options(), backend, TestServer.Form(fileName: fileName));
+
+        Assert.Equal(HttpStatusCode.OK, reply.Status);
+        string audioPath = Assert.Single(backend.Requests).AudioPath;
+        Assert.Equal(
+            Path.TrimEndingDirectorySeparator(Path.GetTempPath()),
+            Path.GetDirectoryName(audioPath));
+        Assert.StartsWith("transcribe-server-", Path.GetFileName(audioPath), StringComparison.Ordinal);
+        Assert.DoesNotContain("..", audioPath, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData("srt")]
     [InlineData("vtt")]
     public async Task Subtitle_formats_return_cues(string format)

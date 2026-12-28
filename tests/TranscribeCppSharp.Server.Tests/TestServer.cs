@@ -172,6 +172,7 @@ internal sealed class TestServer : IAsyncDisposable
         bool? diarize = null,
         bool wantWords = false,
         bool includeFile = true,
+        string fileName = "clip.wav",
         string? prompt = null,
         string? temperature = null)
     {
@@ -180,7 +181,7 @@ internal sealed class TestServer : IAsyncDisposable
         {
             var file = new ByteArrayContent(Encoding.UTF8.GetBytes("not really a wav; the fake backend never reads it"));
             file.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("audio/wav");
-            form.Add(file, "file", "clip.wav");
+            form.Add(file, "file", fileName);
         }
 
         form.Add(new StringContent(model), "model");
