@@ -137,7 +137,7 @@ internal static class Program
             var embeddings = new List<float[]>();
             foreach (string enrollment in person.Enrollment)
             {
-                string path = Path.GetFullPath(Path.Combine(baseDirectory, enrollment));
+                string path = VoiceprintEvalRunner.ResolvePath(baseDirectory, enrollment);
                 float[] pcm = TranscribeCppSharp.PcmExtensions.ReadWavToPcm(path);
                 embeddings.Add(await embedder.EmbedAsync(pcm).ConfigureAwait(false));
             }

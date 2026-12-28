@@ -11,6 +11,15 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- The tests exercise the shared containment helper compiled into this sample. -->
+    <InternalsVisibleTo Include="MeetingAnalyticsEval.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\src\Shared\ContainedPath.cs" Link="Shared\ContainedPath.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\TranscribeCppSharp.MeetingAnalytics.Voiceprint\TranscribeCppSharp.MeetingAnalytics.Voiceprint.csproj" />
   </ItemGroup>
 

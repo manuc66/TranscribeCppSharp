@@ -11,6 +11,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="..\..\src\Shared\ContainedPath.cs" Link="Shared\ContainedPath.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\TranscribeCppSharp.Voiceprint\TranscribeCppSharp.Voiceprint.csproj" />
   </ItemGroup>
 

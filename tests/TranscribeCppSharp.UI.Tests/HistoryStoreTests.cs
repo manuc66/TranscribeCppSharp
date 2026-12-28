@@ -166,6 +166,22 @@ public class HistoryStoreTests
     }
 
     [Fact]
+    public void LoadAndDeleteRefuseAnEntryOutsideTheHistoryDirectory()
+    {
+        using var directory = new HistoryDirectoryScope();
+        string outside = Path.Combine(
+            Path.GetDirectoryName(TranscriptionHistory.DirectoryPath)!, "outside.json");
+        File.WriteAllText(outside, "{}");
+        var entry = new HistoryEntry { FilePath = outside };
+
+        Assert.Throws<ArgumentException>(() => TranscriptionHistory.Load(entry));
+        Assert.Throws<ArgumentException>(() => TranscriptionHistory.Delete(entry));
+        Assert.True(File.Exists(outside));
+
+        File.Delete(outside);
+    }
+
+    [Fact]
     public void TheHistoryDirectoryIsNotSharedBetweenTwoScopes()
     {
         using var first = new HistoryDirectoryScope();

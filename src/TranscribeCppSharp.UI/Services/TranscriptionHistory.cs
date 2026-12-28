@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using TranscribeCppSharp.Models;
+using TranscribeCppSharp.SharedSource;
 using TranscribeCppSharp.UI.Models;
 using TranscribeCppSharp.Voiceprint;
 
@@ -206,7 +207,8 @@ public static class TranscriptionHistory
 
         lock (Gate)
         {
-            return Read(entry.FilePath)?.Result;
+            string path = ContainedPath.RequireUnder(DirectoryPath, entry.FilePath);
+            return Read(path)?.Result;
         }
     }
 
@@ -217,11 +219,12 @@ public static class TranscriptionHistory
 
         lock (Gate)
         {
+            string path = ContainedPath.RequireUnder(DirectoryPath, entry.FilePath);
             try
             {
-                if (File.Exists(entry.FilePath))
+                if (File.Exists(path))
                 {
-                    File.Delete(entry.FilePath);
+                    File.Delete(path);
                 }
             }
             catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)

@@ -10,6 +10,7 @@ using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
 using TranscribeCppSharp;
+using TranscribeCppSharp.SharedSource;
 using TranscribeCppSharp.Voiceprint;
 
 /// <summary>Local eval: no cloud, no diarization, no recheck, no speaker naming.</summary>
@@ -224,11 +225,12 @@ public sealed class VoiceprintEvalRunner
             evalCase.Condition);
     }
 
-    private static string ResolvePath(string baseDirectory, string path)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(path);
-        return Path.GetFullPath(Path.Combine(baseDirectory, path));
-    }
+    /// <summary>
+    /// Resolves an audio path from the manifest inside the manifest's directory,
+    /// so a corpus cannot name files elsewhere with ".." or a rooted path.
+    /// </summary>
+    internal static string ResolvePath(string baseDirectory, string path)
+        => ContainedPath.Resolve(baseDirectory, path);
 
     private static float[] ReadPcm16kMono(string path)
     {

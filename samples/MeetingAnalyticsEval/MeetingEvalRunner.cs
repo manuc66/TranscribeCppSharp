@@ -16,6 +16,7 @@ using TranscribeCppSharp;
 using TranscribeCppSharp.Interop;
 using TranscribeCppSharp.MeetingAnalytics;
 using TranscribeCppSharp.MeetingAnalytics.Voiceprint;
+using TranscribeCppSharp.SharedSource;
 using TranscribeCppSharp.Voiceprint;
 
 /// <summary>The three models one evaluation run loads, and how to record them.</summary>
@@ -165,7 +166,7 @@ public sealed class MeetingEvalRunner
         {
             cancellationToken.ThrowIfCancellationRequested();
             MeetingEvalCase meeting = corpus.Meetings[i];
-            string audio = Path.GetFullPath(Path.Combine(baseDirectory, meeting.Audio));
+            string audio = ContainedPath.Resolve(baseDirectory, meeting.Audio);
             float[] pcm = PcmExtensions.ReadWavToPcm(audio);
             TimeSpan duration = TimeSpan.FromSeconds(pcm.Length / 16000.0);
             string meetingId = $"meeting-{i + 1}-{Path.GetFileNameWithoutExtension(audio)}";
