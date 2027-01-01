@@ -131,6 +131,33 @@ public class DictationHistoryStoreTests
     }
 
     [Fact]
+    public void DeleteRemovesOnlyTheMatchingEntryAndRejectsTraversal()
+    {
+        string dir = NewDirectory();
+        try
+        {
+            var store = new DictationHistoryStore(dir);
+            DictationHistoryEntry first = store.Save(Entry(text: "one"));
+            DictationHistoryEntry second = store.Save(Entry(text: "two"));
+
+            Assert.False(store.Delete("../escape"));
+            Assert.False(store.Delete("does-not-exist"));
+            Assert.True(store.Delete(first.Id!));
+            Assert.Null(store.Get(first.Id!));
+            Assert.NotNull(store.Get(second.Id!));
+            Assert.False(store.Delete(first.Id!));
+            Assert.Single(store.List());
+        }
+        finally
+        {
+            if (Directory.Exists(dir))
+            {
+                Directory.Delete(dir, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
     public void MissingDirectoryIsAnEmptyHistory()
     {
         string dir = Path.Combine(Path.GetTempPath(), "tcs-missing-history-" + Guid.NewGuid().ToString("N"));

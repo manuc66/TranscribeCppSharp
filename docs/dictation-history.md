@@ -51,8 +51,10 @@ files over 1 MiB are refused.
 
 The file name is the entry id: local time `yyyyMMdd-HHmmss-fff`, with `-1`,
 `-2`, … suffixed when several dictations share the same millisecond. An entry
-id is never used as a path: `transcribe history show <id>` matches the file
-stem exactly while enumerating the directory.
+id is never used as a path: `transcribe history show <id>` and
+`transcribe history delete <id> --yes` match the file stem exactly while
+enumerating the directory. Deletion removes that one file permanently; the
+CLI requires `--yes` because it cannot be undone.
 
 ## `--json` output contract
 

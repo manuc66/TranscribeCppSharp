@@ -92,12 +92,13 @@ internal static partial class TranscribeCommand
 
         Local dictation history (read-only, no model needed):
 
-          transcribe history [list|search|show]
+          transcribe history [list|search|show|delete]
                          list saved dictations, search words across raw and
-                         delivered text, or show one entry by id; add
-                         --limit <n> (default 20) or --json. Stored under
-                         TranscribeCppSharp/dictation-history in the user data
-                         directory; TRANSCRIBE_DICTATION_HISTORY_DIR overrides it
+                         delivered text, show one entry by id, or delete one
+                         permanently with --yes; add --limit <n> (default 20)
+                         or --json. Stored under TranscribeCppSharp/dictation-history
+                         in the user data directory;
+                         TRANSCRIBE_DICTATION_HISTORY_DIR overrides it
         """;
 
     /// <summary>

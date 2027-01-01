@@ -123,12 +123,13 @@ Usage: transcribe <audio> [model] [options]
 
 Local dictation history (read-only, no model needed):
 
-  transcribe history [list|search|show]
+  transcribe history [list|search|show|delete]
                  list saved dictations, search words across raw and
-                 delivered text, or show one entry by id; add
-                 --limit <n> (default 20) or --json. Stored under
-                 TranscribeCppSharp/dictation-history in the user data
-                 directory; TRANSCRIBE_DICTATION_HISTORY_DIR overrides it
+                 delivered text, show one entry by id, or delete one
+                 permanently with --yes; add --limit <n> (default 20)
+                 or --json. Stored under TranscribeCppSharp/dictation-history
+                 in the user data directory;
+                 TRANSCRIBE_DICTATION_HISTORY_DIR overrides it
 ```
 
 This block is kept honest by a test: `HelpTextBlock_ShouldBeTheRealHelpText`
@@ -179,6 +180,7 @@ transcribe history                     # list, newest first, 20 entries max
 transcribe history list --limit 5 --json
 transcribe history search openai release
 transcribe history show 20270102-153000-123
+transcribe history delete 20270102-153000-123 --yes   # permanent, --yes required
 ```
 
 - `search` requires every query word (tokens are normalized by LexiSharp:

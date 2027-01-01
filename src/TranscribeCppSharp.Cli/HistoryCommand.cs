@@ -27,6 +27,10 @@ internal static class HistoryCommand
           transcribe history show <id> [--json]
               Print one dictation with its raw and delivered text.
 
+          transcribe history delete <id> --yes
+              Delete one dictation permanently. --yes is required because
+              the deletion cannot be undone.
+
           --json          print the JSON contract instead of text
           --limit <n>     maximum number of entries (positive integer,
                           default 20)
@@ -52,37 +56,7 @@ internal static class HistoryCommand
     }
 
     internal static string Preview(string? text, int maxLength = 80)
-    {
-        ArgumentOutOfRangeException.ThrowIfLessThan(maxLength, 1);
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            return string.Empty;
-        }
-
-        var builder = new StringBuilder(text.Length);
-        bool inWhitespace = false;
-        foreach (char c in text)
-        {
-            if (char.IsWhiteSpace(c))
-            {
-                if (!inWhitespace)
-                {
-                    builder.Append(' ');
-                    inWhitespace = true;
-                }
-            }
-            else
-            {
-                builder.Append(c);
-                inWhitespace = false;
-            }
-        }
-
-        string collapsed = builder.ToString().Trim();
-        return collapsed.Length <= maxLength
-            ? collapsed
-            : collapsed[..(maxLength - 1)] + "…";
-    }
+        => DictationHistoryFormat.Preview(text, maxLength);
 
     private static int RunCore(string[] args, TextWriter stdout, TextWriter stderr, DictationHistoryStore? store)
     {
@@ -103,9 +77,11 @@ internal static class HistoryCommand
                 return RunSearch(args[1..], stdout, stderr, store);
             case "show":
                 return RunShow(args[1..], stdout, stderr, store);
+            case "delete":
+                return RunDelete(args[1..], stdout, stderr, store);
             default:
                 stderr.WriteLine(
-                    $"Unknown history command '{args[0]}'. Use list, search or show (see 'transcribe history --help').");
+                    $"Unknown history command '{args[0]}'. Use list, search, show or delete (see 'transcribe history --help').");
                 return 1;
         }
     }
@@ -195,6 +171,54 @@ internal static class HistoryCommand
         }
 
         WriteShow(entry, stdout);
+        return 0;
+    }
+
+    private static int RunDelete(string[] args, TextWriter stdout, TextWriter stderr, DictationHistoryStore? store)
+    {
+        string? id = null;
+        bool yes = false;
+        foreach (string arg in args)
+        {
+            if (arg == "--yes")
+            {
+                yes = true;
+            }
+            else if (arg.StartsWith("--", StringComparison.Ordinal))
+            {
+                stderr.WriteLine($"Unknown option '{arg}'.");
+                return 1;
+            }
+            else if (id is null)
+            {
+                id = arg;
+            }
+            else
+            {
+                stderr.WriteLine($"Unexpected argument '{arg}'.");
+                return 1;
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(id))
+        {
+            stderr.WriteLine("history delete requires an entry id.");
+            return 1;
+        }
+
+        if (!yes)
+        {
+            stderr.WriteLine("history delete is permanent: pass --yes to confirm.");
+            return 1;
+        }
+
+        if (!ResolveStore(store).Delete(id))
+        {
+            stderr.WriteLine($"No history entry with id '{id}'.");
+            return 1;
+        }
+
+        stdout.WriteLine($"Deleted {id}.");
         return 0;
     }
 

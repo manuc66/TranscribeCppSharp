@@ -137,6 +137,45 @@ public sealed class DictationHistoryStore
         }
     }
 
+    /// <summary>Deletes one entry by id.</summary>
+    /// <param name="id">The entry id; never used as a path.</param>
+    /// <returns>True when the entry file was deleted; false when no entry has that id.</returns>
+    public bool Delete(string id)
+    {
+        if (string.IsNullOrWhiteSpace(id))
+        {
+            return false;
+        }
+
+        lock (gate)
+        {
+            if (!Directory.Exists(DirectoryPath))
+            {
+                return false;
+            }
+
+            foreach (string path in EnumerateDocuments())
+            {
+                if (!string.Equals(Path.GetFileNameWithoutExtension(path), id, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    File.Delete(path);
+                    return true;
+                }
+                catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+                {
+                    return false;
+                }
+            }
+
+            return false;
+        }
+    }
+
     private string[] EnumerateDocuments()
     {
         string[] files = Directory.GetFiles(DirectoryPath, "*.json");

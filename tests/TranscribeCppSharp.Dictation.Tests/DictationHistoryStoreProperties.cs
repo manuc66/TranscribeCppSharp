@@ -61,6 +61,51 @@ public class DictationHistoryStoreProperties
         }
     }
 
+    [Property(MaxTest = 25)]
+    public bool DeleteRemovesExactlyTheChosenEntry(int seed)
+    {
+        string dir = NewDirectory();
+        try
+        {
+            var store = new DictationHistoryStore(dir);
+            DateTimeOffset start = new(2027, 3, 1, 0, 0, 0, TimeSpan.Zero);
+            int count = 1 + ((seed & 0x7FFFFFFF) % 4);
+            var ids = new List<string>();
+            for (int i = 0; i < count; i++)
+            {
+                DictationHistoryEntry saved = store.Save(new DictationHistoryEntry
+                {
+                    SavedAt = start.AddMilliseconds(i),
+                    RawText = "entry" + i,
+                    DeliveredText = "entry" + i,
+                });
+                ids.Add(saved.Id!);
+            }
+
+            int chosen = ((seed >> 4) & 0x7FFFFFFF) % count;
+            string target = ids[chosen];
+            Assert.True(store.Delete(target));
+            Assert.False(store.Delete(target));
+
+            var remaining = store.List();
+            Assert.Equal(count - 1, remaining.Count);
+            Assert.DoesNotContain(remaining, e => e.Id == target);
+            foreach (string id in ids.Where(id => id != target))
+            {
+                Assert.Contains(remaining, e => e.Id == id);
+            }
+
+            return true;
+        }
+        finally
+        {
+            if (Directory.Exists(dir))
+            {
+                Directory.Delete(dir, recursive: true);
+            }
+        }
+    }
+
     [Property(MaxTest = 30)]
     public bool ListIsAlwaysOrderedNewestFirstWithUniqueIds(int seed)
     {

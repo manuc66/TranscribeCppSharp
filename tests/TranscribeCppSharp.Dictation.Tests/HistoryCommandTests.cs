@@ -121,6 +121,36 @@ public class HistoryCommandTests
     }
 
     [Fact]
+    public void DeleteRequiresConfirmationAndRemovesOnlyThatEntry()
+    {
+        var (store, newer, older) = Seed();
+        try
+        {
+            var refused = Run(store, "delete", newer.Id!);
+            Assert.Equal(1, refused.Exit);
+            Assert.Contains("--yes", refused.Err, StringComparison.Ordinal);
+            Assert.NotNull(store.Get(newer.Id!));
+
+            var deleted = Run(store, "delete", newer.Id!, "--yes");
+            Assert.Equal(0, deleted.Exit);
+            Assert.Contains(newer.Id!, deleted.Out, StringComparison.Ordinal);
+            Assert.Null(store.Get(newer.Id!));
+            Assert.NotNull(store.Get(older.Id!));
+
+            var again = Run(store, "delete", newer.Id!, "--yes");
+            Assert.Equal(1, again.Exit);
+            Assert.Contains(newer.Id!, again.Err, StringComparison.Ordinal);
+        }
+        finally
+        {
+            if (Directory.Exists(store.DirectoryPath))
+            {
+                Directory.Delete(store.DirectoryPath, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
     public void ShowUnknownIdFailsWithAnError()
     {
         var (store, _, _) = Seed();
@@ -168,6 +198,8 @@ public class HistoryCommandTests
     [InlineData("list", "--limit")]
     [InlineData("list", "--unknown")]
     [InlineData("show")]
+    [InlineData("delete")]
+    [InlineData("delete", "some-id")]
     [InlineData("unknown-command")]
     public void InvalidInvocationsFailWithAnError(string first, params string[] rest)
     {
