@@ -11,6 +11,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="TranscribeCppSharp.Dictation.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <AvaloniaResource Include="..\..\docs\assets\images\icon-128.png" Link="Assets\icon.png" />
   </ItemGroup>
 

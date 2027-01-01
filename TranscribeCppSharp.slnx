@@ -21,6 +21,7 @@
     <Project Path="generated/TranscribeCppSharp.Interop/TranscribeCppSharp.Interop.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/TranscribeCppSharp.Dictation.Tests/TranscribeCppSharp.Dictation.Tests.csproj" />
     <Project Path="tests/TranscribeCppSharp.Interop.Tests/TranscribeCppSharp.Interop.Tests.csproj" />
     <Project Path="tests/TranscribeCppSharp.MeetingAnalytics.Tests/TranscribeCppSharp.MeetingAnalytics.Tests.csproj" />
     <Project Path="tests/TranscribeCppSharp.MeetingAnalytics.Voiceprint.Tests/TranscribeCppSharp.MeetingAnalytics.Voiceprint.Tests.csproj" />
