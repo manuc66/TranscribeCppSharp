@@ -85,6 +85,43 @@ float outputs and identical integer decisions, including the `jfk.wav` run
 C runtime or architecture `MathF` transcendental functions may differ by an
 ULP, which these exact assertions would surface rather than hide.
 
+## Spike: code-vad (C# port) vs Silero VAD v6.2
+
+`spike/VadCompare/` runs the managed port and TranscribeCppSharp's existing
+`VadSession` (Silero VAD v6.2, CPU, 1 thread) on the repository WAVs and on
+silence/noise/tone, and prints speech duration, segment count, mean probability,
+frame agreement, wall time and real-time factor.
+
+```bash
+dotnet run -c Release --project experiment/code-vad-csharp/spike/VadCompare
+```
+
+Measured on this machine (Linux x86_64, .NET 10.0.403, Release; 5-run average
+after a warm-up; Silero model loaded once):
+
+| Input | code-vad | Silero v6.2 | Frame agreement |
+|---|---|---|---|
+| `jfk.wav` (11.00 s) | 7.61 s speech, 6 segments, 48.8 ms/run (RTF 0.0044) | 7.89 s segments (7.49 s at p>=0.5), 4 segments, 16.3 ms/run (RTF 0.0015) | 95.0% |
+| `disfluent.wav` (7.91 s) | 2.32 s speech, 4 segments, 23.4 ms/run (RTF 0.0030) | 6.63 s segments (5.95 s at p>=0.5), 7 segments, 11.7 ms/run (RTF 0.0015) | 54.4% |
+| silence 2 s | 0.00 s speech, 5.0 ms/run (RTF 0.0025) | 0.00 s, 3.1 ms/run | 100% |
+| white noise 2 s | 0.00 s speech, 5.7 ms/run (RTF 0.0029) | 0.00 s, 3.5 ms/run | 100% |
+| 440 Hz tone 2 s | 0.11 s speech (5.5%), 1 segment | 0.00 s, 0 segments | 94.5% |
+
+What this shows, stated without overreach:
+
+- Both detect silence and white noise as non-speech, and both are far faster
+  than real time.
+- On `jfk.wav`, durations and decisions are close (95% frame agreement), but
+  code-vad is not identical: 6 segments vs 4.
+- On `disfluent.wav`, the two disagree strongly: code-vad flags only 2.3 s of
+  7.9 s as speech where Silero flags 6.6 s. The C port was verified bit-exact
+  against upstream C, so this is upstream code-vad behaviour on this file, not
+  a port bug — but it is a real reason to investigate before replacing Silero.
+- The managed port allocates per frame and is roughly 2.5–3x slower than
+  Silero's native C path here (48.8 vs 16.3 ms on the 11 s sample); still
+  ~230x faster than real time on this CPU.
+- No accuracy claim is made from two WAVs; this is a smoke comparison only.
+
 ## Known differences and limits
 
 - The C# port uses managed arrays/classes and allocates small temporary objects
