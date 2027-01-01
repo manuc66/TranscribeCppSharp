@@ -24,7 +24,8 @@ public class DictationConfigTests
           ],
           "apps": [
             { "appId": "code", "replacements": [ { "from": "TODO", "to": "TODO:" } ] }
-          ]
+          ],
+          "vocabulary": [ "OpenAI", "Manu", "  DeepSeek  " ]
         }
         """;
 
@@ -32,6 +33,7 @@ public class DictationConfigTests
         Assert.Null(error);
         Assert.Equal(1, config.Version);
         Assert.Equal(new CleanupOptions(true, true, true, false), config.Cleanup);
+        Assert.Equal(["OpenAI", "Manu", "DeepSeek"], config.Vocabulary);
         Assert.Equal(2, config.Replacements.Count);
         Assert.Equal(new ReplacementRule("open ai", "OpenAI", false, false), config.Replacements[0]);
         Assert.True(config.Replacements[1].Regex);
@@ -49,6 +51,7 @@ public class DictationConfigTests
         Assert.Equal(new CleanupOptions(), config.Cleanup);
         Assert.Empty(config.Replacements);
         Assert.Empty(config.Apps);
+        Assert.Empty(config.Vocabulary);
     }
 
     [Fact]
@@ -83,6 +86,10 @@ public class DictationConfigTests
     [InlineData("""{"apps": [{"appId": "", "replacements": []}]}""")]
     [InlineData("""{"apps": [{"appId": "code"}, {"appId": "CODE", "replacements": []}]}""")]
     [InlineData("""{"apps": [{"appId": "code", "unknown": 1}]}""")]
+    [InlineData("""{"vocabulary": "not-an-array"}""")]
+    [InlineData("""{"vocabulary": [1]}""")]
+    [InlineData("""{"vocabulary": [""]}""")]
+    [InlineData("""{"vocabulary": ["   "]}""")]
     public void InvalidConfigIsRejectedWithAnError(string json)
     {
         Assert.False(DictationConfigLoader.TryParse(json, out _, out string? error));

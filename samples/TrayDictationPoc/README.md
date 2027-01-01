@@ -110,7 +110,8 @@ an app id is supplied. Everything is deterministic (no network, no scripts).
   ],
   "apps": [
     { "appId": "code", "replacements": [ { "from": "TODO", "to": "TODO:" } ] }
-  ]
+  ],
+  "vocabulary": [ "OpenAI", "Manu" ]
 }
 ```
 
@@ -128,10 +129,20 @@ Rules and limits, stated plainly:
   config is used instead.
 - A regex has a 1 s timeout; if a replacement times out or throws, the original
   text is delivered and the status reports the pipeline error.
-- App rules are matched case-insensitively on `appId`. The config is validated
-  and the pipeline applies them when given an app id, but **the tray app does
-  not detect the focused application yet**, so app rules are currently inert
-  there (they are not silently reported as applied).
+- App rules are matched case-insensitively on `appId`. The focused application
+  is read **after** dictation (before delivery): on Windows from the foreground
+  window's process name (`GetForegroundWindow` + `ProcessName`), on X11 from
+  `xdotool getactivewindow getwindowclassname`. **Wayland exposes no standard
+  focused-application API**, and X11 without `xdotool` cannot read it either;
+  when app rules are configured but no detector is available, a startup status
+  says so and the rules are not applied (they are not silently reported as
+  applied).
+- `vocabulary` terms are trimmed; blank terms are rejected at load time. They
+  are passed to the model only when `model.Supports(FeatureVocabulary)` is
+  true; otherwise no terms are passed and a status says the model ignores the
+  vocabulary. Support is model-dependent (upstream gates it with
+  `TRANSCRIBE_FEATURE_VOCABULARY`); the real effect on transcription is not
+  verified in this repository.
 
 ## What is verified
 
@@ -141,7 +152,8 @@ Rules and limits, stated plainly:
   shortcut chord parsing and X11 keysym mapping, X11 modifier masks and event
   layout constants, hold-mode fallback, paste-backend selection, paste delivery
   and clipboard fallback, CLI option parsing, injector argument builders and
-  missing-tool failures.
+  missing-tool failures, text pipeline identity/cleanup idempotence/replacement
+  and app-rule scoping, config parsing/validation and config path resolution.
 - Portal sequence on KDE Wayland 1.21+ (from the earlier POC run): `Register`,
   `CreateSession` with both `handle_token` and `session_handle_token`,
   `BindShortcuts` returning response 0, and the tray reporting

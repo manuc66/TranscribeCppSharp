@@ -23,7 +23,8 @@ public sealed class DictationEngine(Model model)
         int utteranceSeconds,
         CancellationToken cancellationToken,
         Action<string>? onUpdate = null,
-        Action<float>? onLevel = null)
+        Action<float>? onLevel = null,
+        IReadOnlyList<string>? vocabulary = null)
     {
         ArgumentNullException.ThrowIfNull(model);
 
@@ -32,8 +33,11 @@ public sealed class DictationEngine(Model model)
         using var microphone = new MicrophoneCapture();
         var rotation = new UtteranceRotation(utteranceSeconds);
         string lastNonEmpty = string.Empty;
+        Action<RunParamsBuilder>? runConfig = vocabulary is { Count: > 0 }
+            ? rp => rp.WithVocabulary(vocabulary)
+            : null;
 
-        stream.Begin(null, sp => sp.WithCommitPolicy(commitPolicy));
+        stream.Begin(runConfig, sp => sp.WithCommitPolicy(commitPolicy));
         microphone.Start();
 
         try
@@ -69,7 +73,7 @@ public sealed class DictationEngine(Model model)
                     stream.Complete();
                     rotation.Close(stream.GetCurrentText().CommittedText);
                     stream.Reset();
-                    stream.Begin(null, sp => sp.WithCommitPolicy(commitPolicy));
+                    stream.Begin(runConfig, sp => sp.WithCommitPolicy(commitPolicy));
                 }
 
                 try

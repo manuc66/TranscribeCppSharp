@@ -42,6 +42,7 @@ internal static class DictationConfigLoader
             var replacements = new List<ReplacementRule>();
             var apps = new List<AppRuleSet>();
             var appIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var vocabulary = new List<string>();
 
             foreach (JsonProperty property in root.EnumerateObject())
             {
@@ -82,13 +83,23 @@ internal static class DictationConfigLoader
                         }
 
                         break;
+                    case "vocabulary":
+                        if (!TryParseVocabulary(property.Value, vocabulary, out error))
+                        {
+                            return false;
+                        }
+
+                        break;
                     default:
                         error = $"Unknown config property '{property.Name}'.";
                         return false;
                 }
             }
 
-            config = new TextPipelineConfig(version, cleanup, replacements, apps);
+            config = new TextPipelineConfig(version, cleanup, replacements, apps)
+            {
+                Vocabulary = vocabulary,
+            };
             return true;
         }
         catch (JsonException ex)
@@ -374,6 +385,39 @@ internal static class DictationConfigLoader
             }
 
             apps.Add(new AppRuleSet(appId, replacements));
+            index++;
+        }
+
+        return true;
+    }
+
+    private static bool TryParseVocabulary(JsonElement element, List<string> vocabulary, out string? error)
+    {
+        error = null;
+
+        if (element.ValueKind != JsonValueKind.Array)
+        {
+            error = "'vocabulary' must be an array of strings.";
+            return false;
+        }
+
+        int index = 0;
+        foreach (JsonElement item in element.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.String)
+            {
+                error = $"vocabulary[{index}] must be a string.";
+                return false;
+            }
+
+            string? term = item.GetString()?.Trim();
+            if (string.IsNullOrWhiteSpace(term))
+            {
+                error = $"vocabulary[{index}] must not be empty.";
+                return false;
+            }
+
+            vocabulary.Add(term);
             index++;
         }
 

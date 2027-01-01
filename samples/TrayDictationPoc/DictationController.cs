@@ -21,11 +21,13 @@ internal sealed class DictationController : IDisposable
     private readonly IGlobalShortcut _shortcut;
     private readonly DictationOutput _output;
     private readonly TextPipeline _pipeline;
+    private readonly IFocusedAppProvider? _focusProvider;
     private readonly TriggerStateMachine _trigger;
     private readonly object _stateLock = new();
     private readonly SemaphoreSlim _gate = new(1, 1);
     private Model? _model;
     private CancellationTokenSource? _cts;
+    private IReadOnlyList<string> _vocabularyTerms = [];
     private bool _disposed;
 
     public DictationController(
@@ -47,7 +49,19 @@ internal sealed class DictationController : IDisposable
         _shortcut.StatusChanged += status;
         _output = DictationOutput.Create(options.AutoPaste);
         _pipeline = TextPipeline.FromFile(options.ConfigPath, out string? configWarning);
-        ConfigWarning = configWarning;
+        var warnings = new List<string>();
+        if (configWarning is not null)
+        {
+            warnings.Add(configWarning);
+        }
+
+        _focusProvider = FocusedAppDetector.Create(_pipeline.Config.Apps.Count > 0, out string? focusWarning);
+        if (focusWarning is not null)
+        {
+            warnings.Add(focusWarning);
+        }
+
+        StartupWarnings = warnings;
         ShortcutMode effective = ShortcutSelection.EffectiveMode(options.Mode, _shortcut.SupportsRelease);
         _trigger = new TriggerStateMachine(effective);
         string? fallback = ShortcutSelection.FallbackMessage(options.Mode, _shortcut.SupportsRelease);
@@ -60,8 +74,8 @@ internal sealed class DictationController : IDisposable
     public string ShortcutDescription
         => $"{_shortcut.Description} — {(_trigger.Mode == ShortcutMode.Hold ? "hold to talk" : "toggle")}";
 
-    /// <summary>Config load/validation problem reported once at startup, or null.</summary>
-    public string? ConfigWarning { get; }
+    /// <summary>Config and focused-app limitations reported once at startup.</summary>
+    public IReadOnlyList<string> StartupWarnings { get; }
 
     public async Task StartAsync()
     {
@@ -186,6 +200,14 @@ internal sealed class DictationController : IDisposable
                         p.WithBackend(BackendRequest.BackendCpu);
                     }
                 });
+                VocabularyPlan vocabularyPlan = VocabularyPolicy.Decide(
+                    _pipeline.Config.Vocabulary,
+                    _model.Supports(Feature.FeatureVocabulary));
+                _vocabularyTerms = vocabularyPlan.Terms;
+                if (vocabularyPlan.Warning is not null)
+                {
+                    _status(vocabularyPlan.Warning);
+                }
             }
 
             _status(_trigger.Mode == ShortcutMode.Hold
@@ -201,14 +223,16 @@ internal sealed class DictationController : IDisposable
                     StreamCommitPolicy.StreamCommitStablePrefix,
                     _utteranceSeconds,
                     cts.Token,
-                    onLevel: level => _uiState?.Invoke(DictationUiState.Listening, level)).ConfigureAwait(false);
+                    onLevel: level => _uiState?.Invoke(DictationUiState.Listening, level),
+                    vocabulary: _vocabularyTerms).ConfigureAwait(false);
             }
             finally
             {
                 _uiState?.Invoke(DictationUiState.Processing, 0f);
             }
 
-            TextPipelineResult processed = _pipeline.Run(text, new TextPipelineContext(null));
+            string? appId = _focusProvider?.GetFocusedAppId();
+            TextPipelineResult processed = _pipeline.Run(text, new TextPipelineContext(appId));
             OutputResult result = _output.Deliver(processed.Text);
             string status = processed.Success
                 ? result.Status

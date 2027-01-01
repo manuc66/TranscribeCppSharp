@@ -24,6 +24,9 @@ internal sealed record TextPipelineConfig(
     IReadOnlyList<AppRuleSet> Apps)
 {
     internal static readonly TextPipelineConfig Default = new(1, new CleanupOptions(), [], []);
+
+    /// <summary>Custom terms for models that support <c>FeatureVocabulary</c>.</summary>
+    internal IReadOnlyList<string> Vocabulary { get; init; } = [];
 }
 
 /// <summary>Per-dictation context; <see cref="AppId"/> is null when unknown.</summary>
@@ -66,6 +69,8 @@ internal sealed class TextPipeline
             }
         }
     }
+
+    internal TextPipelineConfig Config => _config;
 
     internal static TextPipeline FromFile(string? explicitPath, out string? warning)
     {
