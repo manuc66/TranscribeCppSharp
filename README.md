@@ -218,6 +218,13 @@ Stated plainly, so nothing is implied — and per-feature maturity (stable, prev
 or prototype) is tracked in [Maturity status](docs/status.md). Each item has its
 own page with the detail.
 
+- **Speech-to-text scope, not a general audio toolkit.** This project wraps
+  transcribe.cpp for speech-to-text (GGUF models). It does not include
+  text-to-speech, keyword/wake-word spotting, speech enhancement or source
+  separation, and it has no mobile or WebAssembly target. Features such as
+  diarization or punctuation are available only when the loaded model and the
+  upstream library expose them ([Model Capabilities](#model-capabilities),
+  [Diarization](docs/diarization.md)).
 - **The library is not thread-safe.** At most one run per model at a time, across *all* of
   that model's sessions; parallel workers each need their own `Model`. This is an upstream
   0.x limitation, not one this wrapper imposes
