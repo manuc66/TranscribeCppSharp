@@ -28,14 +28,15 @@ already understood.
 which run xUnit v2. The UI project is xUnit v3 and cannot mix with
 `FsCheck.Xunit`'s xUnit v2 dependency, so its property test
 (`StreamingPauseProperties.cs`) uses core FsCheck through its fluent API inside
-`[Fact]` methods. It checks the streaming block-pause detector: boundaries follow
-the configured silence for arbitrary chunk sequences and durations, any split of
-exactly the configured silence counts as a pause, and a zero or negative pause
-never reports one. The split property found the rounding counterexample
-(5334 + 5333 + 5333 samples at 16 kHz is one second but summed as doubles it is
-0.9999999999999999 s) that the detector now pins in samples. Properties currently
-cover the pure managed code that sits between the native boundary and the front
-ends:
+`[Fact]` methods. It checks the streaming block-pause detector: a pause is
+detected over stationary or fluctuating background noise above the old fixed
+threshold, boundaries follow the configured silence for arbitrary chunk
+sequences and durations, any split of exactly the configured silence counts as a
+pause, and a zero or negative pause never reports one. The split property found
+the rounding counterexample (5334 + 5333 + 5333 samples at 16 kHz is one second
+but summed as doubles it is 0.9999999999999999 s) that the detector now pins in
+samples. Properties currently cover the pure managed code that sits between the
+native boundary and the front ends:
 
 - `WindowPlannerProperties.cs` — any accepted plan covers the audio, never
   stalls, keeps the tail longer than the overlap, and does not overflow on a huge

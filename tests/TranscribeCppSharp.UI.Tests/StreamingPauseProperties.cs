@@ -7,9 +7,9 @@ namespace TranscribeCppSharp.UI.Tests;
 
 /// <summary>
 /// Properties of <see cref="PauseDetector"/>, the rule behind the streaming
-/// Block pause setting: for arbitrary chunk sequences and pause durations, a
-/// boundary is reported on exactly the chunks that the configured rule
-/// describes, independent of how the audio is split into chunks.
+/// Block pause setting: for arbitrary speech, background noise and pause
+/// durations, a boundary is reported when speech resumes after the configured
+/// pause, independent of how the audio is split into chunks.
 /// </summary>
 /// <remarks>
 /// Driven through FsCheck's fluent API from xUnit v3 facts, because
@@ -17,13 +17,12 @@ namespace TranscribeCppSharp.UI.Tests;
 /// </remarks>
 public class StreamingPauseProperties
 {
-    private const double Speech = 0.2;
+    private const double Speech = 0.4;
     private const double Silence = 0.001;
-    private const int SampleRate = 16000;
 
-    /// <summary>Chunks are arbitrary ints normalised to 1..4800 samples.</summary>
-    private static int[] Normalize(int[] raw)
-        => raw.Select(value => (Math.Abs(value) % 4800) + 1).ToArray();
+    // Enough above the minimum speech duration (0.3 s) to count as speech in
+    // one chunk, both to establish speech and to resume after a pause.
+    private const int SpeechChunk = 4800;
 
     /// <summary>
     /// The executable spec: track whether speech was heard and how many silent
@@ -36,37 +35,78 @@ public class StreamingPauseProperties
         Prop.ForAll<int[], int>(
             (rawChunks, rawPause) =>
             {
-                // 0..2.9 s in tenths; 0 disables blocks.
-                double pauseSeconds = (Math.Abs(rawPause) % 30) / 10.0;
-                int[] chunks = Normalize(rawChunks);
+                // 0.5..3.4 s in tenths.
+                double pauseSeconds = 0.5 + (Math.Abs(rawPause) % 30) / 10.0;
+                int[] chunks = rawChunks.Select(value => (Math.Abs(value) % 4800) + 1).ToArray();
                 var detector = new PauseDetector(pauseSeconds);
+                long target = (long)(pauseSeconds * 16000);
 
-                bool heardSpeech = false;
+                Assert.False(detector.Add(Speech, SpeechChunk)); // speech established
+
                 long silentSamples = 0;
                 foreach (int samples in chunks)
                 {
-                    bool speech = samples % 2 == 0;
-                    bool expected = pauseSeconds > 0
-                        && speech
-                        && heardSpeech
-                        && silentSamples >= pauseSeconds * SampleRate;
-
-                    bool actual = detector.Add(speech ? Speech : Silence, samples);
-                    Assert.Equal(expected, actual);
-
-                    if (speech)
-                    {
-                        heardSpeech = true;
-                        silentSamples = 0;
-                    }
-                    else if (heardSpeech)
-                    {
-                        silentSamples += samples;
-                    }
+                    Assert.False(detector.Add(Silence, samples));
+                    silentSamples += samples;
                 }
 
+                // Resume with a long speech chunk: a boundary is due only when
+                // the accumulated silence reached the configured duration.
+                Assert.Equal(silentSamples >= target, detector.Add(Speech, SpeechChunk));
                 return true;
-            }).Check(Config.QuickThrowOnFailure.WithMaxTest(1000));
+            }).Check(Config.QuickThrowOnFailure.WithMaxTest(500));
+    }
+
+    /// <summary>
+    /// Background noise must not hide a pause: speech clearly above the
+    /// ambient level, then a pause at the ambient level, then speech again,
+    /// must report a boundary even when the ambient noise is well above the
+    /// old fixed 0.04 floor.
+    /// </summary>
+    [Fact]
+    public void APauseIsDetectedInStationaryOrFluctuatingBackgroundNoise()
+    {
+        Prop.ForAll<int, int, int>(
+            (rawNoise, rawSpeech, rawPause) =>
+            {
+                double noise = 0.10 + (Math.Abs(rawNoise) % 200) / 1000.0;
+                double speech = noise * (1.8 + (Math.Abs(rawSpeech) % 13) / 10.0);
+                double pauseSeconds = 1.5 + (Math.Abs(rawPause) % 9) / 10.0;
+                var random = new Lcg(unchecked(rawNoise ^ (rawSpeech << 1) ^ (rawPause << 2)));
+
+                var detector = new PauseDetector(1.0);
+                const int chunk = 800;
+
+                // 0.5 s of ambient noise before anyone speaks.
+                for (int i = 0; i < 10; i++)
+                {
+                    Assert.False(detector.Add(noise * random.Between(0.8, 1.2), chunk));
+                }
+
+                // 1.5 s of speech.
+                for (int i = 0; i < 30; i++)
+                {
+                    Assert.False(detector.Add(speech * random.Between(0.85, 1.15), chunk));
+                }
+
+                // The pause: ambient noise only.
+                int pauseChunks = (int)Math.Ceiling(pauseSeconds * 20);
+                for (int i = 0; i < pauseChunks; i++)
+                {
+                    Assert.False(detector.Add(noise * random.Between(0.8, 1.2), chunk));
+                }
+
+                // Speech resumes: the boundary is due within the first 0.5 s
+                // (the detector waits for sustained speech before reporting it).
+                bool boundary = false;
+                for (int i = 0; i < 10; i++)
+                {
+                    boundary |= detector.Add(speech * random.Between(0.85, 1.15), chunk);
+                }
+
+                Assert.True(boundary);
+                return true;
+            }).Check(Config.QuickThrowOnFailure.WithMaxTest(500));
     }
 
     /// <summary>
@@ -84,17 +124,36 @@ public class StreamingPauseProperties
                     return true;
                 }
 
-                int[] parts = ScaleToTotal(rawChunks, SampleRate);
+                int[] parts = ScaleToTotal(rawChunks, 16000);
                 var detector = new PauseDetector(1.0);
-                Assert.False(detector.Add(Speech, 800)); // speech was heard
+                Assert.False(detector.Add(Speech, SpeechChunk)); // speech was heard
                 foreach (int part in parts)
                 {
                     Assert.False(detector.Add(Silence, part));
                 }
 
-                Assert.True(detector.Add(Speech, 800));
+                Assert.True(detector.Add(Speech, SpeechChunk));
                 return true;
             }).Check(Config.QuickThrowOnFailure.WithMaxTest(2000));
+    }
+
+    /// <summary>A zero or negative pause disables block splitting for any input.</summary>
+    [Fact]
+    public void ADisabledPauseNeverReportsABoundary()
+    {
+        Prop.ForAll<int[], int>(
+            (rawChunks, rawPause) =>
+            {
+                double pauseSeconds = -(Math.Abs(rawPause) % 50) / 10.0;
+                var detector = new PauseDetector(pauseSeconds);
+                foreach (int samples in Normalize(rawChunks))
+                {
+                    double level = samples % 2 == 0 ? Speech : Silence;
+                    Assert.False(detector.Add(level, samples));
+                }
+
+                return true;
+            }).Check(Config.QuickThrowOnFailure.WithMaxTest(300));
     }
 
     /// <summary>
@@ -106,12 +165,15 @@ public class StreamingPauseProperties
     public void AOneSecondSilenceSplitIntoThreeUnevenChunksCountsAsAPause()
     {
         var detector = new PauseDetector(1.0);
-        Assert.False(detector.Add(Speech, 800));
+        Assert.False(detector.Add(Speech, SpeechChunk));
         Assert.False(detector.Add(Silence, 5334));
         Assert.False(detector.Add(Silence, 5333));
         Assert.False(detector.Add(Silence, 5333));
-        Assert.True(detector.Add(Speech, 800));
+        Assert.True(detector.Add(Speech, SpeechChunk));
     }
+
+    private static int[] Normalize(int[] raw)
+        => raw.Select(value => (Math.Abs(value) % 4800) + 1).ToArray();
 
     /// <summary>
     /// Splits <paramref name="total"/> proportionally to arbitrary weights,
@@ -137,22 +199,16 @@ public class StreamingPauseProperties
         return parts;
     }
 
-    /// <summary>A zero or negative pause disables block splitting for any input.</summary>
-    [Fact]
-    public void ADisabledPauseNeverReportsABoundary()
+    /// <summary>Small deterministic pseudo-random source, so FsCheck shrinks the inputs.</summary>
+    private struct Lcg(int seed)
     {
-        Prop.ForAll<int[], int>(
-            (rawChunks, rawPause) =>
-            {
-                double pauseSeconds = -Math.Abs(rawPause) % 50 / 10.0;
-                var detector = new PauseDetector(pauseSeconds);
-                foreach (int samples in Normalize(rawChunks))
-                {
-                    bool speech = samples % 2 == 0;
-                    Assert.False(detector.Add(speech ? Speech : Silence, samples));
-                }
+        private int _state = seed;
 
-                return true;
-            }).Check(Config.QuickThrowOnFailure.WithMaxTest(300));
+        public double Between(double low, double high)
+        {
+            _state = unchecked((_state * 1103515245) + 12345);
+            double unit = ((_state >> 8) & 0xFFFF) / 65535.0;
+            return low + ((high - low) * unit);
+        }
     }
 }

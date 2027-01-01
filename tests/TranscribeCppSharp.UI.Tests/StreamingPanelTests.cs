@@ -264,51 +264,98 @@ public class StreamingPanelTests
         Assert.NotEmpty(block.SelectedText);
     }
 
+    // 0.3 s of audio: above PauseDetector.MinSpeechSeconds so one chunk
+    // establishes speech or resumes it after a pause.
+    private const int SpeechChunkSamples = 4800;
+
     [Fact]
     public void APauseIsSpeechThenTheConfiguredSilenceThenSpeech()
     {
         var detector = new PauseDetector(1.0);
         Assert.False(detector.Add(0.001, 800)); // silence before any speech
-        Assert.False(detector.Add(0.2, 800));   // speech
+        Assert.False(detector.Add(0.4, SpeechChunkSamples)); // speech
         for (int i = 0; i < 19; i++)
         {
             Assert.False(detector.Add(0.001, 800)); // 0.95 s: too short
         }
 
-        Assert.False(detector.Add(0.2, 800));
+        Assert.False(detector.Add(0.4, SpeechChunkSamples));
         for (int i = 0; i < 21; i++)
         {
             Assert.False(detector.Add(0.001, 800)); // 1.05 s: a pause
         }
 
-        Assert.True(detector.Add(0.2, 800));
-        Assert.False(detector.Add(0.2, 800)); // once, on the resuming chunk
+        Assert.True(detector.Add(0.4, SpeechChunkSamples));
+        Assert.False(detector.Add(0.4, SpeechChunkSamples)); // once, on the resuming chunk
 
         // The threshold is the configured duration, not the default.
         var longer = new PauseDetector(2.0);
-        longer.Add(0.2, 800);
+        longer.Add(0.4, SpeechChunkSamples);
         for (int i = 0; i < 21; i++)
         {
             longer.Add(0.001, 800); // 1.05 s, below 2 s
         }
 
-        Assert.False(longer.Add(0.2, 800));
+        Assert.False(longer.Add(0.4, SpeechChunkSamples));
         for (int i = 0; i < 41; i++)
         {
             longer.Add(0.001, 800); // 2.05 s
         }
 
-        Assert.True(longer.Add(0.2, 800));
+        Assert.True(longer.Add(0.4, SpeechChunkSamples));
 
         // Zero disables block splitting altogether.
         var off = new PauseDetector(0);
-        off.Add(0.2, 800);
+        off.Add(0.4, SpeechChunkSamples);
         for (int i = 0; i < 100; i++)
         {
             off.Add(0.001, 800);
         }
 
-        Assert.False(off.Add(0.2, 800));
+        Assert.False(off.Add(0.4, SpeechChunkSamples));
+    }
+
+    [Fact]
+    public void ASpeechLevelPauseIsDetectedOverFluctuatingBackgroundNoise()
+    {
+        var detector = new PauseDetector(1.0);
+        for (int i = 0; i < 10; i++)
+        {
+            detector.Add(i % 2 == 0 ? 0.13 : 0.17, 800); // ambient noise
+        }
+
+        for (int i = 0; i < 30; i++)
+        {
+            Assert.False(detector.Add(i % 2 == 0 ? 0.38 : 0.42, 800)); // speech
+        }
+
+        for (int i = 0; i < 40; i++)
+        {
+            Assert.False(detector.Add(i % 2 == 0 ? 0.13 : 0.17, 800)); // 2 s pause in noise
+        }
+
+        bool boundary = false;
+        for (int i = 0; i < 10; i++)
+        {
+            boundary |= detector.Add(i % 2 == 0 ? 0.38 : 0.42, 800);
+        }
+
+        Assert.True(boundary);
+    }
+
+    [Fact]
+    public void AShortNoiseBlipInsideAPauseDoesNotEndIt()
+    {
+        var detector = new PauseDetector(1.0);
+        Assert.False(detector.Add(0.4, SpeechChunkSamples));
+        for (int i = 0; i < 30; i++)
+        {
+            Assert.False(detector.Add(0.001, 800)); // 1.5 s pause
+        }
+
+        Assert.False(detector.Add(0.4, 800)); // 50 ms blip, below MinSpeechSeconds
+        Assert.False(detector.Add(0.001, 800));
+        Assert.True(detector.Add(0.4, SpeechChunkSamples));
     }
 
     [AvaloniaFact]
