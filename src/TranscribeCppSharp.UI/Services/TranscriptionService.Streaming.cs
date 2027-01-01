@@ -24,7 +24,7 @@ public partial class TranscriptionService
     {
         var model = LoadModel(modelPath, options.BackendRequest, options.Device);
 
-        var pauses = new PauseDetector();
+        var pauses = new PauseDetector(options.BlockPauseSeconds);
 
         try
         {

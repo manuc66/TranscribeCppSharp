@@ -436,11 +436,12 @@ model calls a segment final (later but steadier text), and `Stable Prefix` commi
 prefix has stopped changing (sooner text that can still be revised). The Stable Prefix
 agreement count is how many unchanged passes a prefix needs before it is committed.
 
-Commit policy, stable-prefix agreement, utterance length and the family extensions live in
-the collapsible **Options** group so the transcript keeps the room. The group is collapsed by
-default and its header summarises what is in effect (`Options — commit: Auto · utterance:
-30 s`, plus a note when any family extension is set). Settings in a header are read
-directly from the view model, so the summary cannot disagree with the controls.
+Commit policy, stable-prefix agreement, utterance length, block pause and the family
+extensions live in the collapsible **Options** group so the transcript keeps the room. The
+group is collapsed by default and its header summarises what is in effect (`Options — commit:
+Auto · utterance: 30 s · block pause: 1 s`, with `off` for a zero pause and a note when any
+family extension is set). Settings in a header are read directly from the view model, so the
+summary cannot disagree with the controls.
 
 The transcript is selectable: drag for a range, double-click for a word, and the right-click
 Copy item or Ctrl+C copies the selection. The text control fills the card's viewport height, so
@@ -457,8 +458,9 @@ when **all** of these hold, in this order:
 1. the service has fed at least one chunk whose input level reached the silence threshold
    (0.04 on the meter's 0..1 display scale, i.e. RMS 0.0016), so silence before any speech
    never starts a block;
-2. the input level then stayed below that threshold for at least one second of captured audio
-   (chunks are the reads the capture loop takes, about 50 ms each);
+2. the input level then stayed below that threshold for at least the configured **Block pause
+   (s)** (default 1 s; 0 disables block splitting) of captured audio — chunks are the reads the
+   capture loop takes, about 50 ms each;
 3. a later chunk reached the threshold again — the boundary is recorded on that resuming chunk,
    not when the silence begins;
 4. the committed text at that update is longer than the start of the previous block. If the

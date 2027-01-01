@@ -16,6 +16,13 @@ public class StreamOptions
     /// </summary>
     public int UtteranceSeconds { get; set; } = 30;
 
+    /// <summary>
+    /// Seconds of silence after speech that start a new transcript block when
+    /// speech resumes. 0 or less disables block splitting, so the whole run
+    /// stays one block.
+    /// </summary>
+    public double BlockPauseSeconds { get; set; } = 1.0;
+
     // Streaming extensions
     public uint? StablePrefixAgreement { get; set; }
     public int? MoonshineMinDecodeIntervalMs { get; set; }

@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using TranscribeCppSharp.Interop;
@@ -117,6 +118,13 @@ public partial class StreamingViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private int _utteranceSeconds = 30;
 
+    /// <summary>
+    /// Seconds of silence after speech that start a new block when speech
+    /// resumes. 0 disables block splitting, leaving one block for the run.
+    /// </summary>
+    [ObservableProperty]
+    private double _blockPauseSeconds = 1;
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasAnyStreamingExtension))]
     private int? _moonshineMinDecodeIntervalMs;
@@ -197,8 +205,11 @@ public partial class StreamingViewModel : ObservableObject, IDisposable
                 StreamCommitPolicy.StreamCommitStablePrefix => "Stable Prefix",
                 _ => "Auto",
             };
+            string pause = BlockPauseSeconds <= 0
+                ? "off"
+                : BlockPauseSeconds.ToString("0.###", CultureInfo.InvariantCulture) + " s";
             string extensions = HasAnyStreamingExtension ? " · family extensions set" : string.Empty;
-            return $"Options — commit: {policy} · utterance: {UtteranceSeconds} s{extensions}";
+            return $"Options — commit: {policy} · utterance: {UtteranceSeconds} s · block pause: {pause}{extensions}";
         }
     }
 
@@ -391,6 +402,9 @@ public partial class StreamingViewModel : ObservableObject, IDisposable
     partial void OnUtteranceSecondsChanged(int value)
         => OnPropertyChanged(nameof(OptionsSummary));
 
+    partial void OnBlockPauseSecondsChanged(double value)
+        => OnPropertyChanged(nameof(OptionsSummary));
+
     // Any change to the visible committed text re-splits it into blocks, so a
     // pause boundary and the text it splits are never applied out of step.
     partial void OnCommittedTextChanged(string value) => RefreshBlocks();
@@ -566,6 +580,7 @@ public partial class StreamingViewModel : ObservableObject, IDisposable
                 CommitPolicy = SelectedCommitPolicy,
                 StablePrefixAgreement = (uint?)StablePrefixAgreement,
                 UtteranceSeconds = UtteranceSeconds,
+                BlockPauseSeconds = BlockPauseSeconds,
                 MoonshineMinDecodeIntervalMs = MoonshineMinDecodeIntervalMs,
                 ParakeetAttContextRight = ParakeetAttContextRight,
                 ParakeetLeftMs = ParakeetLeftMs,

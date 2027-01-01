@@ -146,17 +146,20 @@ public class StreamingPanelTests
 
         var options = Assert.IsType<Expander>(WithId(view, "streaming-options"));
         Assert.False(options.IsExpanded);
-        Assert.Equal("Options — commit: Auto · utterance: 30 s", viewModel.OptionsSummary);
+        Assert.Equal("Options — commit: Auto · utterance: 30 s · block pause: 1 s", viewModel.OptionsSummary);
 
         viewModel.SelectedCommitPolicy = StreamCommitPolicy.StreamCommitStablePrefix;
         viewModel.UtteranceSeconds = 10;
+        viewModel.BlockPauseSeconds = 2.5;
         viewModel.MoonshineMinDecodeIntervalMs = 100;
         Assert.Equal(
-            "Options — commit: Stable Prefix · utterance: 10 s · family extensions set",
+            "Options — commit: Stable Prefix · utterance: 10 s · block pause: 2.5 s · family extensions set",
             viewModel.OptionsSummary);
 
+        viewModel.BlockPauseSeconds = 0;
+        Assert.Contains("block pause: off", viewModel.OptionsSummary, StringComparison.Ordinal);
         viewModel.ResetExtensionsCommand.Execute(null);
-        Assert.Equal("Options — commit: Stable Prefix · utterance: 10 s", viewModel.OptionsSummary);
+        Assert.DoesNotContain("family extensions", viewModel.OptionsSummary, StringComparison.Ordinal);
     }
 
     [AvaloniaFact]
@@ -198,6 +201,7 @@ public class StreamingPanelTests
             new StreamUpdate { CommittedText = "first block second block", IsFinal = true },
         ], gateAfter: -1);
         var viewModel = ViewModel(service);
+        viewModel.BlockPauseSeconds = 2.5;
         var view = new StreamingView { DataContext = viewModel };
         var window = new Window { Content = view, Width = 1100, Height = 900 };
         window.Show();
@@ -205,6 +209,7 @@ public class StreamingPanelTests
         WaitUntil(() => !viewModel.IsCheckingCapabilities);
         await viewModel.StartStreamingCommand.ExecuteAsync(null);
 
+        Assert.Equal(2.5, service.LastOptions!.BlockPauseSeconds);
         Assert.Equal(2, viewModel.CommittedBlocks.Count);
         Assert.Equal("first block", viewModel.CommittedBlocks[0]);
         Assert.Equal(" second block", viewModel.CommittedBlocks[1]);
@@ -260,9 +265,9 @@ public class StreamingPanelTests
     }
 
     [Fact]
-    public void APauseIsSpeechThenASecondOfSilenceThenSpeech()
+    public void APauseIsSpeechThenTheConfiguredSilenceThenSpeech()
     {
-        var detector = new PauseDetector();
+        var detector = new PauseDetector(1.0);
         Assert.False(detector.Add(0.001, 800)); // silence before any speech
         Assert.False(detector.Add(0.2, 800));   // speech
         for (int i = 0; i < 19; i++)
@@ -278,6 +283,32 @@ public class StreamingPanelTests
 
         Assert.True(detector.Add(0.2, 800));
         Assert.False(detector.Add(0.2, 800)); // once, on the resuming chunk
+
+        // The threshold is the configured duration, not the default.
+        var longer = new PauseDetector(2.0);
+        longer.Add(0.2, 800);
+        for (int i = 0; i < 21; i++)
+        {
+            longer.Add(0.001, 800); // 1.05 s, below 2 s
+        }
+
+        Assert.False(longer.Add(0.2, 800));
+        for (int i = 0; i < 41; i++)
+        {
+            longer.Add(0.001, 800); // 2.05 s
+        }
+
+        Assert.True(longer.Add(0.2, 800));
+
+        // Zero disables block splitting altogether.
+        var off = new PauseDetector(0);
+        off.Add(0.2, 800);
+        for (int i = 0; i < 100; i++)
+        {
+            off.Add(0.001, 800);
+        }
+
+        Assert.False(off.Add(0.2, 800));
     }
 
     [AvaloniaFact]
@@ -323,6 +354,8 @@ public class StreamingPanelTests
             _gateAfter = gateAfter;
         }
 
+        public StreamOptions? LastOptions { get; private set; }
+
         public void Release() => _gate.TrySetResult();
 
         public Task<TranscriptionResult> TranscribeAsync(
@@ -334,6 +367,7 @@ public class StreamingPanelTests
             string modelPath, StreamOptions options,
             [EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
+            LastOptions = options;
             for (int i = 0; i < _updates.Count; i++)
             {
                 if (i == _gateAfter)

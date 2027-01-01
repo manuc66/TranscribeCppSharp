@@ -113,6 +113,7 @@ public class AutomationIdTests
         "streaming-commit-policy",
         "streaming-stable-prefix-agreement",
         "streaming-utterance-seconds",
+        "streaming-block-pause",
         "streaming-family-extensions",
         "streaming-moonshine-interval",
         "streaming-parakeet-att-right",

@@ -60,7 +60,7 @@
         <TextBlock Text="{Binding OptionsSummary}" VerticalAlignment="Center" />
       </Expander.Header>
       <StackPanel Margin="0,8,0,0" Spacing="12">
-        <Grid ColumnDefinitions="*,*,*">
+        <Grid ColumnDefinitions="*,*,*,*">
           <StackPanel Grid.Column="0" Margin="0,0,8,0">
             <TextBlock Text="Commit Policy" Classes="label"
                        ToolTip.Tip="When text is moved out of the tentative area and treated as final. Auto lets the model decide. On Finalize commits only when the model says the segment is final, so text appears later but is steadier. Stable Prefix commits as soon as a prefix has stopped changing, so text appears sooner but can be revised if the model changes its mind." />
@@ -75,12 +75,20 @@
                            AutomationProperties.AutomationId="streaming-stable-prefix-agreement"
                            AutomationProperties.Name="Stable prefix agreement" />
           </StackPanel>
-          <StackPanel Grid.Column="2" Margin="8,0,0,0">
+          <StackPanel Grid.Column="2" Margin="8,0,8,0">
             <TextBlock Text="Utterance (s)" Classes="label"
                        ToolTip.Tip="How many seconds of audio one streamed utterance may run before the stream is closed and a new one started on the same model. This bounds the memory the native stream holds, which otherwise grows with how long you stream; the cost is that the model loses its audio context across the boundary, and a word split across it can be broken. 0 keeps one utterance for the whole session." />
             <NumericUpDown Value="{Binding UtteranceSeconds}" Minimum="0" Maximum="600" Increment="5"
                            AutomationProperties.AutomationId="streaming-utterance-seconds"
                            AutomationProperties.Name="Utterance seconds" />
+          </StackPanel>
+          <StackPanel Grid.Column="3" Margin="8,0,0,0">
+            <TextBlock Text="Block pause (s)" Classes="label"
+                       ToolTip.Tip="How many seconds of silence after speech start a new transcript block when speech resumes. 0 disables block splitting, so the whole run is one block. Silence is measured on the microphone meter's 0..1 display scale (below 0.04), not by a calibrated voice activity detector; unverified on real microphones in this project." />
+            <NumericUpDown Value="{Binding BlockPauseSeconds}" Minimum="0" Maximum="10" Increment="0.5"
+                           FormatString="0.#"
+                           AutomationProperties.AutomationId="streaming-block-pause"
+                           AutomationProperties.Name="Block pause in seconds" />
           </StackPanel>
         </Grid>
 
@@ -209,7 +217,7 @@
       <Button Margin="8,0,0,0" IsEnabled="{Binding CanCopyBlock}"
               AutomationProperties.AutomationId="streaming-copy-block"
               AutomationProperties.Name="Copy one block"
-              ToolTip.Tip="Copy one block instead of the whole transcript. A new block starts only after all of: speech was heard, the microphone level then stayed below the meter's silence threshold for at least 1 s, speech resumed, and committed text had grown since the previous block. The break is placed at the committed text as it stood when speech resumed, and appears as a blank line once more committed text arrives. A block copy holds that block's committed text, not its tentative part.">
+              ToolTip.Tip="Copy one block instead of the whole transcript. A new block starts only after all of: speech was heard, the microphone level then stayed below the meter's silence threshold for at least the configured Block pause (1 s by default; 0 disables blocks), speech resumed, and committed text had grown since the previous block. The break is placed at the committed text as it stood when speech resumed, and appears as a blank line once more committed text arrives. A block copy holds that block's committed text, not its tentative part.">
         <Button.Flyout>
           <MenuFlyout Opening="OnBlockCopyMenuOpening" />
         </Button.Flyout>
