@@ -5,6 +5,7 @@ internal enum ConfigOs
 {
     Linux,
     Windows,
+    MacOs,
     Other,
 }
 
@@ -14,7 +15,8 @@ internal enum ConfigOs
 /// Linux/other: <c>$XDG_CONFIG_HOME/TranscribeCppSharp/dictation.json</c> when
 /// the variable is an absolute path, else <c>~/.config/...</c>;
 /// Windows: <c>%APPDATA%\TranscribeCppSharp\dictation.json</c>, falling back
-/// to <c>%USERPROFILE%\AppData\Roaming\...</c>.
+/// to <c>%USERPROFILE%\AppData\Roaming\...</c>;
+/// macOS: <c>~/Library/Application Support/TranscribeCppSharp/dictation.json</c>.
 /// </summary>
 internal static class DictationConfigPath
 {
@@ -44,6 +46,17 @@ internal static class DictationConfigPath
             return Path.Combine(baseDirectory, DirectoryName, FileName);
         }
 
+        if (os == ConfigOs.MacOs)
+        {
+            if (string.IsNullOrWhiteSpace(homeDirectory))
+            {
+                throw new InvalidOperationException(
+                    "Cannot determine the configuration directory: the user profile is not set.");
+            }
+
+            return Path.Combine(homeDirectory, "Library", "Application Support", DirectoryName, FileName);
+        }
+
         string baseDir = !string.IsNullOrWhiteSpace(xdgConfigHome) && Path.IsPathFullyQualified(xdgConfigHome)
             ? xdgConfigHome
             : !string.IsNullOrWhiteSpace(homeDirectory)
@@ -57,9 +70,11 @@ internal static class DictationConfigPath
     {
         ConfigOs os = OperatingSystem.IsWindows()
             ? ConfigOs.Windows
-            : OperatingSystem.IsLinux()
-                ? ConfigOs.Linux
-                : ConfigOs.Other;
+            : OperatingSystem.IsMacOS()
+                ? ConfigOs.MacOs
+                : OperatingSystem.IsLinux()
+                    ? ConfigOs.Linux
+                    : ConfigOs.Other;
 
         return Resolve(
             explicitPath,

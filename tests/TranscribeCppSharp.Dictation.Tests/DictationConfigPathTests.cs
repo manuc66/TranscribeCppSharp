@@ -18,6 +18,7 @@ public class DictationConfigPathTests
         string explicitPath = Path.Combine(Root, "custom.json");
         Assert.Equal(Path.GetFullPath(explicitPath), DictationConfigPath.Resolve(explicitPath, ConfigOs.Linux, Xdg, Home, null));
         Assert.Equal(Path.GetFullPath(explicitPath), DictationConfigPath.Resolve(explicitPath, ConfigOs.Windows, null, Home, AppData));
+        Assert.Equal(Path.GetFullPath(explicitPath), DictationConfigPath.Resolve(explicitPath, ConfigOs.MacOs, Xdg, Home, AppData));
     }
 
     [Fact]
@@ -51,10 +52,22 @@ public class DictationConfigPathTests
     }
 
     [Fact]
+    public void MacOsUsesApplicationSupportAndIgnoresXdg()
+    {
+        Assert.Equal(
+            Path.Combine(Home, "Library", "Application Support", "TranscribeCppSharp", "dictation.json"),
+            DictationConfigPath.Resolve(null, ConfigOs.MacOs, null, Home, null));
+        Assert.Equal(
+            Path.Combine(Home, "Library", "Application Support", "TranscribeCppSharp", "dictation.json"),
+            DictationConfigPath.Resolve(null, ConfigOs.MacOs, Xdg, Home, AppData));
+    }
+
+    [Fact]
     public void MissingHomeAndAppDataIsAnError()
     {
         Assert.Throws<InvalidOperationException>(() => DictationConfigPath.Resolve(null, ConfigOs.Linux, null, null, null));
         Assert.Throws<InvalidOperationException>(() => DictationConfigPath.Resolve(null, ConfigOs.Windows, null, null, null));
+        Assert.Throws<InvalidOperationException>(() => DictationConfigPath.Resolve(null, ConfigOs.MacOs, Xdg, null, AppData));
     }
 }
 
@@ -64,7 +77,8 @@ public class DictationConfigPathProperties
     [Property(MaxTest = 200)]
     public bool ResultAlwaysEndsWithTheDictationFileName(int osSeed, int xdgSeed, int homeSeed, int appDataSeed)
     {
-        ConfigOs os = ((osSeed & 0x7FFFFFFF) % 2) == 0 ? ConfigOs.Linux : ConfigOs.Windows;
+        ConfigOs[] oses = [ConfigOs.Linux, ConfigOs.Windows, ConfigOs.MacOs];
+        ConfigOs os = oses[(osSeed & 0x7FFFFFFF) % oses.Length];
         string root = Path.GetTempPath();
         string? xdg = (xdgSeed & 1) == 0 ? null : Path.Combine(root, "xdg");
         string? home = (homeSeed & 1) == 0 ? Path.Combine(root, "home") : null;
@@ -77,6 +91,12 @@ public class DictationConfigPathProperties
         }
 
         if (os == ConfigOs.Linux && home is null && xdg is null)
+        {
+            Assert.Throws<InvalidOperationException>(() => DictationConfigPath.Resolve(null, os, xdg, home, appData));
+            return true;
+        }
+
+        if (os == ConfigOs.MacOs && home is null)
         {
             Assert.Throws<InvalidOperationException>(() => DictationConfigPath.Resolve(null, os, xdg, home, appData));
             return true;
