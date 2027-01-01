@@ -153,7 +153,8 @@ Rules and limits, stated plainly:
   layout constants, hold-mode fallback, paste-backend selection, paste delivery
   and clipboard fallback, CLI option parsing, injector argument builders and
   missing-tool failures, text pipeline identity/cleanup idempotence/replacement
-  and app-rule scoping, config parsing/validation and config path resolution.
+  and app-rule scoping, config parsing/validation and config path resolution,
+  vocabulary support policy and focused-app planning/normalization.
 - Portal sequence on KDE Wayland 1.21+ (from the earlier POC run): `Register`,
   `CreateSession` with both `handle_token` and `session_handle_token`,
   `BindShortcuts` returning response 0, and the tray reporting
@@ -177,4 +178,12 @@ Rules and limits, stated plainly:
   desktop; the KDE `KGlobalAccel` fallback reports no release.
 - **End-to-end shortcut activation** (`Pressed`/`Released` → dictation →
   paste/clipboard) on any platform.
+- **Real vocabulary effect on transcription**: the policy (pass only when
+  supported, warn otherwise) is tested and the engine passes the terms through
+  `RunParamsBuilder.WithVocabulary` on stream `Begin`, but no real model run
+  with a configured vocabulary was executed here.
+- **Focused-app detection on a real desktop**: the planner and normalization
+  are tested with fakes; `GetForegroundWindow`/`ProcessName` and
+  `xdotool getactivewindow getwindowclassname` were not executed here (no
+  Windows session and no X server), and Wayland has no backend by design.
 - No installer or autostart entry, no updater, no code signing.
