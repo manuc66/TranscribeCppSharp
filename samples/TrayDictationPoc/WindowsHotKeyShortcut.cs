@@ -10,7 +10,9 @@ namespace TrayDictationPoc;
 /// <remarks>
 /// Compiles on every platform but is selected only on Windows. It was not
 /// runtime-tested on Windows when the POC was added. RegisterHotKey fires on
-/// key down, so this shortcut uses toggle mode like the Wayland backend.
+/// key down and not on release, so this shortcut declares
+/// <see cref="SupportsRelease"/> false and is used for toggle mode only;
+/// hold mode uses <see cref="WindowsLowLevelShortcut"/>.
 /// </remarks>
 internal sealed class WindowsHotKeyShortcut : IGlobalShortcut
 {
@@ -31,7 +33,17 @@ internal sealed class WindowsHotKeyShortcut : IGlobalShortcut
 
     public string Description => "Ctrl+Alt+Space (RegisterHotKey)";
 
-    public event Action? Triggered;
+    public bool SupportsRelease => false;
+
+    public event Action? Pressed;
+
+    /// <summary>Never raised: RegisterHotKey has no key-up notification.</summary>
+    public event Action? Released
+    {
+        add { }
+        remove { }
+    }
+
     public event Action<string>? StatusChanged;
 
     public Task StartAsync(string parentWindow)
@@ -118,7 +130,7 @@ internal sealed class WindowsHotKeyShortcut : IGlobalShortcut
         switch (message)
         {
             case WmHotKey when wParam == (IntPtr)HotkeyId:
-                Triggered?.Invoke();
+                Pressed?.Invoke();
                 return IntPtr.Zero;
             case WmClose:
                 Win32.DestroyWindow(hwnd);

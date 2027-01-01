@@ -48,7 +48,10 @@ internal sealed class XdgPortalShortcut : IGlobalShortcut
 
     public string Description => $"Ctrl+Alt+Space (portal, app id {ShortcutFactory.AppId})";
 
-    public event Action? Triggered;
+    public bool SupportsRelease => true;
+
+    public event Action? Pressed;
+    public event Action? Released;
     public event Action<string>? StatusChanged;
 
     public Task ConfigureAsync(string parentWindow)
@@ -156,14 +159,13 @@ internal sealed class XdgPortalShortcut : IGlobalShortcut
 
                 if (value.Session == _sessionHandle && value.Id == ShortcutId)
                 {
-                    RaiseTriggered();
+                    RaisePressed();
                 }
             },
             ObserverFlags.None, null, null, true).ConfigureAwait(false);
         AddSubscription(activated);
 
-        // Deactivated is subscribed so the portal knows we handle push-to-talk
-        // signals, but toggle mode ignores the key release.
+        // The portal's Deactivated signal is the key release for hold mode.
         var deactivated = await connection.AddMatchAsync(
             new MatchRule { Type = MessageType.Signal, Interface = GlobalInterface, Member = "Deactivated", Path = Path },
             static (Message message, object? _) =>
@@ -171,7 +173,14 @@ internal sealed class XdgPortalShortcut : IGlobalShortcut
                 var reader = message.GetBodyReader();
                 return (Session: reader.ReadObjectPathAsString(), Id: reader.ReadString());
             },
-            (Exception? ex, (string Session, string Id) value, object? _, object? __) => { },
+            (Exception? ex, (string Session, string Id) value, object? _, object? __) =>
+            {
+                if (ex is null && _sessionHandle is not null
+                    && value.Session == _sessionHandle && value.Id == ShortcutId)
+                {
+                    Released?.Invoke();
+                }
+            },
             ObserverFlags.None, null, null, true).ConfigureAwait(false);
         AddSubscription(deactivated);
 
@@ -210,14 +219,14 @@ internal sealed class XdgPortalShortcut : IGlobalShortcut
             {
                 if (ex is null && shortcut == ShortcutId)
                 {
-                    RaiseTriggered();
+                    RaisePressed();
                 }
             },
             ObserverFlags.None, null, null, true).ConfigureAwait(false));
         StatusChanged?.Invoke($"KDE shortcut bridge active for {ShortcutFactory.AppId}");
     }
 
-    private void RaiseTriggered()
+    private void RaisePressed()
     {
         long now = Environment.TickCount64;
         if (now - Interlocked.Exchange(ref _lastTriggerTicks, now) < 250)
@@ -225,7 +234,7 @@ internal sealed class XdgPortalShortcut : IGlobalShortcut
             return; // Both portal and KGlobalAccel may fire for the same press.
         }
 
-        Triggered?.Invoke();
+        Pressed?.Invoke();
     }
 
     private async Task BindAsync(DBusConnection connection, string unique, int pid)

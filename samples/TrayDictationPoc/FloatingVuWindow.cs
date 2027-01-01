@@ -17,6 +17,7 @@ internal enum DictationUiState
     Loading,
     Listening,
     Processing,
+    Pasted,
     Copied,
     NoText,
     Error,
@@ -148,6 +149,7 @@ internal sealed class FloatingVuWindow : Window
                 DictationUiState.Listening => ("🎤 PARLEZ", Brushes.LimeGreen),
                 DictationUiState.Loading => ("⏳ CHARGEMENT…", Brushes.Orange),
                 DictationUiState.Processing => ("⚙️ FINALISATION…", Brushes.DodgerBlue),
+                DictationUiState.Pasted => ("✅ COLLÉ", Brushes.LimeGreen),
                 DictationUiState.Copied => ("✅ COPIÉ", Brushes.DeepSkyBlue),
                 DictationUiState.NoText => ("🔇 AUCUN TEXTE", Brushes.Goldenrod),
                 DictationUiState.Error => ("❌ ERREUR", Brushes.Red),
@@ -156,7 +158,7 @@ internal sealed class FloatingVuWindow : Window
             _targetLevel = state == DictationUiState.Listening ? ToLevel(rms) : 0f;
 
             _resetTimer.Stop();
-            if (state is DictationUiState.Copied or DictationUiState.NoText or DictationUiState.Error)
+            if (state is DictationUiState.Pasted or DictationUiState.Copied or DictationUiState.NoText or DictationUiState.Error)
             {
                 _resetTimer.Start();
             }

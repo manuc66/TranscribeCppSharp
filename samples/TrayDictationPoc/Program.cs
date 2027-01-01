@@ -35,31 +35,9 @@ public sealed class App : Application, IDisposable
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            string modelPath = "test-models/moonshine-streaming-tiny-Q8_0.gguf";
-            bool cpuOnly = false;
-            int utteranceSeconds = 15;
-
-            string[] args = desktop.Args ?? [];
-            for (int i = 0; i < args.Length; i++)
-            {
-                switch (args[i])
-                {
-                    case "--model" when i + 1 < args.Length:
-                        modelPath = args[++i];
-                        break;
-                    case "--cpu":
-                        cpuOnly = true;
-                        break;
-                    case "--utterance" when i + 1 < args.Length:
-                        if (!int.TryParse(args[++i], out utteranceSeconds) || utteranceSeconds < 0 || utteranceSeconds > 60)
-                        {
-                            utteranceSeconds = 15;
-                        }
-                        break;
-                }
-            }
-
-            modelPath = Environment.GetEnvironmentVariable("TRANSCRIBE_DICTATION_MODEL") ?? modelPath;
+            DictationOptions options = DictationOptions.Parse(
+                desktop.Args,
+                Environment.GetEnvironmentVariable("TRANSCRIBE_DICTATION_MODEL"));
 
             var statusItem = new NativeMenuItem("Starting…") { IsEnabled = false };
             var dictateItem = new NativeMenuItem("Dictate (toggle)");
@@ -146,9 +124,7 @@ public sealed class App : Application, IDisposable
             try
             {
                 _controller = new DictationController(
-                    modelPath,
-                    cpuOnly,
-                    utteranceSeconds,
+                    options,
                     SetStatus,
                     AcquireParentWindowAsync,
                     (state, level) => _floating?.SetState(state, level));
