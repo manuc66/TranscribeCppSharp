@@ -57,7 +57,8 @@
       "transcribecppsharp.dictation": {
         "type": "Project",
         "dependencies": {
-          "LexiSharp": "[1.7.0, )"
+          "LexiSharp": "[1.7.0, )",
+          "TranscribeCppSharp": "[0.6.0, )"
         }
       },
       "transcribecppsharp.interop": {

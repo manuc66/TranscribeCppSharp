@@ -1,4 +1,3 @@
-using DictationPoc;
 
 namespace TranscribeCppSharp.Dictation.Desktop;
 

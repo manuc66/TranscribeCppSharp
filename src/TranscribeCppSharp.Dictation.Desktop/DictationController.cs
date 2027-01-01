@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using DictationPoc;
 using TranscribeCppSharp;
 using TranscribeCppSharp.Dictation;
 using TranscribeCppSharp.Interop;

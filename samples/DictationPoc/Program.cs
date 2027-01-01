@@ -8,7 +8,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
-using DictationPoc;
+using TranscribeCppSharp.Dictation;
 using TranscribeCppSharp;
 using TranscribeCppSharp.Interop;
 

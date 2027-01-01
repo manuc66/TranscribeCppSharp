@@ -12,15 +12,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\TranscribeCppSharp\TranscribeCppSharp.csproj" />
+    <ProjectReference Include="..\..\src\TranscribeCppSharp.Dictation\TranscribeCppSharp.Dictation.csproj" />
     <PackageReference Update="Microsoft.SourceLink.GitHub" Version="11.0.101" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <!-- The same microphone capture and utterance rotation the desktop app
-         uses, linked as source so the POC cannot drift from the app's plumbing. -->
-    <Compile Include="..\..\src\Shared\SafeToolResolver.cs" Link="Shared\SafeToolResolver.cs" />
-    <Compile Include="..\..\src\TranscribeCppSharp.UI\Services\MicrophoneCapture.cs" Link="Services\MicrophoneCapture.cs" />
-    <Compile Include="..\..\src\TranscribeCppSharp.UI\Services\UtteranceRotation.cs" Link="Services\UtteranceRotation.cs" />
   </ItemGroup>
 
   <Import Project="..\..\build\CopyNativeLib.targets" />

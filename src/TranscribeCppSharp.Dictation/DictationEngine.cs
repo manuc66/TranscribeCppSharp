@@ -1,8 +1,7 @@
 using TranscribeCppSharp;
 using TranscribeCppSharp.Interop;
-using TranscribeCppSharp.UI.Services;
 
-namespace DictationPoc;
+namespace TranscribeCppSharp.Dictation;
 
 /// <summary>
 /// One live dictation run: microphone -> streaming session -> final text.

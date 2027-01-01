@@ -3,7 +3,7 @@ using System.Globalization;
 using System.Text;
 using TranscribeCppSharp.SharedSource;
 
-namespace TranscribeCppSharp.UI.Services;
+namespace TranscribeCppSharp.Dictation;
 
 /// <summary>
 /// Captures the microphone as 16 kHz mono float PCM.
@@ -38,12 +38,12 @@ public sealed class MicrophoneCapture : IDisposable
     /// <summary>Drop the oldest audio past this, so a stalled reader cannot grow without bound.</summary>
     private const int MaxPendingBytes = 1 << 20;
 
-    private readonly object _gate = new();
-    private readonly List<byte> _pending = [];
-    private readonly StringBuilder _errors = new();
-    private Process? _ffmpeg;
-    private CancellationTokenSource? _pumpCts;
-    private bool _disposed;
+    private readonly object gate = new();
+    private readonly List<byte> pending = [];
+    private readonly StringBuilder errors = new();
+    private Process? ffmpeg;
+    private CancellationTokenSource? pumpCts;
+    private bool disposed;
 
     /// <summary>
     /// Starts capturing from the configured device. A second call while already
@@ -51,16 +51,16 @@ public sealed class MicrophoneCapture : IDisposable
     /// </summary>
     public void Start()
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
-        if (_ffmpeg is not null)
+        ObjectDisposedException.ThrowIf(disposed, this);
+        if (ffmpeg is not null)
         {
             return;
         }
 
-        lock (_gate)
+        lock (gate)
         {
-            _pending.Clear();
-            _errors.Clear();
+            pending.Clear();
+            errors.Clear();
         }
 
         var psi = new ProcessStartInfo
@@ -89,8 +89,8 @@ public sealed class MicrophoneCapture : IDisposable
         }
 
         var cts = new CancellationTokenSource();
-        _ffmpeg = process;
-        _pumpCts = cts;
+        ffmpeg = process;
+        pumpCts = cts;
 
         // Both pumps end when the process ends or the token is cancelled; their
         // failures are reported from ReadAvailable via the exit code and stderr.
@@ -101,14 +101,14 @@ public sealed class MicrophoneCapture : IDisposable
     /// <summary>Stops capturing and ends the ffmpeg process.</summary>
     public void Stop()
     {
-        Process? process = _ffmpeg;
-        _ffmpeg = null;
+        Process? process = ffmpeg;
+        ffmpeg = null;
         if (process is null)
         {
             return;
         }
 
-        _pumpCts?.Cancel();
+        pumpCts?.Cancel();
         try
         {
             if (!process.HasExited)
@@ -123,13 +123,13 @@ public sealed class MicrophoneCapture : IDisposable
 
         process.WaitForExit((int)TimeSpan.FromSeconds(2).TotalMilliseconds);
         process.Dispose();
-        _pumpCts?.Dispose();
-        _pumpCts = null;
+        pumpCts?.Dispose();
+        pumpCts = null;
 
-        lock (_gate)
+        lock (gate)
         {
-            _pending.Clear();
-            _errors.Clear();
+            pending.Clear();
+            errors.Clear();
         }
     }
 
@@ -141,18 +141,18 @@ public sealed class MicrophoneCapture : IDisposable
     {
         ThrowIfCaptureFailed();
 
-        lock (_gate)
+        lock (gate)
         {
             // A read can split a float; keep the remainder for the next call.
-            int usable = _pending.Count - (_pending.Count % sizeof(float));
+            int usable = pending.Count - (pending.Count % sizeof(float));
             if (usable == 0)
             {
                 return [];
             }
 
             var bytes = new byte[usable];
-            _pending.CopyTo(0, bytes, 0, usable);
-            _pending.RemoveRange(0, usable);
+            pending.CopyTo(0, bytes, 0, usable);
+            pending.RemoveRange(0, usable);
 
             var samples = new float[usable / sizeof(float)];
             Buffer.BlockCopy(bytes, 0, samples, 0, usable);
@@ -163,12 +163,12 @@ public sealed class MicrophoneCapture : IDisposable
     /// <inheritdoc />
     public void Dispose()
     {
-        if (_disposed)
+        if (disposed)
         {
             return;
         }
 
-        _disposed = true;
+        disposed = true;
         Stop();
         GC.SuppressFinalize(this);
     }
@@ -246,13 +246,13 @@ public sealed class MicrophoneCapture : IDisposable
                     return;
                 }
 
-                lock (_gate)
+                lock (gate)
                 {
-                    _pending.AddRange(buffer.AsSpan(0, read));
-                    int excess = _pending.Count - MaxPendingBytes;
+                    pending.AddRange(buffer.AsSpan(0, read));
+                    int excess = pending.Count - MaxPendingBytes;
                     if (excess > 0)
                     {
-                        _pending.RemoveRange(0, excess);
+                        pending.RemoveRange(0, excess);
                     }
                 }
             }
@@ -270,9 +270,9 @@ public sealed class MicrophoneCapture : IDisposable
         try
         {
             string text = await stderr.ReadToEndAsync(token).ConfigureAwait(false);
-            lock (_gate)
+            lock (gate)
             {
-                _errors.Append(text);
+                errors.Append(text);
             }
         }
         catch (Exception ex) when (ex is OperationCanceledException or IOException or ObjectDisposedException)
@@ -283,7 +283,7 @@ public sealed class MicrophoneCapture : IDisposable
 
     private void ThrowIfCaptureFailed()
     {
-        Process? process = _ffmpeg;
+        Process? process = ffmpeg;
         if (process is null)
         {
             return;
@@ -305,9 +305,9 @@ public sealed class MicrophoneCapture : IDisposable
         }
 
         string stderr;
-        lock (_gate)
+        lock (gate)
         {
-            stderr = _errors.ToString().Trim();
+            stderr = errors.ToString().Trim();
         }
 
         throw new InvalidOperationException(

@@ -1,5 +1,6 @@
 using Avalonia.Headless.XUnit;
 using Avalonia.Threading;
+using TranscribeCppSharp.Dictation;
 using TranscribeCppSharp.Models;
 using TranscribeCppSharp.UI.Models;
 using TranscribeCppSharp.UI.Services;

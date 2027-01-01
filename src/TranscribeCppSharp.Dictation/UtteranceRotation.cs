@@ -1,7 +1,7 @@
 using System.Text;
 using TranscribeCppSharp.Audio;
 
-namespace TranscribeCppSharp.UI.Services;
+namespace TranscribeCppSharp.Dictation;
 
 /// <summary>
 /// Splits a long live stream into utterances of bounded length, and keeps the
@@ -25,16 +25,16 @@ namespace TranscribeCppSharp.UI.Services;
 /// </para>
 /// <para>
 /// This is the decision half only: it counts fed samples and holds the running
-/// text. The native calls that actually close an utterance live in
-/// <see cref="TranscriptionService"/>, where the stream is.
+/// text. The native calls that actually close an utterance live in the
+/// streaming service that owns the stream.
 /// </para>
 /// </remarks>
-internal sealed class UtteranceRotation
+public sealed class UtteranceRotation
 {
-    private readonly int _samplesPerUtterance;
-    private readonly StringBuilder _closed = new();
-    private string _closedText = string.Empty;
-    private int _fed;
+    private readonly int samplesPerUtterance;
+    private readonly StringBuilder closed = new();
+    private string closedText = string.Empty;
+    private int fed;
 
     /// <summary>
     /// Creates a rotation of <paramref name="utteranceSeconds"/> seconds per
@@ -42,12 +42,12 @@ internal sealed class UtteranceRotation
     /// session, which is what the tab did before this existed.
     /// </summary>
     public UtteranceRotation(int utteranceSeconds)
-        => _samplesPerUtterance = utteranceSeconds > 0
+        => samplesPerUtterance = utteranceSeconds > 0
             ? utteranceSeconds * WindowPlanner.SampleRate
             : 0;
 
     /// <summary>Whether an utterance is ever closed. False keeps the old behaviour.</summary>
-    public bool IsEnabled => _samplesPerUtterance > 0;
+    public bool IsEnabled => samplesPerUtterance > 0;
 
     /// <summary>
     /// The committed text of every utterance closed so far, to prepend to the
@@ -55,7 +55,7 @@ internal sealed class UtteranceRotation
     /// Cached rather than rebuilt on read: it is read on every stream update,
     /// while it changes only when an utterance closes.
     /// </summary>
-    public string ClosedCommittedText => _closedText;
+    public string ClosedCommittedText => closedText;
 
     /// <summary>
     /// Counts <paramref name="samples"/> fed into the current utterance and
@@ -72,13 +72,13 @@ internal sealed class UtteranceRotation
             return false;
         }
 
-        _fed += samples;
-        if (_fed < _samplesPerUtterance)
+        fed += samples;
+        if (fed < samplesPerUtterance)
         {
             return false;
         }
 
-        _fed -= _samplesPerUtterance;
+        fed -= samplesPerUtterance;
         return true;
     }
 
@@ -98,14 +98,14 @@ internal sealed class UtteranceRotation
             return;
         }
 
-        if (_closed.Length > 0
-            && !char.IsWhiteSpace(_closed[^1])
+        if (closed.Length > 0
+            && !char.IsWhiteSpace(closed[^1])
             && !char.IsWhiteSpace(committedText[0]))
         {
-            _closed.Append(' ');
+            closed.Append(' ');
         }
 
-        _closed.Append(committedText);
-        _closedText = _closed.ToString();
+        closed.Append(committedText);
+        closedText = closed.ToString();
     }
 }

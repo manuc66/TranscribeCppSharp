@@ -34,16 +34,13 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Shared sources still linked until M1b promotes them into libraries:
-         the live dictation pipeline, clipboard writer, microphone capture and
-         trusted tool resolver. -->
+    <!-- Shared sources still linked by this app: trusted tool resolver,
+         upstream catalog and private temp file. The dictation engine, clipboard
+         writer, microphone capture and utterance rotation live in
+         TranscribeCppSharp.Dictation. -->
     <Compile Include="..\Shared\SafeToolResolver.cs" Link="Shared\SafeToolResolver.cs" />
     <Compile Include="..\Shared\UpstreamCatalog.cs" Link="Shared\UpstreamCatalog.cs" />
     <Compile Include="..\Shared\PrivateTempFile.cs" Link="Shared\PrivateTempFile.cs" />
-    <Compile Include="..\TranscribeCppSharp.UI\Services\MicrophoneCapture.cs" Link="Services\MicrophoneCapture.cs" />
-    <Compile Include="..\TranscribeCppSharp.UI\Services\UtteranceRotation.cs" Link="Services\UtteranceRotation.cs" />
-    <Compile Include="..\..\samples\DictationPoc\DictationEngine.cs" Link="Dictation\DictationEngine.cs" />
-    <Compile Include="..\..\samples\DictationPoc\ClipboardWriter.cs" Link="Dictation\ClipboardWriter.cs" />
   </ItemGroup>
 
   <Import Project="..\..\build\CopyNativeLib.targets" />

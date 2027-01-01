@@ -3,9 +3,9 @@
 Local live dictation POC: microphone → `transcribe.cpp` streaming session →
 clipboard (plus an optional JSON result file).
 
-It links the desktop app's own `MicrophoneCapture` and `UtteranceRotation`
-sources, so the capture and utterance-bounding behaviour are the same ones the
-app uses.
+It uses the shared `MicrophoneCapture`, `UtteranceRotation`, `DictationEngine`
+and `ClipboardWriter` from `TranscribeCppSharp.Dictation`, so the capture and
+utterance-bounding behaviour are the same ones the desktop app uses.
 
 ## Run
 

@@ -3,10 +3,11 @@
 Tray app + global shortcut POC for local live dictation on **Linux (Wayland and
 X11)** and **Windows**. macOS is out of scope for now.
 
-It wires `DictationEngine` (the same live microphone → `StreamSession` pipeline
-verified in `DictationPoc`) to a tray icon and a global shortcut. Finished text
-is typed into the focused application when auto-paste is available, and copied
-to the clipboard otherwise (or when pasting fails).
+It wires `DictationEngine` from `TranscribeCppSharp.Dictation` (the same live
+microphone → `StreamSession` pipeline verified in `DictationPoc`) to a tray
+icon and a global shortcut. Finished text is typed into the focused
+application when auto-paste is available, and copied to the clipboard
+otherwise (or when pasting fails).
 
 ## Run
 

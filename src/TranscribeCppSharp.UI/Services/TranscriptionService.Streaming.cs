@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using TranscribeCppSharp;
 using TranscribeCppSharp.Audio;
+using TranscribeCppSharp.Dictation;
 using TranscribeCppSharp.Interop;
 using TranscribeCppSharp.Models;
 using TranscribeCppSharp.SharedSource;

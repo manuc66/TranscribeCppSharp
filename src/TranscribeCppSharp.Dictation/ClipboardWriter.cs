@@ -3,18 +3,20 @@ using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using TranscribeCppSharp.SharedSource;
 
-namespace DictationPoc;
+namespace TranscribeCppSharp.Dictation;
 
 /// <summary>
 /// Writes the finished dictation to the system clipboard.
 /// </summary>
 /// <remarks>
 /// Linux uses <c>wl-copy</c> on Wayland and <c>xclip</c>/<c>xsel</c> on X11;
-/// Windows uses the Win32 clipboard API directly. macOS is deliberately out of
-/// scope for this POC.
+/// Windows uses the Win32 clipboard API directly. Other platforms throw
+/// <see cref="PlatformNotSupportedException"/>.
 /// </remarks>
-internal static class ClipboardWriter
+public static class ClipboardWriter
 {
+    /// <summary>Writes <paramref name="text"/> to the system clipboard.</summary>
+    /// <param name="text">The non-empty text to copy.</param>
     public static void Write(string text)
     {
         ArgumentException.ThrowIfNullOrEmpty(text);
@@ -31,7 +33,7 @@ internal static class ClipboardWriter
             return;
         }
 
-        throw new PlatformNotSupportedException("Clipboard writing is implemented for Linux and Windows only in this POC.");
+        throw new PlatformNotSupportedException("Clipboard writing is implemented for Linux and Windows only.");
     }
 
     [SupportedOSPlatform("linux")]

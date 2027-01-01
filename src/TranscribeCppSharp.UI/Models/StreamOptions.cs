@@ -12,7 +12,7 @@ public class StreamOptions
     /// Seconds of audio per utterance before the stream is closed and a new one
     /// started, to bound the native working set. 0 keeps one utterance for the
     /// whole session. The reason and the cost are documented on
-    /// <c>UtteranceRotation</c> (internal) and in docs/streaming-bench.md.
+    /// <c>UtteranceRotation</c> and in docs/streaming-bench.md.
     /// </summary>
     public int UtteranceSeconds { get; set; } = 30;
 

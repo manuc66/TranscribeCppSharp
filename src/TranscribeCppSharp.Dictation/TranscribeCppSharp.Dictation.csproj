@@ -17,6 +17,14 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\TranscribeCppSharp\TranscribeCppSharp.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Shared\SafeToolResolver.cs" Link="Shared\SafeToolResolver.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="TranscribeCppSharp.Dictation.Tests" />
   </ItemGroup>
 

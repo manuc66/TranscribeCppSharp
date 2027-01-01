@@ -1,6 +1,5 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
-using DictationPoc;
 using TranscribeCppSharp.Dictation;
 
 namespace TranscribeCppSharp.Dictation.Desktop;

@@ -42,6 +42,15 @@
         "type": "Transitive",
         "resolved": "11.0.1",
         "contentHash": "ES2UAKbqf2VlwjGDGDj3kosrDEJ9BtEQ45MBmNKZ72wXgGsyyuv+FDORkunOYfWgf14PVbSFzLwaOeBgyXZwTg=="
+      },
+      "transcribecppsharp": {
+        "type": "Project",
+        "dependencies": {
+          "TranscribeCppSharp.Interop": "[0.6.0, )"
+        }
+      },
+      "transcribecppsharp.interop": {
+        "type": "Project"
       }
     }
   }

@@ -66,6 +66,7 @@
     <ProjectReference Include="..\TranscribeCppSharp.MeetingAnalytics\TranscribeCppSharp.MeetingAnalytics.csproj" />
     <ProjectReference Include="..\TranscribeCppSharp.MeetingAnalytics.Voiceprint\TranscribeCppSharp.MeetingAnalytics.Voiceprint.csproj" />
     <ProjectReference Include="..\TranscribeCppSharp.Voiceprint\TranscribeCppSharp.Voiceprint.csproj" />
+    <ProjectReference Include="..\TranscribeCppSharp.Dictation\TranscribeCppSharp.Dictation.csproj" />
   </ItemGroup>
 
   <ItemGroup>
