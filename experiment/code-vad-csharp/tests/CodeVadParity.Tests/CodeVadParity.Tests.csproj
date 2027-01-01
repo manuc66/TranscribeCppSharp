@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ParityLib Condition="$([MSBuild]::IsOSPlatform('OSX'))">libcode_vad_parity.dylib</ParityLib>
+    <ParityLib Condition="'$(ParityLib)' == ''">libcode_vad_parity.so</ParityLib>
+    <ParityFlag Condition="$([MSBuild]::IsOSPlatform('OSX'))">-dynamiclib</ParityFlag>
+    <ParityFlag Condition="'$(ParityFlag)' == ''">-shared</ParityFlag>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="4.0.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\CodeVad\CodeVad.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ParityC Include="..\..\upstream\src\l0\*.c" />
+    <ParityC Include="..\..\upstream\src\l1\*.c" />
+    <ParityC Include="..\..\upstream\src\l2\*.c" />
+    <ParityC Include="..\..\upstream\src\l3\*.c" />
+    <ParityC Include="..\..\upstream\src\l4\*.c" />
+    <ParityC Include="..\..\upstream\src\l5\*.c" />
+    <ParityC Include="..\..\upstream\src\l6\*.c" />
+    <ParityC Include="native\parity.c" />
+  </ItemGroup>
+
+  <!-- The reference library is compiled from the vendored upstream C sources.
+       The tests compare the C# port against it function by function and end to
+       end. No prebuilt binary is checked in. -->
+  <Target Name="BuildNativeParityReference" AfterTargets="Build"
+          Condition="!$([MSBuild]::IsOSPlatform('Windows'))">
+    <MakeDir Directories="$(OutDir)" />
+    <Exec Command="cc -std=c99 -O2 -fPIC $(ParityFlag) -I&quot;$(MSBuildThisFileDirectory)../../upstream/include&quot; -I&quot;$(MSBuildThisFileDirectory)../../upstream/src&quot; @(ParityC->'&quot;%(FullPath)&quot;', ' ') -o &quot;$(OutDir)$(ParityLib)&quot; -lm" />
+  </Target>
+</Project>

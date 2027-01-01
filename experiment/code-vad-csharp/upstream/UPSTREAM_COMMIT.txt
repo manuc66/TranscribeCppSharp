@@ -1,0 +1,1 @@
+bd26517bc9e1784fc9323435d1a725a2b4272672 2026-12-31 11:07:43 -0700 Release 0.2.0: Phase 6 on main, LEDGER row 36, docs, fit.py legacy HMM

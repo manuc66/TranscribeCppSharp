@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>CodeVad</AssemblyName>
+    <RootNamespace>CodeVad</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="CodeVadParity.Tests" />
+  </ItemGroup>
+</Project>
