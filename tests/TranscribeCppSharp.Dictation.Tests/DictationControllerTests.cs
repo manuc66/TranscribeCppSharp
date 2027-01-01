@@ -111,11 +111,15 @@ internal sealed class FakeEngineLoader : IDictationEngineLoader
     public List<bool> CpuFlags { get; } = [];
     public List<FakeEngine> Engines { get; } = [];
     public Func<string, bool, FakeEngine> Factory { get; set; } = (_, _) => new FakeEngine();
+    public ManualResetEventSlim? LoadGate { get; set; }
+    public TaskCompletionSource? LoadEntered { get; set; }
 
     public IDictationEngine Load(string modelPath, bool cpuOnly)
     {
         Paths.Add(modelPath);
         CpuFlags.Add(cpuOnly);
+        LoadEntered?.TrySetResult();
+        LoadGate?.Wait(TimeSpan.FromSeconds(5));
         FakeEngine engine = Factory(modelPath, cpuOnly);
         Engines.Add(engine);
         return engine;
@@ -256,17 +260,11 @@ public class DictationControllerTests
 {
     private static async Task WaitIdleAsync(ControllerHarness harness)
     {
-        for (int i = 0; i < 2000; i++)
+        Task? run = harness.Controller.CurrentRunTask;
+        if (run is not null)
         {
-            if (harness.Controller.IsIdle)
-            {
-                return;
-            }
-
-            await Task.Delay(1);
+            await run.WaitAsync(TimeSpan.FromSeconds(5));
         }
-
-        Assert.Fail("controller did not become idle within 2 s");
     }
 
     [Fact]
@@ -584,7 +582,7 @@ public class DictationControllerTests
     }
 
     [Fact]
-    public async Task DisposeCancelsUnsubscribesAndDisposesResources()
+    public async Task DisposeCancelsUnsubscribesAndDefersEngineCleanupUntilRunEnds()
     {
         var harness = new ControllerHarness();
         FakeEngine engine = new() { CancelText = "late" };
@@ -597,12 +595,66 @@ public class DictationControllerTests
 
         Assert.True(engine.LastToken.IsCancellationRequested);
         Assert.Equal(1, harness.Shortcut.DisposeCount);
+        Assert.Equal(0, engine.DisposeCount);
+
+        Task? run = harness.Controller.CurrentRunTask;
+        Assert.NotNull(run);
+        await run!.WaitAsync(TimeSpan.FromSeconds(5));
+
         Assert.Equal(1, engine.DisposeCount);
 
         harness.Shortcut.RaisePress();
         harness.Shortcut.RaiseRelease();
         harness.Controller.Toggle();
         Assert.Equal(1, engine.DictateCount);
+    }
+
+    [Fact]
+    public async Task CancellationDuringModelLoadSkipsTheMicrophoneSession()
+    {
+        using var harness = new ControllerHarness(mode: ShortcutMode.Hold);
+        var loadGate = new ManualResetEventSlim(false);
+        var loadEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        harness.Loader.LoadGate = loadGate;
+        harness.Loader.LoadEntered = loadEntered;
+        FakeEngine engine = new();
+        harness.Loader.Factory = (_, _) => engine;
+
+        Task press = Task.Run(() => harness.Shortcut.RaisePress());
+        await loadEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        harness.Shortcut.RaiseRelease();
+        loadGate.Set();
+        await press.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Task? run = harness.Controller.CurrentRunTask;
+        Assert.NotNull(run);
+        await run!.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(0, engine.DictateCount);
+        Assert.Contains(
+            harness.Status.All,
+            s => s.Contains("Cancelled before listening", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task UnexpectedEngineExceptionReportsErrorAndAllowsAnotherRun()
+    {
+        using var harness = new ControllerHarness();
+        FakeEngine engine = new();
+        harness.Loader.Factory = (_, _) => engine;
+
+        Task<string> error = harness.Status.WaitForNext(s => s.StartsWith("Error", StringComparison.Ordinal));
+        harness.Shortcut.RaisePress();
+        engine.Fail(new NotSupportedException("weird failure"));
+        Assert.Contains("weird failure", await error);
+        await WaitIdleAsync(harness);
+
+        Task<string> pasted = harness.Status.WaitForNext(s => s.StartsWith("Pasted", StringComparison.Ordinal));
+        harness.Shortcut.RaisePress();
+        Assert.Equal(2, engine.DictateCount);
+        engine.Complete("ok");
+        Assert.Equal("Pasted 2 chars.", await pasted);
     }
 
     [Fact]

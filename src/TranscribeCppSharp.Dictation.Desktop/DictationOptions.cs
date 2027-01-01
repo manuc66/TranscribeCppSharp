@@ -1,6 +1,6 @@
 namespace TranscribeCppSharp.Dictation.Desktop;
 
-/// <summary>Parsed command-line options of the tray dictation POC.</summary>
+/// <summary>Parsed command-line options of the desktop dictation app.</summary>
 internal sealed record DictationOptions(
     string ModelPath,
     bool CpuOnly,

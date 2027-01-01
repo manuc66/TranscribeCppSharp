@@ -33,6 +33,9 @@ internal sealed class DictationController : IDisposable
     private IReadOnlyList<string> _vocabularyTerms = [];
     private bool _disposed;
 
+    /// <summary>The run started by the last activation, for deterministic tests.</summary>
+    internal Task? CurrentRunTask { get; private set; }
+
     public DictationController(
         DictationOptions options,
         Action<string> status,
@@ -97,18 +100,6 @@ internal sealed class DictationController : IDisposable
     public string ModelPath => _modelPath;
 
     public string? Language => _language;
-
-    /// <summary>True when no dictation run is active or finalising.</summary>
-    internal bool IsIdle
-    {
-        get
-        {
-            lock (_stateLock)
-            {
-                return _cts is null && _gate.CurrentCount == 1;
-            }
-        }
-    }
 
     /// <summary>
     /// Changes the model and language for the next dictation. Returns false while
@@ -217,7 +208,7 @@ internal sealed class DictationController : IDisposable
 
         if (startCts is not null)
         {
-            _ = RunOnceAsync(startCts);
+            CurrentRunTask = RunOnceAsync(startCts);
         }
 
         if (stopCts is not null)
@@ -272,6 +263,14 @@ internal sealed class DictationController : IDisposable
                 {
                     _status(vocabularyPlan.Warning);
                 }
+            }
+
+            // The user released the shortcut (or Dispose ran) while the model was
+            // still loading: do not start the microphone/ASR session for nothing.
+            if (cts.IsCancellationRequested)
+            {
+                _status("Cancelled before listening.");
+                return;
             }
 
             _status(_trigger.Mode == ShortcutMode.Hold
@@ -342,9 +341,22 @@ internal sealed class DictationController : IDisposable
                 _ => DictationUiState.Error,
             }, 0f);
         }
-        catch (Exception ex) when (ex is TranscribeException or InvalidOperationException or DllNotFoundException or PlatformNotSupportedException or OperationCanceledException)
+        catch (OperationCanceledException)
+        {
+            // User-initiated cancellation (or Dispose): not an error worth an
+            // "Error:" status; the run simply ends without a delivery.
+            _status("Cancelled.");
+        }
+        catch (Exception ex) when (ex is TranscribeException or InvalidOperationException or DllNotFoundException or PlatformNotSupportedException)
         {
             _status($"Error: {ex.Message}");
+            _uiState?.Invoke(DictationUiState.Error, 0f);
+        }
+        catch (Exception ex)
+        {
+            // Last-resort guard: a fire-and-forget run must never die silently
+            // and leave the trigger stuck in the active state.
+            _status($"Error: {ex.GetType().Name}: {ex.Message}");
             _uiState?.Invoke(DictationUiState.Error, 0f);
         }
         finally
@@ -365,7 +377,39 @@ internal sealed class DictationController : IDisposable
                 cts.Dispose();
             }
 
-            _gate.Release();
+            try
+            {
+                _gate.Release();
+            }
+            catch (ObjectDisposedException)
+            {
+                // Dispose ran while this run was finishing; the semaphore is
+                // gone, there is nothing left to release.
+            }
+
+            if (_disposed)
+            {
+                // The run was active when Dispose was called, so Dispose deferred
+                // native/handle cleanup to here, after the engine is no longer used.
+                try
+                {
+                    _engine?.Dispose();
+                }
+                catch (ObjectDisposedException)
+                {
+                    // Already disposed.
+                }
+
+                _engine = null;
+                try
+                {
+                    _gate.Dispose();
+                }
+                catch (ObjectDisposedException)
+                {
+                    // Already disposed.
+                }
+            }
         }
     }
 
@@ -386,11 +430,14 @@ internal sealed class DictationController : IDisposable
 
         _disposed = true;
         CancellationTokenSource? cts;
+        bool runActive;
         _uiState?.Invoke(DictationUiState.Idle, 0f);
         lock (_stateLock)
         {
+            // Keep _cts referenced by the in-flight run: its finally clears and
+            // disposes it. Nulling it here would make the run skip its cleanup.
             cts = _cts;
-            _cts = null;
+            runActive = cts is not null;
         }
 
         if (cts is not null)
@@ -408,8 +455,15 @@ internal sealed class DictationController : IDisposable
         _shortcut.Pressed -= OnPressed;
         _shortcut.Released -= OnReleased;
         _shortcut.Dispose();
-        _engine?.Dispose();
-        _engine = null;
-        _gate.Dispose();
+
+        if (!runActive)
+        {
+            // No run can touch the engine or the gate: release them now. When a
+            // run is active, RunOnceAsync's finally performs this cleanup after
+            // the engine is no longer used.
+            _engine?.Dispose();
+            _engine = null;
+            _gate.Dispose();
+        }
     }
 }

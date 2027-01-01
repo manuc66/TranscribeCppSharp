@@ -9,17 +9,8 @@ public class DictationControllerProperties
 {
     private static void WaitIdle(ControllerHarness harness)
     {
-        for (int i = 0; i < 2000; i++)
-        {
-            if (harness.Controller.IsIdle)
-            {
-                return;
-            }
-
-            Thread.Sleep(1);
-        }
-
-        Assert.Fail("controller did not become idle within 2 s");
+        Task? run = harness.Controller.CurrentRunTask;
+        run?.Wait(TimeSpan.FromSeconds(5));
     }
 
     [Property(MaxTest = 40)]

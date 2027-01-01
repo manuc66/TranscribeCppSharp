@@ -125,7 +125,7 @@ internal sealed class WindowsLowLevelShortcut : IGlobalShortcut
 
     public Task ConfigureAsync(string parentWindow)
     {
-        StatusChanged?.Invoke("Windows hold shortcut is fixed to Ctrl+Alt+Space; no configuration UI in this POC.");
+        StatusChanged?.Invoke("Windows hold shortcut is fixed to Ctrl+Alt+Space; no configuration UI in this build.");
         return Task.CompletedTask;
     }
 

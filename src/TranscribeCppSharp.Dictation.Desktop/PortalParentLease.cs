@@ -13,7 +13,7 @@ namespace TranscribeCppSharp.Dictation.Desktop;
 /// <see cref="TopLevel.TryGetPlatformHandle"/>. On native Wayland, Avalonia
 /// 12.2.2 implements <c>AcquirePortalParentLeaseAsync</c> privately in its
 /// Wayland <c>WindowImpl</c> and has no public API yet
-/// (AvaloniaUI/Avalonia#23221), so this POC bridges it by reflection. Keep the
+/// (AvaloniaUI/Avalonia#23221), so this app bridges it by reflection. Keep the
 /// window and the lease alive for as long as the portal session lives.
 /// </remarks>
 internal static class PortalParentLease

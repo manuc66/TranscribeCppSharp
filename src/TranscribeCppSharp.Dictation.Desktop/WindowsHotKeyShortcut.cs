@@ -9,7 +9,7 @@ namespace TranscribeCppSharp.Dictation.Desktop;
 /// </summary>
 /// <remarks>
 /// Compiles on every platform but is selected only on Windows. It was not
-/// runtime-tested on Windows when the POC was added. RegisterHotKey fires on
+/// runtime-tested on Windows yet. RegisterHotKey fires on
 /// key down and not on release, so this shortcut declares
 /// <see cref="SupportsRelease"/> false and is used for toggle mode only;
 /// hold mode uses <see cref="WindowsLowLevelShortcut"/>.
@@ -145,7 +145,7 @@ internal sealed class WindowsHotKeyShortcut : IGlobalShortcut
 
     public Task ConfigureAsync(string parentWindow)
     {
-        StatusChanged?.Invoke("Windows shortcut is fixed to Ctrl+Alt+Space; no configuration UI in this POC.");
+        StatusChanged?.Invoke("Windows shortcut is fixed to Ctrl+Alt+Space; no configuration UI in this build.");
         return Task.CompletedTask;
     }
 

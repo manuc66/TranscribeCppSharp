@@ -27,8 +27,13 @@ internal sealed class ProcessTextInjector : ITextInjector
     private readonly string _toolPath;
     private readonly string[] _arguments;
     private readonly string _displayName;
+    private readonly TimeSpan _timeout;
 
-    internal ProcessTextInjector(string toolPath, string[] arguments, string displayName)
+    internal ProcessTextInjector(
+        string toolPath,
+        string[] arguments,
+        string displayName,
+        TimeSpan? timeout = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(toolPath);
         ArgumentNullException.ThrowIfNull(arguments);
@@ -36,6 +41,7 @@ internal sealed class ProcessTextInjector : ITextInjector
         _toolPath = toolPath;
         _arguments = arguments;
         _displayName = displayName;
+        _timeout = timeout ?? TimeSpan.FromSeconds(30);
     }
 
     public bool TryInject(string text, out string? error)
@@ -63,10 +69,10 @@ internal sealed class ProcessTextInjector : ITextInjector
             process.StandardInput.Write(text);
             process.StandardInput.Close();
 
-            if (!process.WaitForExit(30_000))
+            if (!process.WaitForExit((int)_timeout.TotalMilliseconds))
             {
                 process.Kill(entireProcessTree: true);
-                error = $"{_displayName} did not finish within 30 s";
+                error = $"{_displayName} did not finish within {_timeout.TotalSeconds:0.#} s";
                 return false;
             }
 

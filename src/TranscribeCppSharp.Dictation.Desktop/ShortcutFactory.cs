@@ -40,7 +40,7 @@ internal static class ShortcutFactory
         }
 
         throw new PlatformNotSupportedException(
-            "This POC implements global shortcuts for Windows (RegisterHotKey toggle, low-level hook hold), "
+            "This build implements global shortcuts for Windows (RegisterHotKey toggle, low-level hook hold), "
             + "Linux Wayland (xdg-desktop-portal GlobalShortcuts) and Linux X11 (XGrabKey). macOS is not implemented yet.");
     }
 }

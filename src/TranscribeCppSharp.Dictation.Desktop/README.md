@@ -1,13 +1,15 @@
 # TranscribeCppSharp.Dictation.Desktop
 
-Tray app + global shortcut POC for local live dictation on **Linux (Wayland and
-X11)** and **Windows**. macOS is out of scope for now.
+Desktop dictation app (**alpha, not yet packaged or code-signed**) for local
+live dictation on **Linux (Wayland and X11)** and **Windows**. macOS is out of
+scope for now.
 
 It wires `DictationEngine` from `TranscribeCppSharp.Dictation` (the same live
 microphone → `StreamSession` pipeline verified in `DictationPoc`) to a tray
 icon and a global shortcut. Finished text is typed into the focused
 application when auto-paste is available, and copied to the clipboard
-otherwise (or when pasting fails).
+otherwise (or when pasting fails). The project was promoted out of
+`samples/TrayDictationPoc`; some internal comments still say "POC" for history.
 
 ## Run
 
@@ -170,8 +172,7 @@ The tray menu **Historique…** opens a window to manage the history:
   deleting the entry; **Rafraîchir** reloads from disk.
 
 The window's logic lives in `HistoryViewModel` (tested); the Avalonia window
-itself is a thin control layer and is not covered by headless UI tests in this
-POC.
+itself is a thin control layer and is not covered by headless UI tests yet.
 
 ## What is verified
 

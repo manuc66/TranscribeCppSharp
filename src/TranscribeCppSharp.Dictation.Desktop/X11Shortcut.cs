@@ -237,7 +237,7 @@ internal sealed class X11Shortcut : IGlobalShortcut
 
     public Task ConfigureAsync(string parentWindow)
     {
-        StatusChanged?.Invoke($"X11 shortcut is fixed to {_chord}; no configuration UI in this POC.");
+        StatusChanged?.Invoke($"X11 shortcut is fixed to {_chord}; no configuration UI in this build.");
         return Task.CompletedTask;
     }
 
