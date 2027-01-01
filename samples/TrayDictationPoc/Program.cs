@@ -5,6 +5,7 @@ using Avalonia.Platform;
 using Avalonia.Themes.Fluent;
 using Tmds.DBus.Protocol;
 using System.Diagnostics;
+using TranscribeCppSharp.Dictation;
 
 namespace TrayDictationPoc;
 
@@ -34,6 +35,7 @@ public sealed class App : Application, IDisposable
     private TrayIcon? _tray;
     private DictationController? _controller;
     private FloatingVuWindow? _floating;
+    private HistoryWindow? _historyWindow;
     private Window? _leaseWindow;
     private string? _parentLease;
     private DBusConnection? _notifyConnection;
@@ -60,6 +62,7 @@ public sealed class App : Application, IDisposable
             var dictateItem = new NativeMenuItem("Dictate (toggle)");
             var configureItem = new NativeMenuItem("Configure shortcut");
             var modelItem = new NativeMenuItem("Modèle et langue…");
+            var historyItem = new NativeMenuItem("Historique…");
             var indicatorItem = new NativeMenuItem("Hide indicator");
             var quitItem = new NativeMenuItem("Quit");
 
@@ -68,6 +71,7 @@ public sealed class App : Application, IDisposable
             menu.Items.Add(dictateItem);
             menu.Items.Add(configureItem);
             menu.Items.Add(modelItem);
+            menu.Items.Add(historyItem);
             menu.Items.Add(indicatorItem);
             menu.Items.Add(quitItem);
 
@@ -178,6 +182,28 @@ public sealed class App : Application, IDisposable
                 settingsWindow.Show();
             }
 
+            void OpenHistory()
+            {
+                if (_historyWindow is not null)
+                {
+                    _historyWindow.Activate();
+                    return;
+                }
+
+                try
+                {
+                    var store = new DictationHistoryStore(DictationHistoryPath.ResolveDefault());
+                    var viewModel = new HistoryViewModel(store);
+                    _historyWindow = new HistoryWindow(viewModel);
+                    _historyWindow.Closed += (_, _) => _historyWindow = null;
+                    _historyWindow.Show();
+                }
+                catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
+                {
+                    SetStatus($"History unavailable: {ex.Message}");
+                }
+            }
+
             try
             {
                 _controller = new DictationController(
@@ -189,6 +215,7 @@ public sealed class App : Application, IDisposable
                 dictateItem.Click += (_, _) => _controller.Toggle();
                 configureItem.Click += (_, _) => _ = _controller.ConfigureShortcutAsync();
                 modelItem.Click += (_, _) => OpenModelSettings();
+                historyItem.Click += (_, _) => OpenHistory();
                 quitItem.Click += (_, _) => desktop.TryShutdown();
                 _tray.Clicked += (_, _) => _controller.Toggle();
 
@@ -280,6 +307,8 @@ public sealed class App : Application, IDisposable
         _leaseWindow = null;
         _floating?.Close();
         _floating = null;
+        _historyWindow?.Close();
+        _historyWindow = null;
         _parentLease = null;
         _notifyConnection?.Dispose();
         _notifyConnection = null;

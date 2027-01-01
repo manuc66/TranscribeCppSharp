@@ -73,6 +73,16 @@ CLI requires `--yes` because it cannot be undone.
 | `delivery` | string or null | `pasted`, `clipboard` or `failed` |
 | `error` | string or null | delivery or pipeline error |
 
+## Managing entries
+
+- **Desktop window** (tray menu **Historique…**, `TrayDictationPoc`): list,
+  live search, detail pane (raw/delivered text, model, app, duration,
+  delivery, error), copy the delivered text, delete with a two-click
+  confirmation, refresh. Its logic is in `HistoryViewModel` (tested); the
+  Avalonia window itself has no headless UI test in this repository.
+- **CLI**: `transcribe history list|search|show|delete`; deletion requires
+  `--yes`.
+
 ## Search
 
 Search is powered by [LexiSharp](https://github.com/manuc66/LexiSharp) (BM25)

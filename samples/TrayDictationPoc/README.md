@@ -176,6 +176,21 @@ with `TRANSCRIBE_DICTATION_HISTORY_DIR`; disable with `--no-history`):
 - a failed save is reported in the status (`history save failed: ...`) and
   never loses or blocks the delivered text.
 
+The tray menu **Historique…** opens a window to manage the history:
+
+- search box filtered live through the same LexiSharp search (case/accents
+  folded, every query word required, BM25 order);
+- list of saved dictations (date, delivery, app, preview), newest first;
+- detail pane with raw text, delivered text, model, app, duration, delivery
+  and error;
+- **Copier** copies the delivered text to the clipboard (errors shown in the
+  status line); **Supprimer** asks for a second click before permanently
+  deleting the entry; **Rafraîchir** reloads from disk.
+
+The window's logic lives in `HistoryViewModel` (tested); the Avalonia window
+itself is a thin control layer and is not covered by headless UI tests in this
+POC.
+
 ## What is verified
 
 - Build on Linux: 0 warnings / 0 errors.
@@ -189,7 +204,8 @@ with `TRANSCRIBE_DICTATION_HISTORY_DIR`; disable with `--no-history`):
   vocabulary support policy and focused-app planning/normalization, history
   store round-trips/ordering/atomic owner-only files, history path resolution,
   LexiSharp-backed search (AND terms, tokenization, BM25 order determinism,
-  limits), the JSON contract and the `transcribe history` CLI commands.
+  limits), the JSON contract, the `transcribe history` CLI commands and the
+  history window view model (search, selection, copy, deletion, error status).
 - Portal sequence on KDE Wayland 1.21+ (from the earlier POC run): `Register`,
   `CreateSession` with both `handle_token` and `session_handle_token`,
   `BindShortcuts` returning response 0, and the tray reporting
@@ -221,4 +237,7 @@ with `TRANSCRIBE_DICTATION_HISTORY_DIR`; disable with `--no-history`):
   are tested with fakes; `GetForegroundWindow`/`ProcessName` and
   `xdotool getactivewindow getwindowclassname` were not executed here (no
   Windows session and no X server), and Wayland has no backend by design.
+- **History window rendering/input**: the view model is tested, but the
+  Avalonia window (layout, two-click delete confirmation, clipboard button)
+  was not launched on a desktop or covered by headless UI tests here.
 - No installer or autostart entry, no updater, no code signing.
