@@ -191,6 +191,16 @@ internal sealed class FloatingVuWindow : Window
         }
 
         _timer.Start();
+
+        // KWin can drop _NET_WM_STATE_ABOVE when the window is unmapped and
+        // mapped again (Hide/Show); reassign the property after the map.
+        Dispatcher.UIThread.Post(
+            () =>
+            {
+                Topmost = false;
+                Topmost = true;
+            },
+            DispatcherPriority.Background);
     }
 
     protected override void OnClosed(EventArgs e)
