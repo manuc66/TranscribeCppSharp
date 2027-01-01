@@ -64,6 +64,25 @@ public sealed class ModelChoiceTests : IDisposable
     }
 
     [Fact]
+    public void FloatingIndicatorPositionRoundTripsThroughItsSettingsFile()
+    {
+        string? previousXdg = Environment.GetEnvironmentVariable("XDG_CONFIG_HOME");
+        try
+        {
+            Environment.SetEnvironmentVariable("XDG_CONFIG_HOME", Path.Combine(_tempRoot, "xdg"));
+            var position = new FloatingIndicatorPosition(123, 456);
+
+            Assert.True(FloatingIndicatorPositionStore.Save(position));
+
+            Assert.Equal(position, FloatingIndicatorPositionStore.Load());
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("XDG_CONFIG_HOME", previousXdg);
+        }
+    }
+
+    [Fact]
     public void SelectionRoundTripsThroughTheSettingsFile()
     {
         string? previousXdg = Environment.GetEnvironmentVariable("XDG_CONFIG_HOME");

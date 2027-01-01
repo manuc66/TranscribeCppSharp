@@ -50,14 +50,23 @@ internal sealed class FloatingVuWindow : Window
 
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(33) };
     private readonly DispatcherTimer _resetTimer = new() { Interval = TimeSpan.FromSeconds(4) };
+    private readonly DispatcherTimer _savePositionTimer = new() { Interval = TimeSpan.FromMilliseconds(400) };
+    private readonly FloatingIndicatorPosition? _savedPosition;
+    private readonly Action<FloatingIndicatorPosition>? _savePosition;
+    private PixelPoint? _lastPosition;
+    private bool _positionInitialized;
     private float _targetLevel;
     private float _shownLevel;
 
     public event EventHandler? ToggleRequested;
     public event EventHandler? HideRequested;
 
-    public FloatingVuWindow()
+    public FloatingVuWindow(
+        FloatingIndicatorPosition? savedPosition = null,
+        Action<FloatingIndicatorPosition>? savePosition = null)
     {
+        _savedPosition = savedPosition;
+        _savePosition = savePosition;
         Topmost = true;
         ShowInTaskbar = false;
         CanResize = false;
@@ -138,6 +147,37 @@ internal sealed class FloatingVuWindow : Window
             _resetTimer.Stop();
             SetState(DictationUiState.Idle, 0f);
         };
+        _savePositionTimer.Tick += (_, _) =>
+        {
+            _savePositionTimer.Stop();
+            PersistPosition();
+        };
+        PositionChanged += (_, e) =>
+        {
+            if (!_positionInitialized)
+            {
+                return;
+            }
+
+            _lastPosition = e.Point;
+            _savePositionTimer.Stop();
+            _savePositionTimer.Start();
+        };
+    }
+
+    /// <summary>Flush the current position (called before hiding or closing).</summary>
+    public void FlushPosition()
+    {
+        _savePositionTimer.Stop();
+        PersistPosition();
+    }
+
+    private void PersistPosition()
+    {
+        if (_lastPosition is { } point)
+        {
+            _savePosition?.Invoke(new FloatingIndicatorPosition(point.X, point.Y));
+        }
     }
 
     public void SetState(DictationUiState state, float rms)
@@ -184,10 +224,19 @@ internal sealed class FloatingVuWindow : Window
     protected override void OnOpened(EventArgs e)
     {
         base.OnOpened(e);
-        if (Screens.Primary is { } screen)
+        if (!_positionInitialized)
         {
-            PixelRect area = screen.WorkingArea;
-            Position = new PixelPoint(Math.Max(area.X, area.Right - 190), area.Y + 24);
+            PixelPoint target = _lastPosition
+                ?? (_savedPosition is { } saved && IsOnAnyScreen(new PixelPoint(saved.X, saved.Y))
+                    ? new PixelPoint(saved.X, saved.Y)
+                    : DefaultPosition());
+            Position = target;
+            _lastPosition = target;
+            _positionInitialized = true;
+        }
+        else if (_lastPosition is { } last)
+        {
+            Position = last;
         }
 
         _timer.Start();
@@ -205,10 +254,32 @@ internal sealed class FloatingVuWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
+        FlushPosition();
         _timer.Stop();
         _resetTimer.Stop();
         base.OnClosed(e);
     }
+
+    private PixelPoint DefaultPosition()
+    {
+        if (Screens.Primary is { } screen)
+        {
+            PixelRect area = screen.WorkingArea;
+            return new PixelPoint(Math.Max(area.X, area.Right - 190), area.Y + 24);
+        }
+
+        return new PixelPoint(100, 100);
+    }
+
+    private bool IsOnAnyScreen(PixelPoint point)
+        => Screens.All.Any(screen =>
+        {
+            PixelRect area = screen.WorkingArea;
+            return point.X >= area.X - 40
+                && point.X < area.Right - 40
+                && point.Y >= area.Y - 40
+                && point.Y < area.Bottom - 40;
+        });
 
 }
 

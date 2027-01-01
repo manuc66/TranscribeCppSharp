@@ -47,7 +47,8 @@ public sealed class App : Application, IDisposable
             string[] cliArgs = desktop.Args ?? [];
             string? modelEnvironment = Environment.GetEnvironmentVariable("TRANSCRIBE_DICTATION_MODEL");
             bool modelForced = !string.IsNullOrWhiteSpace(modelEnvironment)
-                || cliArgs.Contains("--model", StringComparer.Ordinal);
+                || HasNonDefaultModelArg(cliArgs);
+            FloatingIndicatorPosition? savedIndicatorPosition = FloatingIndicatorPositionStore.Load();
             DictationOptions options = DictationOptions.Parse(
                 desktop.Args,
                 modelEnvironment);
@@ -95,7 +96,9 @@ public sealed class App : Application, IDisposable
             };
             this.SetValue(TrayIcon.IconsProperty, new TrayIcons { _tray });
             _leaseWindow.Show();
-            _floating = new FloatingVuWindow();
+            _floating = new FloatingVuWindow(
+                savedIndicatorPosition,
+                position => FloatingIndicatorPositionStore.Save(position));
             _floating.ToggleRequested += (_, _) => _controller?.Toggle();
 
             void SetIndicatorVisible(bool visible)
@@ -111,6 +114,7 @@ public sealed class App : Application, IDisposable
                 }
                 else
                 {
+                    _floating.FlushPosition();
                     _floating.Hide();
                 }
 
@@ -250,6 +254,19 @@ public sealed class App : Application, IDisposable
         base.OnFrameworkInitializationCompleted();
     }
 
+    private static bool HasNonDefaultModelArg(string[] args)
+    {
+        for (int i = 0; i < args.Length; i++)
+        {
+            if (args[i] == "--model" && i + 1 < args.Length)
+            {
+                return !string.Equals(args[i + 1], DictationOptions.DefaultModelPath, StringComparison.Ordinal);
+            }
+        }
+
+        return false;
+    }
+
     private async Task<string> AcquireParentWindowAsync()
     {
         return await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(async () =>
@@ -305,6 +322,7 @@ public sealed class App : Application, IDisposable
         _tray = null;
         _leaseWindow?.Close();
         _leaseWindow = null;
+        _floating?.FlushPosition();
         _floating?.Close();
         _floating = null;
         _historyWindow?.Close();

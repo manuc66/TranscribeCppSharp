@@ -136,6 +136,14 @@
           "SkiaSharp.NativeAssets.WebAssembly": "3.119.4"
         }
       },
+      "Avalonia.Themes.Fluent": {
+        "type": "Transitive",
+        "resolved": "12.2.2",
+        "contentHash": "bK+BEe9eORVknbfNDcjk3XFHtgkIqTOnyT4SX5IMkvN/ZVV4eby3MclqpboZam32KJLpGxLteFll2CWmg5JddA==",
+        "dependencies": {
+          "Avalonia": "12.2.2"
+        }
+      },
       "Avalonia.Win32": {
         "type": "Transitive",
         "resolved": "12.2.2",
@@ -357,6 +365,7 @@
         "dependencies": {
           "Avalonia": "[12.2.2, )",
           "Avalonia.Desktop": "[12.2.2, )",
+          "Avalonia.Themes.Fluent": "[12.2.2, )",
           "Tmds.DBus.Protocol": "[0.95.2, )",
           "TranscribeCppSharp": "[0.6.0, )",
           "TranscribeCppSharp.Dictation": "[0.6.0, )"

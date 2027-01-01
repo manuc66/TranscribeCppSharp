@@ -42,9 +42,12 @@ Microphone and ffmpeg overrides follow the app's `TRANSCRIBE_MIC_*` /
 **Modèle et langue…** in the tray menu opens a small window listing the downloaded
 streaming ASR models with the languages their catalog record declares, and a
 language picker passed as `r.WithLanguage(...)` (`(auto)` leaves the hint unset).
-The choice is saved in `dictation-model.json` next to `dictation.json`; `--model`
-and `TRANSCRIBE_DICTATION_MODEL` still take precedence and `--config` only selects
-the text-pipeline config. The default `moonshine-streaming-tiny` declares only
+The choice is saved in `dictation-model.json` next to `dictation.json`; it is
+reused on the next run. `TRANSCRIBE_DICTATION_MODEL` and a `--model` pointing at
+another file still take precedence, while `--model` equal to the built-in default
+keeps the remembered choice. `--config` only selects the text-pipeline config.
+The floating indicator position is saved in `dictation-indicator.json` on move,
+hide and exit, and restored on the next show/start when still on a screen. The default `moonshine-streaming-tiny` declares only
 `en`: for French pick `nemotron-labs-unified-asr-0.6b` (25 languages, streaming
 verified) or `nemotron-3.5-asr-streaming-0.6b` (declared, not verified).
 
