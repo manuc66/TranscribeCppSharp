@@ -14,4 +14,10 @@ useDefault = true
 regexTarget = "match"
 regexes = [
   '''sonar\.projectKey\s*=\s*[A-Za-z0-9_-]+_[A-Za-z0-9_-]+''',
+  # Documentation and CI smoke-test examples authenticate to the local server
+  # with an obvious placeholder token, not a real credential.
+  '''Authorization:\s*Bearer\s+(?:change-me|ci-smoke-key)\b''',
+  # Native library name loaded with DllImport; the "Secret" substring in the
+  # constant name trips generic-api-key, but the value is just a soname.
+  '''LibSecret\s*=\s*"libsecret-1\.so\.0"''',
 ]
