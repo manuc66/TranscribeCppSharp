@@ -39,7 +39,7 @@ internal sealed class FloatingVuWindow : Window
 
     private readonly TextBlock _label = new()
     {
-        Text = "PRÊT",
+        Text = "🎙️ PRÊT",
         FontSize = 10,
         FontWeight = FontWeight.SemiBold,
         Foreground = Brushes.White,
@@ -104,13 +104,13 @@ internal sealed class FloatingVuWindow : Window
         {
             (_label.Text, _dot.Fill) = state switch
             {
-                DictationUiState.Listening => ("PARLEZ", Brushes.LimeGreen),
-                DictationUiState.Loading => ("CHARGEMENT…", Brushes.Orange),
-                DictationUiState.Processing => ("FINALISATION…", Brushes.DodgerBlue),
-                DictationUiState.Copied => ("COPIÉ ✓", Brushes.DeepSkyBlue),
-                DictationUiState.NoText => ("AUCUN TEXTE", Brushes.Goldenrod),
-                DictationUiState.Error => ("ERREUR", Brushes.Red),
-                _ => ("PRÊT", Brushes.Gray),
+                DictationUiState.Listening => ("🎤 PARLEZ", Brushes.LimeGreen),
+                DictationUiState.Loading => ("⏳ CHARGEMENT…", Brushes.Orange),
+                DictationUiState.Processing => ("⚙️ FINALISATION…", Brushes.DodgerBlue),
+                DictationUiState.Copied => ("✅ COPIÉ", Brushes.DeepSkyBlue),
+                DictationUiState.NoText => ("🔇 AUCUN TEXTE", Brushes.Goldenrod),
+                DictationUiState.Error => ("❌ ERREUR", Brushes.Red),
+                _ => ("🎙️ PRÊT", Brushes.Gray),
             };
             _targetLevel = state == DictationUiState.Listening ? ToLevel(rms) : 0f;
 
