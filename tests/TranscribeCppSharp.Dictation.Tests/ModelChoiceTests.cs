@@ -64,6 +64,29 @@ public sealed class ModelChoiceTests : IDisposable
     }
 
     [Fact]
+    public void CorruptSelectionFileReturnsAWarningInsteadOfSilentlyIgnoringIt()
+    {
+        string? previousXdg = Environment.GetEnvironmentVariable("XDG_CONFIG_HOME");
+        try
+        {
+            Environment.SetEnvironmentVariable("XDG_CONFIG_HOME", Path.Combine(_tempRoot, "xdg"));
+            string path = DictationSelectionStore.ResolvePath();
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, "{ not json");
+
+            DictationSelection? loaded = DictationSelectionStore.Load(out string? warning);
+
+            Assert.Null(loaded);
+            Assert.NotNull(warning);
+            Assert.Contains("Could not read dictation selection", warning);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("XDG_CONFIG_HOME", previousXdg);
+        }
+    }
+
+    [Fact]
     public void FloatingIndicatorPositionRoundTripsThroughItsSettingsFile()
     {
         string? previousXdg = Environment.GetEnvironmentVariable("XDG_CONFIG_HOME");

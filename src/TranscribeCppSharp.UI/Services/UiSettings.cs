@@ -521,10 +521,11 @@ public static class UiSettings
 
             return JsonSerializer.Deserialize<Document>(File.ReadAllText(FilePath), Json) ?? new Document();
         }
-        catch (Exception)
+        catch (Exception ex)
         {
             // A damaged settings file is not worth failing over: the picker falls
             // back to its own first choice.
+            UiLog.Failure("read ui settings", ex);
             return new Document();
         }
     }
@@ -539,9 +540,10 @@ public static class UiSettings
             // transcript.
             PrivateFile.WriteAllText(FilePath, JsonSerializer.Serialize(document, Json));
         }
-        catch (Exception)
+        catch (Exception ex)
         {
             // Losing the preference must not become the failure the reader sees.
+            UiLog.Failure("write ui settings", ex);
         }
     }
 

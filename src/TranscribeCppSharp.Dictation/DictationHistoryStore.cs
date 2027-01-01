@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -90,6 +91,7 @@ public sealed class DictationHistoryStore
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 // Keep the entries read so far; an unreadable folder is not a crash.
+                Trace.TraceWarning($"dictation history listing failed: {ex.Message}");
             }
 
             return new DictationHistoryListing(
@@ -130,6 +132,7 @@ public sealed class DictationHistoryStore
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
+                Trace.TraceWarning($"dictation history lookup failed: {ex.Message}");
                 return null;
             }
 
@@ -168,6 +171,7 @@ public sealed class DictationHistoryStore
                 }
                 catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
                 {
+                    Trace.TraceWarning($"dictation history delete raced for '{id}': {ex.Message}");
                     return false;
                 }
             }
@@ -220,9 +224,10 @@ public sealed class DictationHistoryStore
                     TryDelete(temp);
                 }
             }
-            catch
+            catch (Exception ex)
             {
                 TryDelete(temp);
+                Trace.TraceWarning($"dictation history write failed: {ex}");
                 throw;
             }
         }
@@ -260,6 +265,7 @@ public sealed class DictationHistoryStore
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // Best effort on the temporary file.
+            Trace.TraceWarning($"dictation history temp cleanup failed for '{path}': {ex.Message}");
         }
     }
 
@@ -372,6 +378,7 @@ public sealed class DictationHistoryStore
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException
                                       or ArgumentException or NotSupportedException)
         {
+            Trace.TraceWarning($"dictation history entry '{path}' could not be read: {ex.Message}");
             return null;
         }
     }

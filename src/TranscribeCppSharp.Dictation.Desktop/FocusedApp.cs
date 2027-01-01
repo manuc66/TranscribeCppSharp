@@ -167,6 +167,7 @@ internal sealed class WindowsFocusedAppProvider : IFocusedAppProvider
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or Win32Exception or NotSupportedException)
         {
+            Trace.TraceWarning($"focused-app detection (Windows) failed: {ex.Message}");
             return null;
         }
     }
@@ -227,6 +228,7 @@ internal sealed class XdotoolFocusedAppProvider : IFocusedAppProvider
         }
         catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or IOException)
         {
+            Trace.TraceWarning($"focused-app detection (xdotool) failed: {ex.Message}");
             return null;
         }
     }

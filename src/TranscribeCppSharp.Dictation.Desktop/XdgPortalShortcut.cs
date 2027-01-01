@@ -371,6 +371,7 @@ internal sealed class XdgPortalShortcut : IGlobalShortcut
         {
             // No KGlobalAccel (non-KDE desktop or not registered): keep waiting
             // for the portal response and report its failure normally.
+            Trace.TraceWarning($"KGlobalAccel shortcut fallback failed: {ex.Message}");
         }
     }
 
@@ -427,13 +428,15 @@ internal sealed class XdgPortalShortcut : IGlobalShortcut
                     return;
                 }
             }
-            catch (Win32Exception)
+            catch (Win32Exception ex)
             {
                 // Try the next settings tool.
+                Trace.TraceWarning($"shortcut settings tool '{candidate[0]}' failed: {ex.Message}");
             }
-            catch (InvalidOperationException)
+            catch (InvalidOperationException ex)
             {
                 // Try the next settings tool.
+                Trace.TraceWarning($"shortcut settings tool '{candidate[0]}' failed: {ex.Message}");
             }
         }
 

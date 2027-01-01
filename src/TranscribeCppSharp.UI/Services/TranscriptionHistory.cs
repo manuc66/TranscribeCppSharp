@@ -189,6 +189,7 @@ public static class TranscriptionHistory
             {
                 // Return what was readable: an unreadable folder must not become
                 // a failure the History tab has to report and recover from.
+                UiLog.Failure("read transcription history folder", ex);
             }
 
             return new HistoryListing(
@@ -287,6 +288,7 @@ public static class TranscriptionHistory
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            UiLog.Failure($"read transcription history entry size '{path}'", ex);
             return 0;
         }
     }
@@ -324,8 +326,9 @@ public static class TranscriptionHistory
                 {
                     legacy = JsonSerializer.Deserialize<SavedRun>(raw, Json);
                 }
-                catch (JsonException)
+                catch (JsonException ex)
                 {
+                    UiLog.Failure($"parse transcription history entry '{path}'", ex);
                     return null;
                 }
 
@@ -354,6 +357,7 @@ public static class TranscriptionHistory
         {
             // A damaged, unreadable or undecryptable entry is left out of the
             // list rather than failing the tab. Never fall back to plaintext.
+            UiLog.Failure($"read transcription history entry '{path}'", ex);
             return null;
         }
     }

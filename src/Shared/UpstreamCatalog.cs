@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO.Compression;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -67,10 +68,11 @@ internal static class UpstreamCatalog
                 }
             }
         }
-        catch (InvalidDataException)
+        catch (InvalidDataException ex)
         {
             // A damaged or missing catalog must not take a front end down; the
             // columns simply render their "unknown" state.
+            Trace.TraceWarning($"model catalog could not be read: {ex.Message}");
             records.Clear();
         }
 

@@ -48,11 +48,25 @@ public sealed class App : Application, IDisposable
             string? modelEnvironment = Environment.GetEnvironmentVariable("TRANSCRIBE_DICTATION_MODEL");
             bool modelForced = !string.IsNullOrWhiteSpace(modelEnvironment)
                 || HasNonDefaultModelArg(cliArgs);
-            FloatingIndicatorPosition? savedIndicatorPosition = FloatingIndicatorPositionStore.Load();
+            var startupWarnings = new List<string>();
+            FloatingIndicatorPosition? savedIndicatorPosition = FloatingIndicatorPositionStore.Load(out string? indicatorWarning);
+            if (indicatorWarning is not null)
+            {
+                startupWarnings.Add(indicatorWarning);
+            }
+
             DictationOptions options = DictationOptions.Parse(
                 desktop.Args,
                 modelEnvironment);
-            DictationSelection? savedSelection = modelForced ? null : DictationSelectionStore.Load();
+            DictationSelection? savedSelection = null;
+            if (!modelForced)
+            {
+                savedSelection = DictationSelectionStore.Load(out string? selectionWarning);
+                if (selectionWarning is not null)
+                {
+                    startupWarnings.Add(selectionWarning);
+                }
+            }
             string? language = savedSelection?.Language;
             if (savedSelection is { } saved && File.Exists(saved.ModelPath))
             {
@@ -98,7 +112,13 @@ public sealed class App : Application, IDisposable
             _leaseWindow.Show();
             _floating = new FloatingVuWindow(
                 savedIndicatorPosition,
-                position => FloatingIndicatorPositionStore.Save(position));
+                position =>
+                {
+                    if (!FloatingIndicatorPositionStore.Save(position, out string? error))
+                    {
+                        SetStatus(error ?? "Could not save floating indicator position.");
+                    }
+                });
             _floating.ToggleRequested += (_, _) => _controller?.Toggle();
 
             void SetIndicatorVisible(bool visible)
@@ -171,9 +191,9 @@ public sealed class App : Application, IDisposable
                         }
 
                         language = selectedLanguage;
-                        if (!DictationSelectionStore.Save(new DictationSelection(choice.Path, selectedLanguage)))
+                        if (!DictationSelectionStore.Save(new DictationSelection(choice.Path, selectedLanguage), out string? error))
                         {
-                            SetStatus("Modèle changé, mais impossible d'enregistrer le choix.");
+                            SetStatus($"Modèle changé, mais impossible d'enregistrer le choix : {error}");
                         }
                         else
                         {
@@ -224,7 +244,7 @@ public sealed class App : Application, IDisposable
                 _tray.Clicked += (_, _) => _controller.Toggle();
 
                 SetStatus($"Ready — {_controller.ShortcutDescription} · {DictationModelCatalog.DisplayName(_controller.ModelPath)}");
-                foreach (string warning in _controller.StartupWarnings)
+                foreach (string warning in startupWarnings.Concat(_controller.StartupWarnings))
                 {
                     SetStatus(warning);
                 }

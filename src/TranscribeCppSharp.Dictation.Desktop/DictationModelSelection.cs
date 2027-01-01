@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 namespace TranscribeCppSharp.Dictation.Desktop;
 
 /// <summary>Chosen model path and language hint persisted for the tray app.</summary>
@@ -20,8 +22,11 @@ internal static class DictationSelectionStore
         return Path.Combine(directory ?? ".", FileName);
     }
 
-    internal static DictationSelection? Load()
+    internal static DictationSelection? Load() => Load(out _);
+
+    internal static DictationSelection? Load(out string? warning)
     {
+        warning = null;
         string path = ResolvePath();
         try
         {
@@ -34,13 +39,18 @@ internal static class DictationSelectionStore
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
         {
+            warning = $"Could not read dictation selection '{path}': {ex.Message}";
+            Trace.TraceWarning(warning);
             return null;
         }
     }
 
-    internal static bool Save(DictationSelection selection)
+    internal static bool Save(DictationSelection selection) => Save(selection, out _);
+
+    internal static bool Save(DictationSelection selection, out string? error)
     {
         ArgumentNullCheck(selection);
+        error = null;
         string path = ResolvePath();
         try
         {
@@ -55,6 +65,8 @@ internal static class DictationSelectionStore
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            error = $"Could not save dictation selection '{path}': {ex.Message}";
+            Trace.TraceWarning(error);
             return false;
         }
     }
@@ -82,8 +94,11 @@ internal static class FloatingIndicatorPositionStore
         return Path.Combine(directory ?? ".", FileName);
     }
 
-    internal static FloatingIndicatorPosition? Load()
+    internal static FloatingIndicatorPosition? Load() => Load(out _);
+
+    internal static FloatingIndicatorPosition? Load(out string? warning)
     {
+        warning = null;
         string path = ResolvePath();
         try
         {
@@ -96,13 +111,18 @@ internal static class FloatingIndicatorPositionStore
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
         {
+            warning = $"Could not read floating indicator position '{path}': {ex.Message}";
+            Trace.TraceWarning(warning);
             return null;
         }
     }
 
-    internal static bool Save(FloatingIndicatorPosition position)
+    internal static bool Save(FloatingIndicatorPosition position) => Save(position, out _);
+
+    internal static bool Save(FloatingIndicatorPosition position, out string? error)
     {
         ArgumentNullException.ThrowIfNull(position);
+        error = null;
         string path = ResolvePath();
         try
         {
@@ -117,6 +137,8 @@ internal static class FloatingIndicatorPositionStore
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            error = $"Could not save floating indicator position '{path}': {ex.Message}";
+            Trace.TraceWarning(error);
             return false;
         }
     }
