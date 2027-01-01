@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Platform;
+using Tmds.DBus.Protocol;
 using System.Diagnostics;
 
 namespace TrayDictationPoc;
@@ -27,6 +28,7 @@ public sealed class App : Application, IDisposable
     private DictationController? _controller;
     private Window? _leaseWindow;
     private string? _parentLease;
+    private DBusConnection? _notifyConnection;
 
     public override void OnFrameworkInitializationCompleted()
     {
@@ -108,6 +110,8 @@ public sealed class App : Application, IDisposable
                 {
                     Avalonia.Threading.Dispatcher.UIThread.Post(Apply);
                 }
+
+                _ = NotifyAsync(status);
             }
 
             try
@@ -154,6 +158,42 @@ public sealed class App : Application, IDisposable
         });
     }
 
+    private async Task NotifyAsync(string status)
+    {
+        try
+        {
+            string? address = Environment.GetEnvironmentVariable("DBUS_SESSION_BUS_ADDRESS");
+            if (string.IsNullOrEmpty(address))
+            {
+                return;
+            }
+
+            _notifyConnection ??= new DBusConnection(address);
+            await _notifyConnection.ConnectAsync();
+            var writer = _notifyConnection.GetMessageWriter();
+            writer.WriteMethodCallHeader(
+                "org.freedesktop.portal.Desktop",
+                "/org/freedesktop/portal/desktop",
+                "org.freedesktop.portal.Notification",
+                "AddNotification",
+                "sa{sv}");
+            writer.WriteString("dictation-status");
+            var map = writer.WriteDictionaryStart();
+            writer.WriteDictionaryEntryStart();
+            writer.WriteString("title");
+            writer.WriteVariantString("TranscribeCppSharp Dictation");
+            writer.WriteDictionaryEntryStart();
+            writer.WriteString("body");
+            writer.WriteVariantString(status);
+            writer.WriteDictionaryEnd(map);
+            await _notifyConnection.CallMethodAsync(writer.CreateMessage());
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or Tmds.DBus.Protocol.DBusErrorReplyException or System.Net.Sockets.SocketException)
+        {
+            Console.Error.WriteLine($"notification failed: {ex.Message}");
+        }
+    }
+
     public void Dispose() => Shutdown();
 
     private void Shutdown()
@@ -165,5 +205,7 @@ public sealed class App : Application, IDisposable
         _leaseWindow?.Close();
         _leaseWindow = null;
         _parentLease = null;
+        _notifyConnection?.Dispose();
+        _notifyConnection = null;
     }
 }
