@@ -1,0 +1,51 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <IncludeSymbols>false</IncludeSymbols>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>TranscribeCppSharp.Dictation.Desktop</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="TranscribeCppSharp.Dictation.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AvaloniaResource Include="..\..\docs\assets\images\icon-128.png" Link="Assets\icon.png" />
+    <EmbeddedResource Include="..\..\catalog\catalog.zip" Link="Assets\catalog.zip" LogicalName="catalog.zip" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.2" />
+    <PackageReference Include="Tmds.DBus.Protocol" Version="0.95.2" />
+    <PackageReference Update="Microsoft.SourceLink.GitHub" Version="11.0.101" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\TranscribeCppSharp\TranscribeCppSharp.csproj" />
+    <ProjectReference Include="..\TranscribeCppSharp.Dictation\TranscribeCppSharp.Dictation.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Shared sources still linked until M1b promotes them into libraries:
+         the live dictation pipeline, clipboard writer, microphone capture and
+         trusted tool resolver. -->
+    <Compile Include="..\Shared\SafeToolResolver.cs" Link="Shared\SafeToolResolver.cs" />
+    <Compile Include="..\Shared\UpstreamCatalog.cs" Link="Shared\UpstreamCatalog.cs" />
+    <Compile Include="..\Shared\PrivateTempFile.cs" Link="Shared\PrivateTempFile.cs" />
+    <Compile Include="..\TranscribeCppSharp.UI\Services\MicrophoneCapture.cs" Link="Services\MicrophoneCapture.cs" />
+    <Compile Include="..\TranscribeCppSharp.UI\Services\UtteranceRotation.cs" Link="Services\UtteranceRotation.cs" />
+    <Compile Include="..\..\samples\DictationPoc\DictationEngine.cs" Link="Dictation\DictationEngine.cs" />
+    <Compile Include="..\..\samples\DictationPoc\ClipboardWriter.cs" Link="Dictation\ClipboardWriter.cs" />
+  </ItemGroup>
+
+  <Import Project="..\..\build\CopyNativeLib.targets" />
+
+</Project>

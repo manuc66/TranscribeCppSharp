@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=TranscribeCppSharp Dictation
+Comment=Local live dictation to the clipboard
+Exec=TranscribeCppSharp.Dictation.Desktop
+NoDisplay=true
+Terminal=false

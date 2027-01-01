@@ -1,5 +1,5 @@
 using TranscribeCppSharp.Models;
-using TrayDictationPoc;
+using TranscribeCppSharp.Dictation.Desktop;
 using Xunit;
 
 namespace TranscribeCppSharp.Dictation.Tests;

@@ -15,6 +15,7 @@
     <Project Path="src/TranscribeCppSharp.MeetingAnalytics.Voiceprint/TranscribeCppSharp.MeetingAnalytics.Voiceprint.csproj" />
     <Project Path="src/TranscribeCppSharp.Cli/TranscribeCppSharp.Cli.csproj" />
     <Project Path="src/TranscribeCppSharp.Dictation/TranscribeCppSharp.Dictation.csproj" />
+    <Project Path="src/TranscribeCppSharp.Dictation.Desktop/TranscribeCppSharp.Dictation.Desktop.csproj" />
     <Project Path="src/TranscribeCppSharp.Server/TranscribeCppSharp.Server.csproj" />
     <Project Path="src/TranscribeCppSharp.UI/TranscribeCppSharp.UI.csproj" />
   </Folder>
@@ -40,7 +41,6 @@
     <Project Path="samples/StreamingBench/StreamingBench.csproj" />
     <Project Path="samples/SystemAudioCapturePoc/SystemAudioCapturePoc.csproj" />
     <Project Path="samples/DictationPoc/DictationPoc.csproj" />
-    <Project Path="samples/TrayDictationPoc/TrayDictationPoc.csproj" />
     <Project Path="samples/UIScreenshot/UIScreenshot.csproj" />
   </Folder>
 </Solution>

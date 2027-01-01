@@ -1,6 +1,6 @@
 using FsCheck;
 using FsCheck.Xunit;
-using TrayDictationPoc;
+using TranscribeCppSharp.Dictation.Desktop;
 using Xunit;
 
 namespace TranscribeCppSharp.Dictation.Tests;

@@ -357,10 +357,7 @@
           "LexiSharp": "[1.7.0, )"
         }
       },
-      "transcribecppsharp.interop": {
-        "type": "Project"
-      },
-      "traydictationpoc": {
+      "transcribecppsharp.dictation.desktop": {
         "type": "Project",
         "dependencies": {
           "Avalonia": "[12.2.2, )",
@@ -370,6 +367,9 @@
           "TranscribeCppSharp": "[0.6.0, )",
           "TranscribeCppSharp.Dictation": "[0.6.0, )"
         }
+      },
+      "transcribecppsharp.interop": {
+        "type": "Project"
       }
     }
   }

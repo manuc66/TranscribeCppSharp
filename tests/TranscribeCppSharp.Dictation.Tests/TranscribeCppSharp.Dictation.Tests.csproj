@@ -21,7 +21,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\samples\TrayDictationPoc\TrayDictationPoc.csproj" />
+    <ProjectReference Include="..\..\src\TranscribeCppSharp.Dictation.Desktop\TranscribeCppSharp.Dictation.Desktop.csproj" />
     <ProjectReference Include="..\..\src\TranscribeCppSharp.Cli\TranscribeCppSharp.Cli.csproj" />
     <ProjectReference Include="..\..\src\TranscribeCppSharp.Dictation\TranscribeCppSharp.Dictation.csproj" />
   </ItemGroup>

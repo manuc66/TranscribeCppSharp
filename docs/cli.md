@@ -172,7 +172,7 @@ they match an alias; remove those from the cache directory by hand.
 ## Dictation history
 
 The tray dictation POC appends every non-empty dictation to the local history
-(see [Tray dictation](../samples/TrayDictationPoc/README.md)). `transcribe
+(see [Tray dictation](../src/TranscribeCppSharp.Dictation.Desktop/README.md)). `transcribe
 history` reads it without a model, a network or the native library:
 
 ```bash

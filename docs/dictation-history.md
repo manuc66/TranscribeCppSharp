@@ -75,7 +75,7 @@ CLI requires `--yes` because it cannot be undone.
 
 ## Managing entries
 
-- **Desktop window** (tray menu **Historique…**, `TrayDictationPoc`): list,
+- **Desktop window** (tray menu **Historique…**, `TranscribeCppSharp.Dictation.Desktop`): list,
   live search, detail pane (raw/delivered text, model, app, duration,
   delivery, error), copy the delivered text, delete with a two-click
   confirmation, refresh. Its logic is in `HistoryViewModel` (tested); the
