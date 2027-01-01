@@ -20,6 +20,7 @@ internal sealed class DictationController : IDisposable
     private readonly Action<DictationUiState, float>? _uiState;
     private readonly IGlobalShortcut _shortcut;
     private readonly DictationOutput _output;
+    private readonly TextPipeline _pipeline;
     private readonly TriggerStateMachine _trigger;
     private readonly object _stateLock = new();
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -45,6 +46,8 @@ internal sealed class DictationController : IDisposable
         _shortcut.Released += OnReleased;
         _shortcut.StatusChanged += status;
         _output = DictationOutput.Create(options.AutoPaste);
+        _pipeline = TextPipeline.FromFile(options.ConfigPath, out string? configWarning);
+        ConfigWarning = configWarning;
         ShortcutMode effective = ShortcutSelection.EffectiveMode(options.Mode, _shortcut.SupportsRelease);
         _trigger = new TriggerStateMachine(effective);
         string? fallback = ShortcutSelection.FallbackMessage(options.Mode, _shortcut.SupportsRelease);
@@ -56,6 +59,9 @@ internal sealed class DictationController : IDisposable
 
     public string ShortcutDescription
         => $"{_shortcut.Description} — {(_trigger.Mode == ShortcutMode.Hold ? "hold to talk" : "toggle")}";
+
+    /// <summary>Config load/validation problem reported once at startup, or null.</summary>
+    public string? ConfigWarning { get; }
 
     public async Task StartAsync()
     {
@@ -202,8 +208,12 @@ internal sealed class DictationController : IDisposable
                 _uiState?.Invoke(DictationUiState.Processing, 0f);
             }
 
-            OutputResult result = _output.Deliver(text);
-            _status(result.Status);
+            TextPipelineResult processed = _pipeline.Run(text, new TextPipelineContext(null));
+            OutputResult result = _output.Deliver(processed.Text);
+            string status = processed.Success
+                ? result.Status
+                : $"{result.Status} (output pipeline error: {processed.Error})";
+            _status(status);
             _uiState?.Invoke(result.Kind switch
             {
                 OutputKind.Pasted => DictationUiState.Pasted,

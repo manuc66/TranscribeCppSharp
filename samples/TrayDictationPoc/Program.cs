@@ -134,6 +134,10 @@ public sealed class App : Application, IDisposable
                 _tray.Clicked += (_, _) => _controller.Toggle();
 
                 SetStatus($"Ready — {_controller.ShortcutDescription}");
+                if (_controller.ConfigWarning is { } configWarning)
+                {
+                    SetStatus(configWarning);
+                }
                 var shortcutThread = new Thread(() =>
                 {
                     SetStatus("Shortcut task starting…");

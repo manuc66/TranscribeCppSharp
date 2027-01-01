@@ -31,8 +31,9 @@ public class DictationOptionsProperties
         string utterance = ((seed >> 3) & 0x7FFFFFFF) % 2 == 0 ? "30" : "0";
         bool cpu = ((seed >> 5) & 1) == 1;
         bool noPaste = ((seed >> 6) & 1) == 1;
+        string config = ((seed >> 7) & 1) == 1 ? "/tmp/a.json" : "/tmp/b.json";
 
-        List<string[]> chunks = [["--model", model], ["--utterance", utterance]];
+        List<string[]> chunks = [["--model", model], ["--utterance", utterance], ["--config", config]];
         if (cpu)
         {
             chunks.Add(["--cpu"]);
@@ -52,6 +53,7 @@ public class DictationOptionsProperties
         Assert.Equal(int.Parse(utterance, CultureInfo.InvariantCulture), forward.UtteranceSeconds);
         Assert.Equal(cpu, forward.CpuOnly);
         Assert.Equal(!noPaste, forward.AutoPaste);
+        Assert.Equal(config, forward.ConfigPath);
         return true;
     }
 }

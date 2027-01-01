@@ -19,16 +19,23 @@ public class DictationOptionsTests
     }
 
     [Fact]
+    public void DefaultsHaveNoExplicitConfigPath()
+    {
+        Assert.Null(DictationOptions.Parse([]).ConfigPath);
+    }
+
+    [Fact]
     public void ParsesAllFlags()
     {
         DictationOptions options = DictationOptions.Parse(
-            ["--model", "custom.gguf", "--cpu", "--utterance", "30", "--mode", "hold", "--no-paste"]);
+            ["--model", "custom.gguf", "--cpu", "--utterance", "30", "--mode", "hold", "--no-paste", "--config", "/tmp/dictation.json"]);
 
         Assert.Equal("custom.gguf", options.ModelPath);
         Assert.True(options.CpuOnly);
         Assert.Equal(30, options.UtteranceSeconds);
         Assert.Equal(ShortcutMode.Hold, options.Mode);
         Assert.False(options.AutoPaste);
+        Assert.Equal("/tmp/dictation.json", options.ConfigPath);
     }
 
     [Fact]

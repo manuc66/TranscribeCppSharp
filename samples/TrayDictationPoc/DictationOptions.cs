@@ -6,7 +6,8 @@ internal sealed record DictationOptions(
     bool CpuOnly,
     int UtteranceSeconds,
     ShortcutMode Mode,
-    bool AutoPaste)
+    bool AutoPaste,
+    string? ConfigPath = null)
 {
     internal const string DefaultModelPath = "test-models/moonshine-streaming-tiny-Q8_0.gguf";
     internal const int DefaultUtteranceSeconds = 15;
@@ -24,6 +25,7 @@ internal sealed record DictationOptions(
         int utteranceSeconds = DefaultUtteranceSeconds;
         ShortcutMode mode = ShortcutMode.Toggle;
         bool autoPaste = true;
+        string? configPath = null;
 
         string?[] actualArgs = args ?? [];
         for (int i = 0; i < actualArgs.Length; i++)
@@ -58,6 +60,9 @@ internal sealed record DictationOptions(
                 case "--no-paste":
                     autoPaste = false;
                     break;
+                case "--config" when HasValue(actualArgs, i):
+                    configPath = actualArgs[++i]!;
+                    break;
             }
         }
 
@@ -66,7 +71,8 @@ internal sealed record DictationOptions(
             cpuOnly,
             utteranceSeconds,
             mode,
-            autoPaste);
+            autoPaste,
+            configPath);
     }
 
     private static bool HasValue(string?[] args, int flagIndex)

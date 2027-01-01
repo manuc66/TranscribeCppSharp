@@ -28,6 +28,10 @@ Options:
   back to toggle. The tray menu, tray click and floating indicator always toggle,
   in both modes.
 - `--no-paste`: skip auto-paste and always copy to the clipboard.
+- `--config PATH`: dictation output config file (default
+  `$XDG_CONFIG_HOME/TranscribeCppSharp/dictation.json` or
+  `~/.config/TranscribeCppSharp/dictation.json` on Linux,
+  `%APPDATA%\TranscribeCppSharp\dictation.json` on Windows).
 
 Microphone and ffmpeg overrides follow the app's `TRANSCRIBE_MIC_*` /
 `TRANSCRIBE_FFMPEG` variables.
@@ -84,6 +88,50 @@ After dictation the text goes through `DictationOutput`:
 
 `wtype` and `xdotool` are resolved by `SafeToolResolver` (absolute, trusted
 `PATH` entries only).
+
+## Output pipeline (config)
+
+Before delivery, the finished text goes through `TextPipeline`: optional
+cleanup, then global replacements, then replacements for the focused app when
+an app id is supplied. Everything is deterministic (no network, no scripts).
+
+```json
+{
+  "version": 1,
+  "cleanup": {
+    "trim": true,
+    "collapseWhitespace": true,
+    "capitalizeFirstLetter": true,
+    "ensureFinalPunctuation": false
+  },
+  "replacements": [
+    { "from": "open ai", "to": "OpenAI", "matchCase": false },
+    { "from": "\\b(\\w+)-\\1\\b", "to": "$1", "regex": true }
+  ],
+  "apps": [
+    { "appId": "code", "replacements": [ { "from": "TODO", "to": "TODO:" } ] }
+  ]
+}
+```
+
+Rules and limits, stated plainly:
+
+- No config file, or `{}`: the pipeline is the identity (the text is delivered
+  unchanged). Every cleanup flag defaults to `false`; `matchCase` defaults to
+  `true`; `regex` defaults to `false`.
+- `cleanup` order is trim → collapse whitespace (any whitespace run becomes one
+  space, including tabs/newlines) → capitalize the first character when it is
+  a letter → append `.` unless the last character is `. ! ? … ; : ,`.
+- Comments and trailing commas are accepted. Unknown properties or versions
+  other than 1 are rejected with a message naming the problem; an invalid or
+  unreadable config is reported once at startup and the default (identity)
+  config is used instead.
+- A regex has a 1 s timeout; if a replacement times out or throws, the original
+  text is delivered and the status reports the pipeline error.
+- App rules are matched case-insensitively on `appId`. The config is validated
+  and the pipeline applies them when given an app id, but **the tray app does
+  not detect the focused application yet**, so app rules are currently inert
+  there (they are not silently reported as applied).
 
 ## What is verified
 
