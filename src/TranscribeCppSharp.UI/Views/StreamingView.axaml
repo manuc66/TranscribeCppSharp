@@ -200,10 +200,22 @@
       <Button Click="OnCopyText" Margin="8,0,0,0" IsEnabled="{Binding CanCopyText}"
               AutomationProperties.AutomationId="streaming-copy"
               AutomationProperties.Name="Copy streamed text"
-              ToolTip.Tip="Copy the transcript as it stands: the committed text, then the tentative part. A copy taken during a run contains tentative words the model may still revise. A passage can also be selected in the transcript and copied by hand.">
+              ToolTip.Tip="Copy the transcript as it stands: the committed blocks, then the tentative part. A copy taken during a run contains tentative words the model may still revise. A passage can also be selected in the transcript and copied by hand.">
         <StackPanel Classes="buttonContent">
           <materialIcons:MaterialIcon Kind="ContentCopy" />
           <TextBlock Text="Copy" />
+        </StackPanel>
+      </Button>
+      <Button Margin="8,0,0,0" IsEnabled="{Binding CanCopyBlock}"
+              AutomationProperties.AutomationId="streaming-copy-block"
+              AutomationProperties.Name="Copy one block"
+              ToolTip.Tip="Copy one block instead of the whole transcript. A block starts after a pause in speech (about 1 s of silence); the transcript shows the same breaks as blank lines. A block copy holds the committed text of that block, not its tentative part.">
+        <Button.Flyout>
+          <MenuFlyout Opening="OnBlockCopyMenuOpening" />
+        </Button.Flyout>
+        <StackPanel Classes="buttonContent">
+          <materialIcons:MaterialIcon Kind="ContentCopy" />
+          <TextBlock Text="Copy block…" />
         </StackPanel>
       </Button>
       <!-- Why Start is disabled when the loaded model says the selected model
@@ -242,7 +254,11 @@
         <ScrollViewer x:Name="TranscriptScroller"
                       HorizontalScrollBarVisibility="Disabled"
                       VerticalScrollBarVisibility="Auto">
+          <!-- Background Transparent and a MinHeight matching the viewport
+               (set in code-behind) let a press anywhere in the card land on
+               this control, so a selection can start below the last line. -->
           <SelectableTextBlock x:Name="TranscriptText" TextWrapping="Wrap"
+                               Background="Transparent"
                                AutomationProperties.AutomationId="streaming-transcript"
                                AutomationProperties.Name="Streamed transcript" />
         </ScrollViewer>

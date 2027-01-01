@@ -126,6 +126,7 @@ public class AutomationIdTests
         "streaming-stop",
         "streaming-clear",
         "streaming-copy",
+        "streaming-copy-block",
         "streaming-support-hint",
         "streaming-status",
         "streaming-level",

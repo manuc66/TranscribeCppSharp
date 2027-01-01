@@ -38,6 +38,14 @@ public partial class StreamingViewModel : ObservableObject, IDisposable
     /// native stream, whose prefix only ever grows.</summary>
     private string _rawCommittedText = string.Empty;
 
+    /// <summary>
+    /// Offsets into the raw committed text where a block starts. The first is
+    /// always 0; a pause reported by the service adds the committed length at
+    /// that point. In raw coordinates so they stay valid across
+    /// <see cref="ClearText"/>, which only moves <see cref="_committedOffset"/>.
+    /// </summary>
+    private readonly List<int> _blockStarts = [0];
+
     /// <summary>How many aliases are on disk, streamable or not, for the picker
     /// hint: it says how many of them the picker can offer.</summary>
     private int _onDiskCount;
@@ -55,6 +63,15 @@ public partial class StreamingViewModel : ObservableObject, IDisposable
     [NotifyPropertyChangedFor(nameof(IsTranscriptEmpty))]
     [NotifyPropertyChangedFor(nameof(EmptyTranscriptHint))]
     private string _committedText = string.Empty;
+
+    /// <summary>
+    /// The visible committed text split at pauses in speech. Always holds at
+    /// least one block when committed text is visible, and an empty list when
+    /// there is none. For a single block this is just the committed text.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanCopyBlock))]
+    private IReadOnlyList<string> _committedBlocks = [];
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanCopyText))]
@@ -374,6 +391,10 @@ public partial class StreamingViewModel : ObservableObject, IDisposable
     partial void OnUtteranceSecondsChanged(int value)
         => OnPropertyChanged(nameof(OptionsSummary));
 
+    // Any change to the visible committed text re-splits it into blocks, so a
+    // pause boundary and the text it splits are never applied out of step.
+    partial void OnCommittedTextChanged(string value) => RefreshBlocks();
+
     partial void OnModelAliasChanged(string value)
     {
         // The new alias answers for itself until a probe replaces it: the hint and
@@ -528,6 +549,9 @@ public partial class StreamingViewModel : ObservableObject, IDisposable
         TentativeText = string.Empty;
         _committedOffset = 0;
         _rawCommittedText = string.Empty;
+        _blockStarts.Clear();
+        _blockStarts.Add(0);
+        RefreshBlocks();
         _cts = new CancellationTokenSource();
         bool listening = false;
 
@@ -558,6 +582,12 @@ public partial class StreamingViewModel : ObservableObject, IDisposable
                 CommittedText = _rawCommittedText[Math.Min(_committedOffset, _rawCommittedText.Length)..];
                 TentativeText = update.TentativeText;
                 AudioLevel = update.AudioLevel;
+                if (update.PauseBoundary && _rawCommittedText.Length > _blockStarts[^1])
+                {
+                    _blockStarts.Add(_rawCommittedText.Length);
+                    RefreshBlocks();
+                }
+
                 if (!listening && !update.IsFinal)
                 {
                     listening = true;
@@ -611,19 +641,68 @@ public partial class StreamingViewModel : ObservableObject, IDisposable
             ? "Listening… the text appears here as you speak."
             : "Press Start and speak. The transcript appears here: final text is upright, and the tentative part the model may still revise is in italics.";
 
+    /// <summary>Whether the per-block copy control has anything to offer.</summary>
+    // Bound from StreamingView.axaml; a static member is not reachable through the DataContext.
+    public bool CanCopyBlock // NOSONAR S2325
+        => CommittedBlocks.Count > 0;
+
     /// <summary>
-    /// The text the Copy button puts on the clipboard: what the transcript shows,
-    /// committed first and tentative after it.
+    /// The text a Copy command puts on the clipboard: the committed blocks
+    /// separated by a blank line, then the tentative part joined to the last one.
     /// </summary>
     /// <remarks>
     /// This is the visible text, not the whole run: after Clear the hidden
     /// committed prefix stays hidden, so a copy is not a way to get it back. The
-    /// parts are concatenated rather than separated by a newline because that is
-    /// how the native stream composes its full text — the tentative part usually
-    /// starts mid-word. A copy taken during a run therefore contains words the
-    /// model may still revise; see the button's tooltip.
+    /// tentative part is concatenated rather than separated by a newline because
+    /// that is how the native stream composes its full text — it usually starts
+    /// mid-word. A copy taken during a run therefore contains words the model may
+    /// still revise; see the button's tooltip.
     /// </remarks>
-    public string BuildCopyText() => CommittedText + TentativeText;
+    public string BuildCopyText()
+        => CommittedBlocks.Count == 0
+            ? CommittedText + TentativeText
+            : string.Join("\n\n", CommittedBlocks) + TentativeText;
+
+    /// <summary>
+    /// Splits the visible committed text at the recorded block starts, mapped
+    /// from raw offsets to offsets in <see cref="CommittedText"/>.
+    /// </summary>
+    private List<string> BuildCommittedBlocks()
+    {
+        string text = CommittedText;
+        if (text.Length == 0)
+        {
+            return [];
+        }
+
+        var blocks = new List<string>();
+        int start = 0;
+        foreach (int rawStart in _blockStarts)
+        {
+            int offset = rawStart - _committedOffset;
+            if (offset <= start || offset >= text.Length)
+            {
+                continue;
+            }
+
+            blocks.Add(text[start..offset]);
+            start = offset;
+        }
+
+        blocks.Add(text[start..]);
+        return blocks;
+    }
+
+    private void RefreshBlocks()
+    {
+        List<string> blocks = BuildCommittedBlocks();
+        if (CommittedBlocks.Count == blocks.Count && CommittedBlocks.SequenceEqual(blocks))
+        {
+            return;
+        }
+
+        CommittedBlocks = blocks;
+    }
 
     /// <summary>
     /// Empties the transcript. While streaming, only text produced after the

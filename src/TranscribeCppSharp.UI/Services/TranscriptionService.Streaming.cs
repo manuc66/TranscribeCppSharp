@@ -24,6 +24,8 @@ public partial class TranscriptionService
     {
         var model = LoadModel(modelPath, options.BackendRequest, options.Device);
 
+        var pauses = new PauseDetector();
+
         try
         {
             using var session = model.CreateSession();
@@ -49,8 +51,11 @@ public partial class TranscriptionService
                         await System.Threading.Tasks.Task.Run(() => stream.Feed(samples), cancellationToken);
                     }
 
+                    double level = InputLevel(samples);
+                    bool pauseBoundary = pauses.Add(level, samples.Length);
+
                     var text = stream.GetCurrentText();
-                    yield return Compose(rotation, text, isFinal: false, InputLevel(samples));
+                    yield return Compose(rotation, text, isFinal: false, level, pauseBoundary);
 
                     if (samples.Length > 0 && rotation.AddFed(samples.Length))
                     {
@@ -112,7 +117,8 @@ public partial class TranscriptionService
         UtteranceRotation rotation,
         StreamTextResult text,
         bool isFinal,
-        double audioLevel = 0)
+        double audioLevel = 0,
+        bool pauseBoundary = false)
     {
         string closed = rotation.ClosedCommittedText;
         return new Models.StreamUpdate
@@ -122,8 +128,11 @@ public partial class TranscriptionService
             TentativeText = text.TentativeText,
             IsFinal = isFinal,
             AudioLevel = audioLevel,
+            PauseBoundary = pauseBoundary,
         };
     }
+
+
 
     /// <summary>
     /// Display level of one captured chunk: the square root of its RMS, clamped

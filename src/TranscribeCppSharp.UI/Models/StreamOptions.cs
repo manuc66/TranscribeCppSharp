@@ -41,4 +41,10 @@ public class StreamUpdate
     /// scale chosen to keep quiet speech visible, not a calibrated dB reading.
     /// </summary>
     public double AudioLevel { get; set; }
+
+    /// <summary>
+    /// True on the update where speech resumed after a pause. The committed text
+    /// as of this update is where the previous block ended and the next begins.
+    /// </summary>
+    public bool PauseBoundary { get; set; }
 }

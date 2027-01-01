@@ -17,7 +17,11 @@ public partial class StreamingView : UserControl
     /// <summary>How close to the bottom counts as reading the end of the transcript.</summary>
     private const double FollowThreshold = 24;
 
+    /// <summary>How much of a block the copy-block menu shows before the ellipsis.</summary>
+    private const int BlockPreviewLength = 36;
+
     private StreamingViewModel? _viewModel;
+    private ScrollViewer? _subscribedScroller;
 
     public StreamingView()
     {
@@ -40,6 +44,7 @@ public partial class StreamingView : UserControl
 
     private void AttachViewModel()
     {
+        SubscribeScroller();
         if (!ReferenceEquals(_viewModel, DataContext))
         {
             DetachViewModel();
@@ -60,17 +65,64 @@ public partial class StreamingView : UserControl
             _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
             _viewModel = null;
         }
+
+        if (_subscribedScroller is not null)
+        {
+            _subscribedScroller.SizeChanged -= OnScrollerSizeChanged;
+            _subscribedScroller = null;
+        }
     }
 
     /// <summary>
-    /// Rebuilds the transcript runs: committed text in the normal style, the
-    /// tentative part in italics and the hint colour. Keeps the view at the end
-    /// of the transcript when it was already there, so a live run does not push
-    /// new text out of sight, while a reader who scrolled up stays put.
+    /// Grows the transcript control to at least the viewport height. Without
+    /// this it is only as tall as its text, so a press in the blank area below
+    /// a short transcript misses it and starts no selection.
+    /// </summary>
+    private void SubscribeScroller()
+    {
+        ScrollViewer? scroller = TranscriptScroll;
+        if (ReferenceEquals(_subscribedScroller, scroller))
+        {
+            SyncTranscriptMinHeight();
+            return;
+        }
+
+        if (_subscribedScroller is not null)
+        {
+            _subscribedScroller.SizeChanged -= OnScrollerSizeChanged;
+        }
+
+        _subscribedScroller = scroller;
+        if (_subscribedScroller is not null)
+        {
+            _subscribedScroller.SizeChanged += OnScrollerSizeChanged;
+        }
+
+        SyncTranscriptMinHeight();
+    }
+
+    private void OnScrollerSizeChanged(object? sender, SizeChangedEventArgs e)
+        => SyncTranscriptMinHeight();
+
+    private void SyncTranscriptMinHeight()
+    {
+        if (TranscriptBlock is { } block && _subscribedScroller is { } scroller)
+        {
+            block.MinHeight = scroller.Bounds.Height;
+        }
+    }
+
+    /// <summary>
+    /// Rebuilds the transcript runs: the committed blocks separated by a blank
+    /// line, each in the normal style, then the tentative part in italics and
+    /// the hint colour. Keeps the view at the end of the transcript when it was
+    /// already there, so a live run does not push new text out of sight, while
+    /// a reader who scrolled up stays put.
     /// </summary>
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is not (nameof(StreamingViewModel.CommittedText)
+        if (e.PropertyName is not (nameof(StreamingViewModel.CommittedBlocks)
+            or nameof(StreamingViewModel.CommittedText)
             or nameof(StreamingViewModel.TentativeText)))
         {
             return;
@@ -106,7 +158,19 @@ public partial class StreamingView : UserControl
         var inlines = new InlineCollection();
         if (_viewModel is { } viewModel)
         {
-            if (viewModel.CommittedText.Length > 0)
+            if (viewModel.CommittedBlocks.Count > 0)
+            {
+                for (int i = 0; i < viewModel.CommittedBlocks.Count; i++)
+                {
+                    if (i > 0)
+                    {
+                        inlines.Add(new Run { Text = "\n\n" });
+                    }
+
+                    inlines.Add(new Run { Text = viewModel.CommittedBlocks[i] });
+                }
+            }
+            else if (viewModel.CommittedText.Length > 0)
             {
                 inlines.Add(new Run { Text = viewModel.CommittedText });
             }
@@ -123,11 +187,61 @@ public partial class StreamingView : UserControl
     }
 
     /// <summary>
+    /// Fills the copy-block menu with one entry per committed block, labelled by
+    /// its first words so the reader can tell them apart.
+    /// </summary>
+    private void OnBlockCopyMenuOpening(object? sender, EventArgs e)
+    {
+        if (sender is not MenuFlyout menu)
+        {
+            return;
+        }
+
+        menu.Items.Clear();
+        if (DataContext is not StreamingViewModel viewModel)
+        {
+            return;
+        }
+
+        IReadOnlyList<string> blocks = viewModel.CommittedBlocks;
+        for (int i = 0; i < blocks.Count; i++)
+        {
+            int index = i;
+            string block = blocks[i];
+            var item = new MenuItem
+            {
+                Header = $"Block {index + 1}: {Preview(block)}",
+            };
+            item.Click += async (_, _) =>
+                await CopyTextAsync(block.Trim(), $"Copied block {index + 1} to the clipboard.");
+            menu.Items.Add(item);
+        }
+    }
+
+    private static string Preview(string text)
+    {
+        string collapsed = string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        return collapsed.Length <= BlockPreviewLength
+            ? collapsed
+            : collapsed[..BlockPreviewLength] + "…";
+    }
+
+    /// <summary>
     /// Copies the transcript as it stands. The clipboard comes from the top
     /// level rather than a cached field, so the handler works wherever the control
     /// is hosted; the status line reports the outcome, as on the Transcription tab.
     /// </summary>
     private async void OnCopyText(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not StreamingViewModel viewModel)
+        {
+            return;
+        }
+
+        await CopyTextAsync(viewModel.BuildCopyText(), "Copied the streamed text to the clipboard.");
+    }
+
+    private async System.Threading.Tasks.Task CopyTextAsync(string text, string copiedMessage)
     {
         if (DataContext is not StreamingViewModel viewModel)
         {
@@ -141,7 +255,6 @@ public partial class StreamingView : UserControl
             return;
         }
 
-        string text = viewModel.BuildCopyText();
         if (string.IsNullOrEmpty(text))
         {
             viewModel.StatusMessage = "There is no streamed text to copy yet.";
@@ -151,7 +264,7 @@ public partial class StreamingView : UserControl
         try
         {
             await clipboard.SetTextAsync(text);
-            viewModel.StatusMessage = "Copied the streamed text to the clipboard.";
+            viewModel.StatusMessage = copiedMessage;
         }
         catch (Exception ex)
         {

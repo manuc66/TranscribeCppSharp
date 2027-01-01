@@ -1,8 +1,12 @@
 using System.Runtime.CompilerServices;
+using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
 using Avalonia.Media;
@@ -184,6 +188,99 @@ public class StreamingPanelTests
     }
 
     [AvaloniaFact]
+    public async Task APauseSplitsTheTranscriptIntoBlocksAndTheMenuCopiesOne()
+    {
+        using var settings = new UiSettingsScope();
+        var service = new ScriptedStreamingService(
+        [
+            new StreamUpdate { CommittedText = "first block" },
+            new StreamUpdate { CommittedText = "first block", PauseBoundary = true },
+            new StreamUpdate { CommittedText = "first block second block", IsFinal = true },
+        ], gateAfter: -1);
+        var viewModel = ViewModel(service);
+        var view = new StreamingView { DataContext = viewModel };
+        var window = new Window { Content = view, Width = 1100, Height = 900 };
+        window.Show();
+
+        WaitUntil(() => !viewModel.IsCheckingCapabilities);
+        await viewModel.StartStreamingCommand.ExecuteAsync(null);
+
+        Assert.Equal(2, viewModel.CommittedBlocks.Count);
+        Assert.Equal("first block", viewModel.CommittedBlocks[0]);
+        Assert.Equal(" second block", viewModel.CommittedBlocks[1]);
+        Assert.Equal("first block\n\n second block", viewModel.BuildCopyText());
+
+        var block = Assert.IsType<SelectableTextBlock>(WithId(view, "streaming-transcript"));
+        Assert.Contains("\n\n", block.Inlines!.OfType<Run>().Select(r => r.Text));
+
+        var button = Assert.IsType<Button>(WithId(view, "streaming-copy-block"));
+        Assert.True(button.IsEnabled);
+        var menu = Assert.IsType<MenuFlyout>(button.Flyout);
+        menu.ShowAt(button);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(2, menu.Items.Count);
+
+        var first = Assert.IsType<MenuItem>(menu.Items[0]);
+        Assert.Contains("first block", first.Header?.ToString(), StringComparison.Ordinal);
+        first.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, first));
+        for (int i = 0; i < 10 && !viewModel.StatusMessage.Contains("block 1", StringComparison.OrdinalIgnoreCase); i++)
+        {
+            Dispatcher.UIThread.RunJobs();
+            await Task.Delay(10);
+        }
+
+        Assert.Equal("first block", await window.Clipboard!.TryGetTextAsync());
+        Assert.Contains("block 1", viewModel.StatusMessage, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [AvaloniaFact]
+    public void SelectionCanStartInTheBlankAreaBelowTheText()
+    {
+        using var settings = new UiSettingsScope();
+        var viewModel = ViewModel();
+        viewModel.CommittedText = "hello world";
+        var view = new StreamingView { DataContext = viewModel };
+        var window = new Window { Content = view, Width = 1100, Height = 900 };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+
+        var block = Assert.IsType<SelectableTextBlock>(WithId(view, "streaming-transcript"));
+        Assert.True(block.Bounds.Height > 200,
+            $"the selectable block is only {block.Bounds.Height:0}px tall, so blank area below misses it");
+
+        Point below = block.TranslatePoint(new Point(block.Bounds.Width / 2, block.Bounds.Height - 20), window)!.Value;
+        Point onText = block.TranslatePoint(new Point(10, 8), window)!.Value;
+        window.MouseDown(below, MouseButton.Left);
+        window.MouseMove(onText, RawInputModifiers.LeftMouseButton);
+        window.MouseUp(onText, MouseButton.Left);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.NotEmpty(block.SelectedText);
+    }
+
+    [Fact]
+    public void APauseIsSpeechThenASecondOfSilenceThenSpeech()
+    {
+        var detector = new PauseDetector();
+        Assert.False(detector.Add(0.001, 800)); // silence before any speech
+        Assert.False(detector.Add(0.2, 800));   // speech
+        for (int i = 0; i < 19; i++)
+        {
+            Assert.False(detector.Add(0.001, 800)); // 0.95 s: too short
+        }
+
+        Assert.False(detector.Add(0.2, 800));
+        for (int i = 0; i < 21; i++)
+        {
+            Assert.False(detector.Add(0.001, 800)); // 1.05 s: a pause
+        }
+
+        Assert.True(detector.Add(0.2, 800));
+        Assert.False(detector.Add(0.2, 800)); // once, on the resuming chunk
+    }
+
+    [AvaloniaFact]
     public void InputLevelMapsSilenceToZeroAndScalesQuietSpeechIntoTheBar()
     {
         Assert.Equal(0, TranscriptionService.InputLevel([]));
@@ -193,11 +290,38 @@ public class StreamingPanelTests
         Assert.InRange(TranscriptionService.InputLevel([0.01f, -0.01f]), 0.09, 0.11);
     }
 
-    /// <summary>Yields two updates, with a gate between them so a test can act mid-run.</summary>
+    /// <summary>
+    /// Yields scripted updates. The default script runs two updates with a gate
+    /// between them so a test can act mid-run.
+    /// </summary>
     private sealed class ScriptedStreamingService : ITranscriptionService
     {
+        private readonly IReadOnlyList<StreamUpdate> _updates;
+        private readonly int _gateAfter;
         private readonly TaskCompletionSource _gate =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public ScriptedStreamingService(IReadOnlyList<StreamUpdate>? updates = null, int gateAfter = 1)
+        {
+            _updates = updates ??
+            [
+                new StreamUpdate
+                {
+                    FullText = "hello world te",
+                    CommittedText = "hello world",
+                    TentativeText = "te",
+                    AudioLevel = 0.5,
+                },
+                new StreamUpdate
+                {
+                    FullText = "hello world again",
+                    CommittedText = "hello world again",
+                    TentativeText = string.Empty,
+                    IsFinal = true,
+                },
+            ];
+            _gateAfter = gateAfter;
+        }
 
         public void Release() => _gate.TrySetResult();
 
@@ -210,23 +334,15 @@ public class StreamingPanelTests
             string modelPath, StreamOptions options,
             [EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
-            yield return new StreamUpdate
+            for (int i = 0; i < _updates.Count; i++)
             {
-                FullText = "hello world te",
-                CommittedText = "hello world",
-                TentativeText = "te",
-                AudioLevel = 0.5,
-            };
+                if (i == _gateAfter)
+                {
+                    await _gate.Task.WaitAsync(cancellationToken);
+                }
 
-            await _gate.Task.WaitAsync(cancellationToken);
-
-            yield return new StreamUpdate
-            {
-                FullText = "hello world again",
-                CommittedText = "hello world again",
-                TentativeText = string.Empty,
-                IsFinal = true,
-            };
+                yield return _updates[i];
+            }
         }
 
         public Task<MemoryProbeResult> ProbeMemoryAsync(

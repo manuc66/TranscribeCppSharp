@@ -443,11 +443,22 @@ default and its header summarises what is in effect (`Options — commit: Auto �
 directly from the view model, so the summary cannot disagree with the controls.
 
 The transcript is selectable: drag for a range, double-click for a word, and the right-click
-Copy item or Ctrl+C copies the selection. `Copy`, beside `Clear`, puts the transcript as it
-stands on the clipboard: the committed text, then the tentative part, concatenated the way the
-stream composes its full text. A copy taken during a run therefore includes tentative words the
-model may still revise, and after `Clear` it does not bring back the hidden prefix — it copies
-what is shown. `Clear`, beside Stop, empties the transcript. During a run it
+Copy item or Ctrl+C copies the selection. The text control fills the card's viewport height, so
+a drag can start in the blank area below a short transcript; the selection then starts at the
+end of the text, as it does in a text editor. `Copy`, beside `Clear`, puts the transcript as it
+stands on the clipboard: the committed blocks separated by a blank line, then the tentative
+part concatenated to the last one the way the stream composes its full text. A copy taken during
+a run therefore includes tentative words the model may still revise, and after `Clear` it does
+not bring back the hidden prefix — it copies what is shown.
+
+A pause in speech starts a new block: after speech, about one second of input below the level
+the meter treats as silence, then speech again, ends the previous block where the committed
+text stood when speech resumed. The transcript shows the blocks separated by a blank line.
+`Copy block…`, beside `Copy`, lists the blocks numbered and previewed with their opening words;
+choosing one copies that block's committed text, without its tentative part. This split is a
+heuristic: the silence threshold is the uncalibrated display scale from the meter, not a voice
+activity detector, and it has not been verified against real microphones in this project.
+`Clear`, beside Stop, empties the transcript. During a run it
 does not reset the native stream — committed text is append-only — so it hides what was shown
 up to the click and displays what comes after it; the model keeps the audio context it has
 already captured. After a run, Clear just empties the transcript.
