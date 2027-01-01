@@ -67,10 +67,45 @@ public sealed class App : Application, IDisposable
                     startupWarnings.Add(selectionWarning);
                 }
             }
+
             string? language = savedSelection?.Language;
-            if (savedSelection is { } saved && File.Exists(saved.ModelPath))
+            bool needsModelSetup = false;
+            if (savedSelection is { } saved)
             {
-                options = options with { ModelPath = saved.ModelPath };
+                if (File.Exists(saved.ModelPath))
+                {
+                    options = options with { ModelPath = saved.ModelPath };
+                }
+                else
+                {
+                    startupWarnings.Add($"Modèle mémorisé introuvable : {saved.ModelPath}. Choisis un modèle.");
+                    needsModelSetup = true;
+                }
+            }
+            else if (!modelForced)
+            {
+                string? systemLanguage = DictationModelCatalog.SystemLanguageCode();
+                IReadOnlyList<ModelChoice> installed = DictationModelCatalog.Choices(options.ModelPath)
+                    .Where(c => c.IsInstalled)
+                    .ToList();
+                IReadOnlyList<ModelChoice> ordered = DictationModelCatalog.OrderForLanguage(installed, systemLanguage);
+                ModelChoice? preferred = ordered.FirstOrDefault(c => c.SupportsLanguage(systemLanguage));
+                preferred ??= ordered.Count > 0 ? ordered[0] : null;
+
+                if (preferred is not null)
+                {
+                    options = options with { ModelPath = preferred.Path };
+                    // Keep the language explicit when the system language matches; it helps
+                    // multilingual models and is visible/editable in the picker.
+                    if (language is null && systemLanguage is not null && preferred.SupportsLanguage(systemLanguage))
+                    {
+                        language = systemLanguage;
+                    }
+                }
+                else if (!File.Exists(options.ModelPath))
+                {
+                    needsModelSetup = true;
+                }
             }
 
             var statusItem = new NativeMenuItem("Starting…") { IsEnabled = false };
@@ -247,6 +282,11 @@ public sealed class App : Application, IDisposable
                 foreach (string warning in startupWarnings.Concat(_controller.StartupWarnings))
                 {
                     SetStatus(warning);
+                }
+                if (needsModelSetup || !File.Exists(_controller.ModelPath))
+                {
+                    SetStatus("Aucun modèle prêt : ouvre « Modèle et langue… » pour en télécharger un.");
+                    Avalonia.Threading.Dispatcher.UIThread.Post(OpenModelSettings);
                 }
                 var shortcutThread = new Thread(() =>
                 {

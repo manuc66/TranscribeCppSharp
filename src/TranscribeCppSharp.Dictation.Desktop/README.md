@@ -17,7 +17,9 @@ dotnet run --project src/TranscribeCppSharp.Dictation.Desktop -- --model test-mo
 
 Options:
 
-- `--model PATH`: GGUF model (default `test-models/moonshine-streaming-tiny-Q8_0.gguf`);
+- `--model PATH`: GGUF model path or installed alias. When omitted, the app
+  reuses the last choice, then picks an installed streaming model matching the
+  system language, then opens the model picker if no model is ready.
   `TRANSCRIBE_DICTATION_MODEL` overrides it when set.
 - `--cpu`: force the CPU backend.
 - `--utterance N`: close and restart the native utterance every N seconds of
@@ -40,49 +42,25 @@ Microphone and ffmpeg overrides follow the app's `TRANSCRIBE_MIC_*` /
 
 ### Choosing the model and language
 
-**Modèle et langue…** in the tray menu opens a small window listing the downloaded
-streaming ASR models with the languages their catalog record declares, and a
-language picker passed as `r.WithLanguage(...)` (`(auto)` leaves the hint unset).
-The choice is saved in `dictation-model.json` next to `dictation.json`; it is
-reused on the next run. `TRANSCRIBE_DICTATION_MODEL` and a `--model` pointing at
-another file still take precedence, while `--model` equal to the built-in default
-keeps the remembered choice. `--config` only selects the text-pipeline config.
-The floating indicator position is saved in `dictation-indicator.json` on move,
-hide and exit, and restored on the next show/start when still on a screen. The default `moonshine-streaming-tiny` declares only
-`en`: for French pick `nemotron-labs-unified-asr-0.6b` (25 languages, streaming
-verified) or `nemotron-3.5-asr-streaming-0.6b` (declared, not verified).
+**Modèle et langue…** in the tray menu opens a window listing streaming ASR models
+from the catalog, including models not downloaded yet. It shows language, size,
+`streaming vérifié` and whether the model is installed. The language filter
+defaults to the system language so a French system surfaces French-compatible
+models first.
 
+- **Télécharger** downloads the selected model through `ModelStore` (sha256
+  verified, cancellable) and shows progress.
+- **Utiliser ce modèle** applies the selected installed model and the chosen
+  language hint (`WithLanguage`, or `(auto)`).
+- The choice is saved in `dictation-model.json` next to `dictation.json` and
+  reused on the next run.
+- `TRANSCRIBE_DICTATION_MODEL` and an explicit `--model` file/alias override the
+  saved choice. `--config` only selects the text-pipeline config.
+- If no model is ready on startup, the app opens the picker automatically.
 
-## Shortcut backends
-
-- **Linux Wayland** (`WAYLAND_DISPLAY` set): `xdg-desktop-portal` GlobalShortcuts
-  (`Ctrl+Alt+Space`). `Activated` raises press, `Deactivated` raises release.
-  The KDE `KGlobalAccel` fallback used when the portal never answers
-  `BindShortcuts` only reports presses, so hold mode cannot receive a release
-  through that fallback.
-- **Linux X11** (`DISPLAY` set, no `WAYLAND_DISPLAY`): `XGrabKey` through
-  `libX11.so.6` on the root window, in the four CapsLock/NumLock modifier
-  variants, with detectable auto-repeat enabled so a held key does not emit a
-  release between repeats. An X11 error handler catches a refused grab (another
-  app owns the chord) instead of letting Xlib terminate the process.
-- **Windows**: toggle mode uses `RegisterHotKey` (no key-up, so
-  `SupportsRelease = false`); hold mode uses a low-level keyboard hook
-  (`WH_KEYBOARD_LL`) that reports key down/up and swallows the chord.
-- **macOS**: not implemented; the factory throws `PlatformNotSupportedException`.
-
-### Wayland app id (required by the portal)
-
-`xdg-desktop-portal` GlobalShortcuts rejects `CreateSession` with
-`org.freedesktop.portal.Error.NotAllowed: An app id is required` unless the
-caller has an app id. The app calls
-`org.freedesktop.host.portal.Registry.Register("io.github.manuc66.TranscribeCppSharp.Dictation")`
-and ships `io.github.manuc66.TranscribeCppSharp.Dictation.desktop`.
-
-For a local dev run, install that `.desktop` file in
-`~/.local/share/applications/` with `Exec` pointing at your built executable
-(for example `Exec=env DOTNET_ROOT=/home/manu/.dotnet /path/to/TranscribeCppSharp.Dictation.Desktop`),
-then run the executable. `BindShortcuts` opens a desktop permission dialog the
-first time; dictation via the tray/menu works even before approval.
+Note: the default `moonshine-streaming-tiny` declares only `en`; for French pick
+`nemotron-labs-unified-asr-0.6b` (25 languages, streaming verified) or
+`nemotron-3.5-asr-streaming-0.6b` (declared, not verified).
 
 ## Output: auto-paste, then clipboard fallback
 

@@ -61,6 +61,9 @@ public sealed class ModelChoiceTests : IDisposable
         ModelChoice choice = Assert.Single(choices, c => Path.GetFullPath(c.Path) == Path.GetFullPath(local));
         Assert.Equal("moonshine-streaming-tiny", choice.Alias);
         Assert.Equal(EnglishOnly, choice.Languages);
+        Assert.True(choice.IsInstalled);
+        // The catalog streaming models are still listed as downloadable options.
+        Assert.Contains(choices, c => c.Alias == "nemotron-labs-unified-asr-0.6b" && !c.IsInstalled);
     }
 
     [Fact]
@@ -84,6 +87,32 @@ public sealed class ModelChoiceTests : IDisposable
         {
             Environment.SetEnvironmentVariable("XDG_CONFIG_HOME", previousXdg);
         }
+    }
+
+    private static readonly string[] ExpectedFrOrder = ["fr-installed", "fr-download", "en-installed"];
+
+    [Fact]
+    public void OrderForLanguagePrefersInstalledModelsMatchingTheLanguage()
+    {
+        ModelChoice frInstalled = new("/m/fr", "fr-installed", "parakeet", "Q5_K_M", 500_000_000, ["fr", "en"], true, true, null);
+        ModelChoice frDownload = new("/m/fr2", "fr-download", "parakeet", "Q5_K_M", 400_000_000, ["fr"], true, false, null);
+        ModelChoice enInstalled = new("/m/en", "en-installed", "moonshine", "Q8_0", 50_000_000, ["en"], false, true, null);
+
+        ModelChoice[] choices = [enInstalled, frDownload, frInstalled];
+        IReadOnlyList<ModelChoice> ordered = DictationModelCatalog.OrderForLanguage(choices, "fr-FR");
+
+        Assert.Equal(ExpectedFrOrder, ordered.Select(c => c.Alias).ToArray());
+    }
+
+    [Fact]
+    public void OrderForLanguageFallsBackToInstalledWhenNoLanguageMatches()
+    {
+        ModelChoice enInstalled = new("/m/en", "en-installed", "moonshine", "Q8_0", 50_000_000, ["en"], false, true, null);
+        ModelChoice frDownload = new("/m/fr2", "fr-download", "parakeet", "Q5_K_M", 400_000_000, ["fr"], true, false, null);
+
+        IReadOnlyList<ModelChoice> ordered = DictationModelCatalog.OrderForLanguage([frDownload, enInstalled], "ja");
+
+        Assert.Equal("en-installed", ordered[0].Alias);
     }
 
     [Fact]
