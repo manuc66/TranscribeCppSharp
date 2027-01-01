@@ -35,8 +35,32 @@ sequences and durations, any split of exactly the configured silence counts as a
 pause, and a zero or negative pause never reports one. The split property found
 the rounding counterexample (5334 + 5333 + 5333 samples at 16 kHz is one second
 but summed as doubles it is 0.9999999999999999 s) that the detector now pins in
-samples. Properties currently cover the pure managed code that sits between the
-native boundary and the front ends:
+samples.
+
+`StreamingPauseAudioTests` checks the pause detectors on real speech instead of
+synthetic levels: excerpts of `test-audio/jfk.wav` are joined with 1.5 s, 0.5 s
+and 2.5 s silences, and optionally a synthetic noise bed. Clean cases exercise
+the level fallback (fixture boundaries, chunk sizes, the natural pauses in
+jfk.wav); noisy cases exercise the Silero VAD tracker the app uses first and skip
+when `test-models/silero-vad-v6.2-F32.gguf` is absent. On jfk.wav the VAD gives
+the same boundaries clean and noisy; the level fallback produced an extra
+boundary inside noisy real speech, which is why the VAD is the primary path.
+Set `TRANSCRIBE_PAUSE_AUDIO=<path>` to run the fixture on another recording
+(decodable by the wrapper); the pinned natural-pause assertions only run on
+jfk.wav. Example with a public-domain LibriVox recording (Internet Archive item
+`threehundredaesopsfables_2611_librivox`, file
+`threehundredaesopsfables_004_aesop_64kb.mp3`, Public Domain Mark 1.0, SHA-256
+`ec29f8476307308b856035badad99b40431aee5840efa78819d0baea308f2096`):
+
+```bash
+curl -fSL -o /tmp/aesop_004.mp3 https://archive.org/download/threehundredaesopsfables_2611_librivox/threehundredaesopsfables_004_aesop_64kb.mp3
+TRANSCRIBE_PAUSE_AUDIO=/tmp/aesop_004.mp3 dotnet test tests/TranscribeCppSharp.UI.Tests -f net10.0 \
+  --filter "FullyQualifiedName~StreamingPauseAudioTests"
+```
+
+The audio stays outside the repository; check the source page's licence before
+using any other recording. Properties currently cover the pure managed code that
+sits between the native boundary and the front ends:
 
 - `WindowPlannerProperties.cs` — any accepted plan covers the audio, never
   stalls, keeps the tail longer than the overlap, and does not overflow on a huge

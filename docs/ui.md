@@ -452,30 +452,38 @@ part concatenated to the last one the way the stream composes its full text. A c
 a run therefore includes tentative words the model may still revise, and after `Clear` it does
 not bring back the hidden prefix — it copies what is shown.
 
-A block is a stretch of committed text between pauses. The pause is measured against an
-adaptive **noise floor** rather than a fixed audio level, so constant or fluctuating
-background noise above the old 0.04 floor does not hide pauses. Each 50 ms chunk's input level
-(the meter's 0..1 display scale) updates a floor equal to the 20th percentile of the levels in
-the last 4 s of audio, weighted by samples: it starts at 0.04, drops to the percentile
-immediately when that is lower, and rises at most 0.08 per second so a long continuous speech
-stretch cannot drag the floor up to speech level. The speech threshold is 1.5 times the floor,
-never below 0.04. A level above the threshold only counts as speech after 0.3 s of it, so a
-short noise blip inside a pause neither ends the pause nor resets the silence already counted.
-This is still a level heuristic, not a voice activity detector: speech-like noise or a noise
-floor that jumps up faster than the floor rises can fool it, and it has not been verified
-against real microphones in this project.
+A block is a stretch of committed text between pauses. Pauses are normally found with the
+**Silero VAD** model (`silero-vad-v6.2`, about 1.2 MB, resolved and cached on first use): the
+capture loop feeds every chunk to a `VadSession` and classifies each probability frame as
+speech at or above 0.5 and silence at or below 0.35, with values in between keeping the current
+state. A pause is a run of silence frames of at least the configured **Block pause (s)**
+(default 1 s; 0 disables block splitting). Silence is counted in frame samples (512 samples,
+32 ms, from the model's own `frameSamples`), including the hysteresis frames and the resuming
+frame, so a pause of the configured length is not lost to frame-edge rounding. Because the
+decision is a speech probability rather than an input level, background noise above the old
+0.04 level does not hide pauses; the real-audio tests (below) show the same boundaries on
+clean and noisy speech.
 
-With that threshold, a new block boundary is recorded only when **all** of these hold, in this
+If the VAD model cannot be loaded (for example an offline first run with no cached model), the
+service logs the failure and falls back to an adaptive **noise floor** level detector so the
+stream still starts: the level is the meter's 0..1 display scale, the floor is the
+sample-weighted 20th percentile of the last 4 s of levels (starting at 0.04, dropping at once
+and rising at most 0.08/s), speech needs 0.3 s above 1.5× the floor, and silence is counted in
+samples. That fallback is a heuristic, not a VAD: on real speech under added background noise
+it produced an extra boundary inside a naturally modulated speech excerpt (found by
+`StreamingPauseAudioTests`), which is why the VAD is the primary path. Neither path has been
+verified against a real microphone in this project.
+
+With either detector, a new block boundary is recorded only when **all** of these hold, in this
 order:
 
-1. speech was heard — the input stayed at or above the threshold for at least 0.3 s, so
-   silence before any speech never starts a block;
-2. the input level then stayed below the threshold for at least the configured **Block pause
-   (s)** (default 1 s; 0 disables block splitting) of captured audio — chunks are the reads the
-   capture loop takes, about 50 ms each, counted in samples;
-3. a later level stayed at or above the threshold for at least 0.3 s again — the boundary is
-   recorded on that resuming update, about 0.3 s into the resumed speech, not when the silence
-   begins;
+1. speech was heard — a level or VAD frame counted as speech, so silence before any speech
+   never starts a block;
+2. silence then lasted for at least the configured **Block pause (s)** (default 1 s; 0 disables
+   block splitting) — for the VAD, measured in speech-probability frames; for the fallback, in
+   captured samples;
+3. speech resumed — the boundary is recorded on the resuming update (the VAD's resuming frame,
+   or about 0.3 s into the resumed speech for the fallback), not when the silence begins;
 4. the committed text at that update is longer than the start of the previous block. If the
    model has not committed anything since the last block (for instance with the `On Finalize`
    commit policy, which holds text back until the segment is final), the pause marks nothing

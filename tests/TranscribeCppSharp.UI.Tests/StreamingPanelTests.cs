@@ -358,6 +358,34 @@ public class StreamingPanelTests
         Assert.True(detector.Add(0.4, SpeechChunkSamples));
     }
 
+    [Fact]
+    public void VadPauseTrackerCountsSilenceFramesIncludingHysteresisAndResumeFrame()
+    {
+        const int frame = 512; // 32 ms at 16 kHz
+        var tracker = new VadPauseTracker(1.0, 16000, frame);
+
+        Assert.False(tracker.Add(0.1f)); // silence before any speech
+        Assert.False(tracker.Add(0.8f)); // speech
+        for (int i = 0; i < 32; i++)
+        {
+            float probability = i % 3 == 0 ? 0.4f : 0.2f; // 0.4 is the hysteresis band
+            Assert.False(tracker.Add(probability));
+        }
+
+        // The first 0.4 frame keeps the speaking state; the next 31 frames are
+        // silence (15872) and the resuming frame reaches 1 s.
+        Assert.True(tracker.Add(0.8f));
+        Assert.False(tracker.Add(0.8f)); // once, on the resuming frame
+
+        for (int i = 0; i < 10; i++)
+        {
+            Assert.False(tracker.Add(0.2f)); // 0.32 s, below 1 s
+        }
+
+        Assert.False(tracker.Add(0.8f));
+        Assert.False(new VadPauseTracker(0, 16000, frame).Add(0.8f));
+    }
+
     [AvaloniaFact]
     public void InputLevelMapsSilenceToZeroAndScalesQuietSpeechIntoTheBar()
     {

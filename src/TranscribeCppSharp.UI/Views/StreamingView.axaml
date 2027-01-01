@@ -84,7 +84,7 @@
           </StackPanel>
           <StackPanel Grid.Column="3" Margin="8,0,0,0">
             <TextBlock Text="Block pause (s)" Classes="label"
-                       ToolTip.Tip="How many seconds of silence in the background noise start a new transcript block when speech resumes. 0 disables block splitting, so the whole run is one block. The speech threshold adapts to the recent noise level (20th percentile of the meter's 0..1 display scale over the last 4 s, at least 0.04, speech at 1.5 times it) and speech must last 0.3 s to count, so background noise does not hide pauses. Still a level heuristic, not a calibrated voice activity detector; unverified on real microphones in this project." />
+                       ToolTip.Tip="How many seconds of silence in the background noise start a new transcript block when speech resumes. 0 disables block splitting, so the whole run is one block. Pauses are found by the Silero VAD model (silero-vad-v6.2, about 1.2 MB, downloaded once and cached) from its speech probabilities; if that model cannot load, an adaptive level detector on the microphone meter is used instead, which is less reliable in background noise." />
             <NumericUpDown Value="{Binding BlockPauseSeconds}" Minimum="0" Maximum="10" Increment="0.5"
                            FormatString="0.#"
                            AutomationProperties.AutomationId="streaming-block-pause"
@@ -217,7 +217,7 @@
       <Button Margin="8,0,0,0" IsEnabled="{Binding CanCopyBlock}"
               AutomationProperties.AutomationId="streaming-copy-block"
               AutomationProperties.Name="Copy one block"
-              ToolTip.Tip="Copy one block instead of the whole transcript. A new block starts only after all of: speech was heard for at least 0.3 s above the adaptive threshold (1.5 times the recent noise floor, at least 0.04 on the microphone meter's 0..1 scale), the input then stayed below that threshold for at least the configured Block pause (1 s by default; 0 disables blocks), speech resumed for at least 0.3 s, and committed text had grown since the previous block. The break is placed at the committed text as it stood when speech resumed, and appears as a blank line once more committed text arrives. A block copy holds that block's committed text, not its tentative part.">
+              ToolTip.Tip="Copy one block instead of the whole transcript. A new block starts only after all of: speech was heard, silence was detected for at least the configured Block pause (1 s by default; 0 disables blocks) by the Silero VAD speech probabilities (or the adaptive level fallback if the VAD model cannot load), speech resumed, and committed text had grown since the previous block. The break is placed at the committed text as it stood when speech resumed, and appears as a blank line once more committed text arrives. A block copy holds that block's committed text, not its tentative part.">
         <Button.Flyout>
           <MenuFlyout Opening="OnBlockCopyMenuOpening" />
         </Button.Flyout>

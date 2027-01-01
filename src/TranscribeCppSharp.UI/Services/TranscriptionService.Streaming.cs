@@ -25,6 +25,11 @@ public partial class TranscriptionService
     {
         var model = LoadModel(modelPath, options.BackendRequest, options.Device);
 
+        // Block boundaries come from the Silero VAD probabilities when the VAD
+        // model can be resolved (it is downloaded once, ~1.2 MB, and cached);
+        // otherwise they fall back to the input-level detector, which is less
+        // reliable in background noise.
+        (Model? VadModel, VadSession? Session, VadPauseTracker? Tracker)? vad = TryCreateVadPauses(options);
         var pauses = new PauseDetector(options.BlockPauseSeconds);
 
         try
@@ -53,7 +58,28 @@ public partial class TranscriptionService
                     }
 
                     double level = InputLevel(samples);
-                    bool pauseBoundary = pauses.Add(level, samples.Length);
+                    bool pauseBoundary = false;
+                    if (vad is { } vadDetector)
+                    {
+                        if (samples.Length > 0)
+                        {
+                            IReadOnlyList<float> probabilities = await System.Threading.Tasks.Task.Run(
+                                () =>
+                                {
+                                    vadDetector.Session!.Feed(samples);
+                                    return vadDetector.Session.ReadResult().Probabilities;
+                                },
+                                cancellationToken);
+                            foreach (float probability in probabilities)
+                            {
+                                pauseBoundary |= vadDetector.Tracker!.Add(probability);
+                            }
+                        }
+                    }
+                    else
+                    {
+                        pauseBoundary = pauses.Add(level, samples.Length);
+                    }
 
                     var text = stream.GetCurrentText();
                     yield return Compose(rotation, text, isFinal: false, level, pauseBoundary);
@@ -78,7 +104,49 @@ public partial class TranscriptionService
         }
         finally
         {
+            vad?.Session?.Dispose();
+            vad?.VadModel?.Dispose();
             model.Dispose();
+        }
+    }
+
+    private const string StreamingVadModel = "silero-vad-v6.2";
+
+    /// <summary>
+    /// Loads the Silero VAD model and creates the pause tracker. Any failure
+    /// (offline first run, missing model, model that does not serve VAD) is
+    /// logged and returns null so the stream still runs with the level-based
+    /// fallback instead of failing to start.
+    /// </summary>
+    private static (Model? VadModel, VadSession? Session, VadPauseTracker? Tracker)? TryCreateVadPauses(
+        StreamOptions options)
+    {
+        Model? vadModel = null;
+        try
+        {
+            vadModel = LoadModel(StreamingVadModel, options.BackendRequest, options.Device);
+            if (!vadModel.Roles.HasFlag(TranscribeRole.Vad))
+            {
+                throw new InvalidOperationException(
+                    $"{StreamingVadModel} does not serve the VAD role.");
+            }
+
+            VadSession.VadInfo info = vadModel.GetVadInfo();
+            VadSession vadSession = vadModel.CreateVadSession();
+            var tracker = new VadPauseTracker(options.BlockPauseSeconds, info.SampleRate, info.FrameSamples);
+            (Model? VadModel, VadSession? Session, VadPauseTracker? Tracker) result =
+                (vadModel, vadSession, tracker);
+            vadModel = null; // owned by the result now
+            return result;
+        }
+        catch (Exception ex)
+        {
+            UiLog.Failure("streaming VAD pause detector (falling back to the level detector)", ex);
+            return null;
+        }
+        finally
+        {
+            vadModel?.Dispose();
         }
     }
 
