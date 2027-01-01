@@ -1,4 +1,6 @@
 #pragma warning disable CS0618 // Tmds.DBus.Protocol 0.94.1: the non-obsolete AddMatchAsync overload does not deliver signals to a dedicated thread here.
+using System.ComponentModel;
+using System.Diagnostics;
 using Tmds.DBus.Protocol;
 
 namespace TrayDictationPoc;
@@ -38,20 +40,14 @@ internal sealed class XdgPortalShortcut : IGlobalShortcut
     public Task ConfigureAsync(string parentWindow)
     {
         _parentWindow = parentWindow;
-        return ConfigureShortcutsAsync();
+        return TryOpenConfigurationAsync();
     }
 
     private async Task ConfigureShortcutsAsync()
     {
-        if (_connection is null || _sessionHandle is null)
-        {
-            StatusChanged?.Invoke("Portal session is not ready yet.");
-            return;
-        }
-
-        var writer = _connection.GetMessageWriter();
+        var writer = _connection!.GetMessageWriter();
         writer.WriteMethodCallHeader(Service, Path, GlobalInterface, "ConfigureShortcuts", "osa{sv}");
-        writer.WriteObjectPath(_sessionHandle);
+        writer.WriteObjectPath(_sessionHandle!);
         writer.WriteString(_parentWindow);
         var options = writer.WriteDictionaryStart();
         writer.WriteDictionaryEnd(options);
@@ -278,7 +274,7 @@ internal sealed class XdgPortalShortcut : IGlobalShortcut
             StatusChanged?.Invoke(result.Response != 0
                 ? $"Shortcut binding was refused (response {result.Response})."
                 : string.IsNullOrEmpty(result.Trigger)
-                    ? "Shortcut bound with no key — opening shortcut configuration."
+                    ? "Shortcut bound with no key — use Configure shortcut in the tray menu."
                     : $"Shortcut active: {result.Trigger}");
         }
         catch (TimeoutException)
@@ -293,14 +289,69 @@ internal sealed class XdgPortalShortcut : IGlobalShortcut
 
     private async Task TryOpenConfigurationAsync()
     {
+        if (_connection is null || _sessionHandle is null)
+        {
+            StatusChanged?.Invoke("Portal session is not ready yet; opening system shortcut settings.");
+            OpenShortcutSettingsFallback();
+            return;
+        }
+
         try
         {
             await ConfigureShortcutsAsync().ConfigureAwait(false);
+            StatusChanged?.Invoke("Shortcut configuration opened.");
         }
         catch (Exception ex) when (ex is DBusErrorReplyException or InvalidOperationException)
         {
-            StatusChanged?.Invoke($"Could not open shortcut configuration: {ex.Message}");
+            StatusChanged?.Invoke($"Portal shortcut configuration failed ({ex.Message}); opening system shortcut settings.");
+            OpenShortcutSettingsFallback();
         }
+    }
+
+    /// <summary>
+    /// xdg-desktop-portal-kde 1.21 fails ConfigureShortcuts, so open the desktop's
+    /// own shortcut settings where the KGlobalAccel component is listed.
+    /// </summary>
+    private void OpenShortcutSettingsFallback()
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            StatusChanged?.Invoke("Open your system's keyboard shortcut settings and assign Ctrl+Alt+Space.");
+            return;
+        }
+
+        string[][] candidates =
+        [
+            ["systemsettings", "kcm_keys"],
+            ["kcmshell6", "kcm_keys"],
+            ["kcmshell5", "kcm_keys"],
+        ];
+        foreach (string[] candidate in candidates)
+        {
+            try
+            {
+                var startInfo = new ProcessStartInfo(candidate[0]) { UseShellExecute = false };
+                startInfo.ArgumentList.Add(candidate[1]);
+                using Process? process = Process.Start(startInfo);
+                if (process is not null)
+                {
+                    StatusChanged?.Invoke(
+                        $"Opened system shortcut settings; assign Ctrl+Alt+Space to {ShortcutFactory.AppId}.");
+                    return;
+                }
+            }
+            catch (Win32Exception)
+            {
+                // Try the next settings tool.
+            }
+            catch (InvalidOperationException)
+            {
+                // Try the next settings tool.
+            }
+        }
+
+        StatusChanged?.Invoke(
+            "Could not open shortcut settings automatically; open System Settings → Shortcuts and assign Ctrl+Alt+Space.");
     }
 
     private static (uint Response, string Trigger) ReadBindResponse(Message message)

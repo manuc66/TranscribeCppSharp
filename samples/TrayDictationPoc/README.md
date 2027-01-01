@@ -14,7 +14,9 @@ dotnet run --project samples/TrayDictationPoc -- --model test-models/moonshine-s
 ```
 
 - Tray icon menu: status line, **Dictate (toggle)**, **Configure shortcut**, **Quit**. Clicking the tray
-  icon also toggles dictation.
+  icon also toggles dictation. On xdg-desktop-portal-kde 1.21 the portal's `ConfigureShortcuts` call
+  fails, so **Configure shortcut** falls back to opening the desktop's shortcut settings
+  (`systemsettings kcm_keys` / `kcmshell6 kcm_keys`) and reports the status in the menu.
 - Shortcut: **Ctrl+Alt+Space** toggles dictation from any focused app.
 - `--model`, `--cpu`, `--utterance N` and `TRANSCRIBE_DICTATION_MODEL` are
   supported; microphone and ffmpeg overrides follow the app's

@@ -45,8 +45,15 @@ internal sealed class DictationController : IDisposable
 
     public async Task ConfigureShortcutAsync()
     {
-        string parentWindow = _parentWindowProvider is null ? string.Empty : await _parentWindowProvider().ConfigureAwait(false);
-        await _shortcut.ConfigureAsync(parentWindow).ConfigureAwait(false);
+        try
+        {
+            string parentWindow = _parentWindowProvider is null ? string.Empty : await _parentWindowProvider().ConfigureAwait(false);
+            await _shortcut.ConfigureAsync(parentWindow).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or PlatformNotSupportedException)
+        {
+            _status($"Could not configure shortcut: {ex.Message}");
+        }
     }
 
     public void Toggle()
