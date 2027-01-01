@@ -64,12 +64,14 @@ public sealed class App : Application, IDisposable
             var statusItem = new NativeMenuItem("Starting…") { IsEnabled = false };
             var dictateItem = new NativeMenuItem("Dictate (toggle)");
             var configureItem = new NativeMenuItem("Configure shortcut");
+            var indicatorItem = new NativeMenuItem("Hide indicator");
             var quitItem = new NativeMenuItem("Quit");
 
             var menu = new NativeMenu();
             menu.Items.Add(statusItem);
             menu.Items.Add(dictateItem);
             menu.Items.Add(configureItem);
+            menu.Items.Add(indicatorItem);
             menu.Items.Add(quitItem);
 
             _tray = new TrayIcon
@@ -94,6 +96,28 @@ public sealed class App : Application, IDisposable
             _leaseWindow.Show();
             _floating = new FloatingVuWindow();
             _floating.ToggleRequested += (_, _) => _controller?.Toggle();
+
+            void SetIndicatorVisible(bool visible)
+            {
+                if (_floating is null)
+                {
+                    return;
+                }
+
+                if (visible)
+                {
+                    _floating.Show();
+                }
+                else
+                {
+                    _floating.Hide();
+                }
+
+                indicatorItem.Header = visible ? "Hide indicator" : "Show indicator";
+            }
+
+            _floating.HideRequested += (_, _) => SetIndicatorVisible(false);
+            indicatorItem.Click += (_, _) => SetIndicatorVisible(!_floating.IsVisible);
             _floating.Show();
 
             void SetStatus(string status)

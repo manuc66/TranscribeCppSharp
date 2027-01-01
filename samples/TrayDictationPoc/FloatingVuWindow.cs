@@ -23,8 +23,9 @@ internal enum DictationUiState
 }
 
 /// <summary>
-/// Small always-on-top floating icon with a state label and a VU meter. Left
-/// click toggles dictation, right-drag moves the window.
+/// Small always-on-top floating icon with a state label and a VU meter. Drag
+/// the pill to move it, click the icon to toggle dictation, click × to hide it
+/// to the tray.
 /// </summary>
 internal sealed class FloatingVuWindow : Window
 {
@@ -52,6 +53,7 @@ internal sealed class FloatingVuWindow : Window
     private float _shownLevel;
 
     public event EventHandler? ToggleRequested;
+    public event EventHandler? HideRequested;
 
     public FloatingVuWindow()
     {
@@ -62,7 +64,7 @@ internal sealed class FloatingVuWindow : Window
         SizeToContent = SizeToContent.WidthAndHeight;
         WindowStartupLocation = WindowStartupLocation.Manual;
         Background = Brushes.Transparent;
-        ToolTip.SetTip(this, "TranscribeCppSharp Dictation — click to toggle, right-drag to move");
+        ToolTip.SetTip(this, "Glisser pour déplacer · icône = dicter · × = masquer vers le tray");
 
         var icon = new Image
         {
@@ -70,21 +72,60 @@ internal sealed class FloatingVuWindow : Window
             Height = 16,
             Source = new Bitmap(AssetLoader.Open(new Uri("avares://TrayDictationPoc/Assets/icon.png"))),
             VerticalAlignment = VerticalAlignment.Center,
+            Cursor = new Cursor(StandardCursorType.Hand),
         };
+        ToolTip.SetTip(icon, "Dicter / arrêter");
+        icon.PointerPressed += (_, e) =>
+        {
+            if (e.GetCurrentPoint(icon).Properties.IsLeftButtonPressed)
+            {
+                ToggleRequested?.Invoke(this, EventArgs.Empty);
+                e.Handled = true;
+            }
+        };
+
+        var close = new TextBlock
+        {
+            Text = "×",
+            FontSize = 14,
+            Foreground = Brushes.LightGray,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(2, 0, 0, 0),
+            Cursor = new Cursor(StandardCursorType.Hand),
+        };
+        ToolTip.SetTip(close, "Masquer vers le tray");
+        close.PointerPressed += (_, e) =>
+        {
+            if (e.GetCurrentPoint(close).Properties.IsLeftButtonPressed)
+            {
+                HideRequested?.Invoke(this, EventArgs.Empty);
+                e.Handled = true;
+            }
+        };
+
         var stack = new StackPanel
         {
             Orientation = Orientation.Horizontal,
             Spacing = 5,
             VerticalAlignment = VerticalAlignment.Center,
-            Children = { icon, _dot, _label, _vu },
+            Children = { icon, _dot, _label, _vu, close },
         };
-        Content = new Border
+        var border = new Border
         {
             Background = new SolidColorBrush(Color.Parse("#F01F1F1F")),
             CornerRadius = new CornerRadius(16),
-            Padding = new Thickness(8, 6, 10, 6),
+            Padding = new Thickness(8, 6, 8, 6),
             Child = stack,
         };
+        border.PointerPressed += (_, e) =>
+        {
+            if (e.GetCurrentPoint(border).Properties.IsLeftButtonPressed)
+            {
+                BeginMoveDrag(e);
+                e.Handled = true;
+            }
+        };
+        Content = border;
 
         _timer.Tick += (_, _) =>
         {
@@ -157,21 +198,6 @@ internal sealed class FloatingVuWindow : Window
         base.OnClosed(e);
     }
 
-    protected override void OnPointerPressed(PointerPressedEventArgs e)
-    {
-        base.OnPointerPressed(e);
-        PointerPoint point = e.GetCurrentPoint(this);
-        if (point.Properties.IsLeftButtonPressed)
-        {
-            ToggleRequested?.Invoke(this, EventArgs.Empty);
-            e.Handled = true;
-        }
-        else if (point.Properties.IsRightButtonPressed)
-        {
-            BeginMoveDrag(e);
-            e.Handled = true;
-        }
-    }
 }
 
 internal sealed class VuMeter : Control

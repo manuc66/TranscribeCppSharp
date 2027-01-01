@@ -13,12 +13,13 @@ is copied to the clipboard.
 dotnet run --project samples/TrayDictationPoc -- --model test-models/moonshine-streaming-tiny-Q8_0.gguf --cpu
 ```
 
-- Tray icon menu: status line, **Dictate (toggle)**, **Configure shortcut**, **Quit**. Clicking the tray
-  icon also toggles dictation. On xdg-desktop-portal-kde 1.21 the portal's `ConfigureShortcuts` call
+- Tray icon menu: status line, **Dictate (toggle)**, **Configure shortcut**, **Hide/Show indicator**, **Quit**.
+  Clicking the tray icon also toggles dictation. On xdg-desktop-portal-kde 1.21 the portal's `ConfigureShortcuts` call
   fails, so **Configure shortcut** falls back to opening the desktop's shortcut settings
   (`systemsettings kcm_keys` / `kcmshell6 kcm_keys`) and reports the status in the menu.
 - A small topmost floating window shows the app icon, a state label and a VU meter.
-  Left click toggles dictation; right-drag moves the window. States, each with an emoji and a
+  Drag the pill with the left mouse button to move it; click the icon to toggle dictation; click
+  **×** to hide it to the tray (re-show it from **Show indicator** in the tray menu). States, each with an emoji and a
   colour: **🎙️ PRÊT** (gray, idle), **⏳ CHARGEMENT…** (orange, model loading),
   **🎤 PARLEZ** (green + VU, microphone is live — start speaking), **⚙️ FINALISATION…** (blue),
   **✅ COPIÉ** (cyan, clipboard write succeeded; stays 4 s), **🔇 AUCUN TEXTE** (goldenrod),
