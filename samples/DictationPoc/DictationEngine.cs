@@ -22,7 +22,8 @@ public sealed class DictationEngine(Model model)
         StreamCommitPolicy commitPolicy,
         int utteranceSeconds,
         CancellationToken cancellationToken,
-        Action<string>? onUpdate = null)
+        Action<string>? onUpdate = null,
+        Action<float>? onLevel = null)
     {
         ArgumentNullException.ThrowIfNull(model);
 
@@ -30,6 +31,7 @@ public sealed class DictationEngine(Model model)
         using var stream = session.CreateStream();
         using var microphone = new MicrophoneCapture();
         var rotation = new UtteranceRotation(utteranceSeconds);
+        string lastNonEmpty = string.Empty;
 
         stream.Begin(null, sp => sp.WithCommitPolicy(commitPolicy));
         microphone.Start();
@@ -42,10 +44,25 @@ public sealed class DictationEngine(Model model)
                 if (samples.Length > 0)
                 {
                     stream.Feed(samples);
+                    if (onLevel is not null)
+                    {
+                        double sum = 0.0;
+                        foreach (float sample in samples)
+                        {
+                            sum += sample * sample;
+                        }
+
+                        onLevel(MathF.Sqrt((float)(sum / samples.Length)));
+                    }
                 }
 
                 StreamTextResult current = stream.GetCurrentText();
-                onUpdate?.Invoke(Compose(rotation, current));
+                string display = Compose(rotation, current);
+                if (display.Trim().Length > 0)
+                {
+                    lastNonEmpty = display;
+                    onUpdate?.Invoke(display);
+                }
 
                 if (samples.Length > 0 && rotation.AddFed(samples.Length))
                 {
@@ -68,7 +85,12 @@ public sealed class DictationEngine(Model model)
             }
 
             stream.Complete();
-            return (rotation.ClosedCommittedText + stream.GetCurrentText().FullText).Trim();
+            StreamTextResult final = stream.GetCurrentText();
+            string finalText = !string.IsNullOrWhiteSpace(final.FullText)
+                ? final.FullText
+                : final.CommittedText + final.TentativeText;
+            string result = (rotation.ClosedCommittedText + finalText).Trim();
+            return result.Length > 0 ? result : lastNonEmpty.Trim();
         }
         finally
         {

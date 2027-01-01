@@ -17,6 +17,8 @@ dotnet run --project samples/TrayDictationPoc -- --model test-models/moonshine-s
   icon also toggles dictation. On xdg-desktop-portal-kde 1.21 the portal's `ConfigureShortcuts` call
   fails, so **Configure shortcut** falls back to opening the desktop's shortcut settings
   (`systemsettings kcm_keys` / `kcmshell6 kcm_keys`) and reports the status in the menu.
+- A small topmost floating window shows the app icon and a VU meter while dictating.
+  Left click toggles dictation; right-drag moves the window.
 - When the portal registers the KGlobalAccel component but never answers `BindShortcuts`, the app
   assigns `Ctrl+Alt+Space` through KGlobalAccel directly (only if the action has no key yet), so
   the shortcut works without manual assignment on that portal.

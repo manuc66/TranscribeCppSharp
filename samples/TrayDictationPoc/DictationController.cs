@@ -16,19 +16,21 @@ internal sealed class DictationController : IDisposable
     private readonly int _utteranceSeconds;
     private readonly Action<string> _status;
     private readonly Func<Task<string>>? _parentWindowProvider;
+    private readonly Action<bool, float>? _meter;
     private readonly IGlobalShortcut _shortcut;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private Model? _model;
     private CancellationTokenSource? _cts;
     private bool _disposed;
 
-    public DictationController(string modelPath, bool cpuOnly, int utteranceSeconds, Action<string> status, Func<Task<string>>? parentWindowProvider = null)
+    public DictationController(string modelPath, bool cpuOnly, int utteranceSeconds, Action<string> status, Func<Task<string>>? parentWindowProvider = null, Action<bool, float>? meter = null)
     {
         _modelPath = modelPath;
         _cpuOnly = cpuOnly;
         _utteranceSeconds = utteranceSeconds;
         _status = status;
         _parentWindowProvider = parentWindowProvider;
+        _meter = meter;
         _shortcut = ShortcutFactory.Create();
         _shortcut.Triggered += OnTriggered;
         _shortcut.StatusChanged += status;
@@ -95,6 +97,7 @@ internal sealed class DictationController : IDisposable
             using var cts = new CancellationTokenSource();
             _cts = cts;
             _status("Listening… (shortcut or menu stops)");
+            _meter?.Invoke(true, 0f);
 
             string text;
             try
@@ -103,10 +106,12 @@ internal sealed class DictationController : IDisposable
                 text = await engine.DictateAsync(
                     StreamCommitPolicy.StreamCommitStablePrefix,
                     _utteranceSeconds,
-                    cts.Token).ConfigureAwait(false);
+                    cts.Token,
+                    onLevel: level => _meter?.Invoke(true, level)).ConfigureAwait(false);
             }
             finally
             {
+                _meter?.Invoke(false, 0f);
                 _cts = null;
             }
 

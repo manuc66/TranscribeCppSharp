@@ -26,6 +26,7 @@ public sealed class App : Application, IDisposable
 {
     private TrayIcon? _tray;
     private DictationController? _controller;
+    private FloatingVuWindow? _floating;
     private Window? _leaseWindow;
     private string? _parentLease;
     private DBusConnection? _notifyConnection;
@@ -91,6 +92,9 @@ public sealed class App : Application, IDisposable
             };
             this.SetValue(TrayIcon.IconsProperty, new TrayIcons { _tray });
             _leaseWindow.Show();
+            _floating = new FloatingVuWindow();
+            _floating.ToggleRequested += (_, _) => _controller?.Toggle();
+            _floating.Show();
 
             void SetStatus(string status)
             {
@@ -100,6 +104,7 @@ public sealed class App : Application, IDisposable
                     _tray!.ToolTipText = $"TranscribeCppSharp Dictation — {status}";
                     Console.Error.WriteLine(status);
                     Console.Error.Flush();
+                    _floating?.SetStatus(status);
                 }
 
                 if (Avalonia.Threading.Dispatcher.UIThread.CheckAccess())
@@ -116,7 +121,13 @@ public sealed class App : Application, IDisposable
 
             try
             {
-                _controller = new DictationController(modelPath, cpuOnly, utteranceSeconds, SetStatus, AcquireParentWindowAsync);
+                _controller = new DictationController(
+                    modelPath,
+                    cpuOnly,
+                    utteranceSeconds,
+                    SetStatus,
+                    AcquireParentWindowAsync,
+                    (active, level) => _floating?.SetMeter(active, level));
                 dictateItem.Click += (_, _) => _controller.Toggle();
                 configureItem.Click += (_, _) => _ = _controller.ConfigureShortcutAsync();
                 quitItem.Click += (_, _) => desktop.TryShutdown();
@@ -204,6 +215,8 @@ public sealed class App : Application, IDisposable
         _tray = null;
         _leaseWindow?.Close();
         _leaseWindow = null;
+        _floating?.Close();
+        _floating = null;
         _parentLease = null;
         _notifyConnection?.Dispose();
         _notifyConnection = null;
