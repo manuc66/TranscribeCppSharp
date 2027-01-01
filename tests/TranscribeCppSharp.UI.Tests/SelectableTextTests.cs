@@ -20,12 +20,11 @@ namespace TranscribeCppSharp.UI.Tests;
 public class SelectableTextTests
 {
     [AvaloniaFact]
-    public void StreamingTextAreasAreSelectable()
+    public void StreamingTranscriptIsSelectable()
     {
         var view = new StreamingView();
 
-        AssertSelectable(view, "streaming-committed-text");
-        AssertSelectable(view, "streaming-tentative-text");
+        AssertSelectable(view, "streaming-transcript");
     }
 
     [AvaloniaFact]

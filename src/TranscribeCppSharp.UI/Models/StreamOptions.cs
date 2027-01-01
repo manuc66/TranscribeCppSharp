@@ -33,4 +33,12 @@ public class StreamUpdate
     public string CommittedText { get; set; } = string.Empty;
     public string TentativeText { get; set; } = string.Empty;
     public bool IsFinal { get; set; }
+
+    /// <summary>
+    /// Input level of the audio fed since the previous update, 0..1, or 0 when
+    /// none was fed. A display aid for the microphone meter: the service takes
+    /// the square root of the RMS of the captured float samples, which is a
+    /// scale chosen to keep quiet speech visible, not a calibrated dB reading.
+    /// </summary>
+    public double AudioLevel { get; set; }
 }

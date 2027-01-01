@@ -109,16 +109,6 @@
     <Setter Property="Padding" Value="{DynamicResource CardPadding}" />
   </Style>
 
-  <!-- The tentative half of the streaming view: same card shape, a background
-       that reads as provisional. -->
-  <Style Selector="Border.tentative">
-    <Setter Property="Background" Value="{DynamicResource AppTentativeBrush}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource AppTentativeBorderBrush}" />
-    <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="{DynamicResource RadiusMd}" />
-    <Setter Property="Padding" Value="{DynamicResource CardPadding}" />
-  </Style>
-
   <!-- The one action that starts work on a tab. Fluent's own accent class
        supplies the colour; this only gives it the padding of a primary action
        so it reads as the main button beside the plain ones. -->

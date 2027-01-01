@@ -50,7 +50,7 @@ public partial class TranscriptionService
                     }
 
                     var text = stream.GetCurrentText();
-                    yield return Compose(rotation, text, isFinal: false);
+                    yield return Compose(rotation, text, isFinal: false, InputLevel(samples));
 
                     if (samples.Length > 0 && rotation.AddFed(samples.Length))
                     {
@@ -111,7 +111,8 @@ public partial class TranscriptionService
     private static Models.StreamUpdate Compose(
         UtteranceRotation rotation,
         StreamTextResult text,
-        bool isFinal)
+        bool isFinal,
+        double audioLevel = 0)
     {
         string closed = rotation.ClosedCommittedText;
         return new Models.StreamUpdate
@@ -120,6 +121,29 @@ public partial class TranscriptionService
             CommittedText = closed + text.CommittedText,
             TentativeText = text.TentativeText,
             IsFinal = isFinal,
+            AudioLevel = audioLevel,
         };
+    }
+
+    /// <summary>
+    /// Display level of one captured chunk: the square root of its RMS, clamped
+    /// to 0..1. The square root spreads the quiet range of speech over the
+    /// meter; it is a presentation scale, not a calibrated measurement.
+    /// </summary>
+    internal static double InputLevel(ReadOnlySpan<float> samples)
+    {
+        if (samples.Length == 0)
+        {
+            return 0;
+        }
+
+        double sum = 0;
+        foreach (float sample in samples)
+        {
+            sum += (double)sample * sample;
+        }
+
+        double rms = Math.Sqrt(sum / samples.Length);
+        return Math.Clamp(Math.Sqrt(rms), 0, 1);
     }
 }

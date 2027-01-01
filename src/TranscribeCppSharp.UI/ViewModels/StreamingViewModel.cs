@@ -47,15 +47,27 @@ public partial class StreamingViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanStartStreaming))]
+    [NotifyPropertyChangedFor(nameof(EmptyTranscriptHint))]
     private bool _isStreaming;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanCopyText))]
+    [NotifyPropertyChangedFor(nameof(IsTranscriptEmpty))]
+    [NotifyPropertyChangedFor(nameof(EmptyTranscriptHint))]
     private string _committedText = string.Empty;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanCopyText))]
+    [NotifyPropertyChangedFor(nameof(IsTranscriptEmpty))]
+    [NotifyPropertyChangedFor(nameof(EmptyTranscriptHint))]
     private string _tentativeText = string.Empty;
+
+    /// <summary>
+    /// Input level of the captured microphone audio, 0..1, as reported by the
+    /// service. Display only: it shows that capture is alive and hearing sound.
+    /// </summary>
+    [ObservableProperty]
+    private double _audioLevel;
 
     [ObservableProperty]
     private string _statusMessage = string.Empty;
@@ -152,6 +164,26 @@ public partial class StreamingViewModel : ObservableObject, IDisposable
         || ParakeetRightMs.HasValue
         || VoxtralNumDelayTokens.HasValue
         || VoxtralMinDecodeIntervalMs.HasValue;
+
+    /// <summary>
+    /// The one-line summary in the Options expander's header, so the settings
+    /// that are in effect stay readable while the expander is collapsed.
+    /// </summary>
+    // Reads the generated option properties; it cannot be static.
+    public string OptionsSummary // NOSONAR S2325
+    {
+        get
+        {
+            string policy = SelectedCommitPolicy switch
+            {
+                StreamCommitPolicy.StreamCommitOnFinalize => "On Finalize",
+                StreamCommitPolicy.StreamCommitStablePrefix => "Stable Prefix",
+                _ => "Auto",
+            };
+            string extensions = HasAnyStreamingExtension ? " · family extensions set" : string.Empty;
+            return $"Options — commit: {policy} · utterance: {UtteranceSeconds} s{extensions}";
+        }
+    }
 
     /// <summary>
     /// Clears every family-extension field, so the run carries no extension and each
@@ -268,6 +300,16 @@ public partial class StreamingViewModel : ObservableObject, IDisposable
         _transcriptionService = transcriptionService;
         _settings = settings;
         _capabilityCache = capabilityCache;
+        // The extension fields notify HasAnyStreamingExtension (generated); the
+        // summary's "family extensions set" note is derived from it, so it has
+        // to follow that notification too.
+        PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(HasAnyStreamingExtension))
+            {
+                OnPropertyChanged(nameof(OptionsSummary));
+            }
+        };
         LoadModels();
         // The alias the picker settled on — the streaming model last run, else the
         // first offered — bounds the startup probe to a single model. A model not
@@ -325,6 +367,12 @@ public partial class StreamingViewModel : ObservableObject, IDisposable
     /// which is where a download or a delete happens.
     /// </summary>
     public void RefreshModels() => LoadModels();
+
+    partial void OnSelectedCommitPolicyChanged(StreamCommitPolicy value)
+        => OnPropertyChanged(nameof(OptionsSummary));
+
+    partial void OnUtteranceSecondsChanged(int value)
+        => OnPropertyChanged(nameof(OptionsSummary));
 
     partial void OnModelAliasChanged(string value)
     {
@@ -469,13 +517,19 @@ public partial class StreamingViewModel : ObservableObject, IDisposable
         }
 
         IsStreaming = true;
-        StatusMessage = "Streaming...";
+        // Loading the model (and starting the microphone) happens before the
+        // first update arrives and can take a while on the first run, so the
+        // status says what is happening instead of "Streaming..." with no sign
+        // of life. It becomes "Listening" once the service yields text.
+        StatusMessage = "Starting the model and microphone...";
+        AudioLevel = 0;
         UiSettings.SetLastModel(UiSettings.StreamingTab, ModelAlias);
         CommittedText = string.Empty;
         TentativeText = string.Empty;
         _committedOffset = 0;
         _rawCommittedText = string.Empty;
         _cts = new CancellationTokenSource();
+        bool listening = false;
 
         try
         {
@@ -503,6 +557,12 @@ public partial class StreamingViewModel : ObservableObject, IDisposable
                 _rawCommittedText = update.CommittedText;
                 CommittedText = _rawCommittedText[Math.Min(_committedOffset, _rawCommittedText.Length)..];
                 TentativeText = update.TentativeText;
+                AudioLevel = update.AudioLevel;
+                if (!listening && !update.IsFinal)
+                {
+                    listening = true;
+                    StatusMessage = "Listening — speak now.";
+                }
             }
 
             StatusMessage = "Streaming complete.";
@@ -519,6 +579,7 @@ public partial class StreamingViewModel : ObservableObject, IDisposable
         finally
         {
             IsStreaming = false;
+            AudioLevel = 0;
         }
     }
 
@@ -530,14 +591,28 @@ public partial class StreamingViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
-    /// Whether there is anything in the two text areas to copy.
+    /// Whether there is anything in the transcript to copy.
     /// </summary>
     // Bound from StreamingView.axaml; a static member is not reachable through the DataContext.
     public bool CanCopyText // NOSONAR S2325
         => CommittedText.Length > 0 || TentativeText.Length > 0;
 
+    /// <summary>Whether the transcript has no text yet, so the placeholder shows.</summary>
+    // Bound from StreamingView.axaml; a static member is not reachable through the DataContext.
+    public bool IsTranscriptEmpty // NOSONAR S2325
+        => CommittedText.Length == 0 && TentativeText.Length == 0;
+
     /// <summary>
-    /// The text the Copy button puts on the clipboard: what the two panels show,
+    /// What the empty transcript shows instead of blank space: what will appear
+    /// there, and what to do about it, depending on whether a run is active.
+    /// </summary>
+    public string EmptyTranscriptHint
+        => IsStreaming
+            ? "Listening… the text appears here as you speak."
+            : "Press Start and speak. The transcript appears here: final text is upright, and the tentative part the model may still revise is in italics.";
+
+    /// <summary>
+    /// The text the Copy button puts on the clipboard: what the transcript shows,
     /// committed first and tentative after it.
     /// </summary>
     /// <remarks>
@@ -551,7 +626,7 @@ public partial class StreamingViewModel : ObservableObject, IDisposable
     public string BuildCopyText() => CommittedText + TentativeText;
 
     /// <summary>
-    /// Empties the two text areas. While streaming, only text produced after the
+    /// Empties the transcript. While streaming, only text produced after the
     /// click appears again: the native committed prefix is append-only, so what
     /// it holds when the reader clears is hidden up to that point. The native
     /// stream is not reset — the model keeps the audio context it has — so this

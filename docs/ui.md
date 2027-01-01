@@ -425,23 +425,40 @@ default input, so set `TRANSCRIBE_MIC_DEVICE` to a device name
 (`ffmpeg -f dshow -list_devices true -i ""` lists them). `TRANSCRIBE_MIC_FORMAT` and
 `TRANSCRIBE_MIC_DEVICE` override the default on every platform.
 
-The two text areas are the point of the layout. **Committed** text, on the left, is final.
-**Tentative** text, on the right and in italics, is what the model would say so far and may
-still revise. Which side text lands on depends on the commit policy: `Auto` lets the model
-decide, `Finalize` commits only when the model calls a segment final (later but steadier
-text), and `Stable Prefix` commits once a prefix has stopped changing (sooner text that
-can still be revised). The Stable Prefix agreement count is how many unchanged passes a
-prefix needs before it is committed.
+The transcript is the point of the layout: one full-width card, sized to the space the
+window leaves it, reading as a single continuous flow. **Committed** text is upright and
+final; **tentative** text follows it in italics and the muted hint colour, as what the model
+would say so far and may still revise. While a run is active the view follows the end of the
+transcript unless you have scrolled up to read something earlier; an empty transcript shows
+a hint saying what will appear there instead of blank space. Which words are committed
+depends on the commit policy: `Auto` lets the model decide, `Finalize` commits only when the
+model calls a segment final (later but steadier text), and `Stable Prefix` commits once a
+prefix has stopped changing (sooner text that can still be revised). The Stable Prefix
+agreement count is how many unchanged passes a prefix needs before it is committed.
 
-Both text areas are selectable: drag for a range, double-click for a word, and the right-click
-Copy item or Ctrl+C copies the selection. `Copy`, beside `Clear`, puts the two panels as they
-stand on the clipboard: the committed text, then the tentative part, concatenated the way the
+Commit policy, stable-prefix agreement, utterance length and the family extensions live in
+the collapsible **Options** group so the transcript keeps the room. The group is collapsed by
+default and its header summarises what is in effect (`Options — commit: Auto · utterance:
+30 s`, plus a note when any family extension is set). Settings in a header are read
+directly from the view model, so the summary cannot disagree with the controls.
+
+The transcript is selectable: drag for a range, double-click for a word, and the right-click
+Copy item or Ctrl+C copies the selection. `Copy`, beside `Clear`, puts the transcript as it
+stands on the clipboard: the committed text, then the tentative part, concatenated the way the
 stream composes its full text. A copy taken during a run therefore includes tentative words the
 model may still revise, and after `Clear` it does not bring back the hidden prefix — it copies
-what is shown. `Clear`, beside Stop, empties both. During a run it
+what is shown. `Clear`, beside Stop, empties the transcript. During a run it
 does not reset the native stream — committed text is append-only — so it hides what was shown
 up to the click and displays what comes after it; the model keeps the audio context it has
-already captured. After a run, Clear just empties the two panels.
+already captured. After a run, Clear just empties the transcript.
+
+While a run is active the status line and a small microphone meter beside it show that
+capture is alive: the status reads `Starting the model and microphone...` until the service
+first yields an update (loading a model can take a while on the first run), then `Listening —
+speak now.` The meter is bound to the input level the service computes from the captured
+chunks (the square root of their RMS, a display scale rather than a calibrated reading); a
+flat bar while you speak means the microphone is silent or not the one you expected. The
+meter is hidden when no run is active.
 
 Family extensions appear only for a model that both streams and has the matching extension
 builder: a decode interval for Moonshine, buffered-streaming context and attention for
@@ -845,15 +862,15 @@ leaving a light panel on a dark window.
 What the views share lives in two files under `src/TranscribeCppSharp.UI/Styles`:
 
 - **`Tokens.axaml`** holds the numbers and the semantic colours — a spacing scale, two
-  corner radii, four font sizes, three icon sizes, and brushes for helper text, cards, the
-  tentative streaming panel, warnings and the page-icon accent. Each brush is defined for
+  corner radii, four font sizes, three icon sizes, and brushes for helper text, cards,
+  tentative-result panels, warnings and the page-icon accent. Each brush is defined for
   Light, Dark and Default, which is what makes the app theme-aware.
 - **`Controls.axaml`** turns them into classes the views apply by name: `section` for a
   heading, `label` for a field caption, `hint` for muted helper text, `danger` for a
-  warning, `card` and `tentative` for panels, `accent` for the one action that starts work
-  on a tab, and `pageTitle`, `pageDescription` and `pageIcon` for the heading at the top of
-  a tab. A button with an icon puts both in a `buttonContent` panel, so the icon and the
-  label are one line rather than two content items.
+  warning, `card` for panels, `accent` for the one action that starts work on a tab, and
+  `pageTitle`, `pageDescription` and `pageIcon` for the heading at the top of a tab. A
+  button with an icon puts both in a `buttonContent` panel, so the icon and the label are
+  one line rather than two content items.
 
 The icons are a separate MIT-licensed package, `Material.Icons.Avalonia`; they are vector
 paths, so there are no icon image assets to keep in sync. It is presentation only. No token

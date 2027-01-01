@@ -109,6 +109,7 @@ public class AutomationIdTests
         "streaming-model-hint",
         "streaming-get-models",
         "streaming-capability-status",
+        "streaming-options",
         "streaming-commit-policy",
         "streaming-stable-prefix-agreement",
         "streaming-utterance-seconds",
@@ -127,8 +128,9 @@ public class AutomationIdTests
         "streaming-copy",
         "streaming-support-hint",
         "streaming-status",
-        "streaming-committed-text",
-        "streaming-tentative-text",
+        "streaming-level",
+        "streaming-transcript",
+        "streaming-transcript-hint",
     ];
 
     private static readonly string[] BatchIds =
