@@ -298,6 +298,8 @@ public sealed unsafe class ParityTests
         short[][] frames = Signal.Frames(460);
         string? jfk = RepoPaths.FindTestAudio("jfk.wav");
         short[][] jfkFrames = jfk is null ? Array.Empty<short[]>() : Signal.ReadWavFrames(jfk);
+        string? disfluent = RepoPaths.Find(Path.Combine("tests", "TranscribeCppSharp.Interop.Tests", "Assets", "disfluent.wav"));
+        short[][] disfluentFrames = disfluent is null ? Array.Empty<short[]>() : Signal.ReadWavFrames(disfluent);
         nint native = (nint)NativeRef.cvp_code_vad_create();
         Assert.NotEqual(0, native);
         try
@@ -312,6 +314,13 @@ public sealed unsafe class ParityTests
                 NativeRef.cvp_code_vad_reset((void*)native);
                 managed.Reset();
                 CompareStream(native, managed, jfkFrames, "jfk");
+            }
+
+            if (disfluentFrames.Length > 0)
+            {
+                NativeRef.cvp_code_vad_reset((void*)native);
+                managed.Reset();
+                CompareStream(native, managed, disfluentFrames, "disfluent");
             }
         }
         finally

@@ -135,12 +135,12 @@ internal static class Signal
 
 internal static class RepoPaths
 {
-    internal static string? FindTestAudio(string name)
+    internal static string? Find(string relativePath)
     {
         string? dir = AppContext.BaseDirectory;
         while (dir is not null)
         {
-            string candidate = Path.Combine(dir, "test-audio", name);
+            string candidate = Path.Combine(dir, relativePath);
             if (File.Exists(candidate))
             {
                 return candidate;
@@ -151,6 +151,8 @@ internal static class RepoPaths
 
         return null;
     }
+
+    internal static string? FindTestAudio(string name) => Find(Path.Combine("test-audio", name));
 }
 
 internal static class Check
