@@ -16,21 +16,21 @@ internal sealed class DictationController : IDisposable
     private readonly int _utteranceSeconds;
     private readonly Action<string> _status;
     private readonly Func<Task<string>>? _parentWindowProvider;
-    private readonly Action<bool, float>? _meter;
+    private readonly Action<DictationUiState, float>? _state;
     private readonly IGlobalShortcut _shortcut;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private Model? _model;
     private CancellationTokenSource? _cts;
     private bool _disposed;
 
-    public DictationController(string modelPath, bool cpuOnly, int utteranceSeconds, Action<string> status, Func<Task<string>>? parentWindowProvider = null, Action<bool, float>? meter = null)
+    public DictationController(string modelPath, bool cpuOnly, int utteranceSeconds, Action<string> status, Func<Task<string>>? parentWindowProvider = null, Action<DictationUiState, float>? state = null)
     {
         _modelPath = modelPath;
         _cpuOnly = cpuOnly;
         _utteranceSeconds = utteranceSeconds;
         _status = status;
         _parentWindowProvider = parentWindowProvider;
-        _meter = meter;
+        _state = state;
         _shortcut = ShortcutFactory.Create();
         _shortcut.Triggered += OnTriggered;
         _shortcut.StatusChanged += status;
@@ -83,6 +83,7 @@ internal sealed class DictationController : IDisposable
         {
             if (_model is null)
             {
+                _state?.Invoke(DictationUiState.Loading, 0f);
                 _status("Loading model…");
                 Backends.InitDefault();
                 _model = Model.Load(_modelPath, p =>
@@ -97,7 +98,7 @@ internal sealed class DictationController : IDisposable
             using var cts = new CancellationTokenSource();
             _cts = cts;
             _status("Listening… (shortcut or menu stops)");
-            _meter?.Invoke(true, 0f);
+            _state?.Invoke(DictationUiState.Listening, 0f);
 
             string text;
             try
@@ -107,17 +108,18 @@ internal sealed class DictationController : IDisposable
                     StreamCommitPolicy.StreamCommitStablePrefix,
                     _utteranceSeconds,
                     cts.Token,
-                    onLevel: level => _meter?.Invoke(true, level)).ConfigureAwait(false);
+                    onLevel: level => _state?.Invoke(DictationUiState.Listening, level)).ConfigureAwait(false);
             }
             finally
             {
-                _meter?.Invoke(false, 0f);
+                _state?.Invoke(DictationUiState.Processing, 0f);
                 _cts = null;
             }
 
             if (text.Length == 0)
             {
                 _status("No text transcribed.");
+                _state?.Invoke(DictationUiState.NoText, 0f);
                 return;
             }
 
@@ -125,15 +127,18 @@ internal sealed class DictationController : IDisposable
             {
                 ClipboardWriter.Write(text);
                 _status($"Copied {text.Length} chars to clipboard.");
+                _state?.Invoke(DictationUiState.Copied, 0f);
             }
             catch (Exception ex) when (ex is InvalidOperationException or PlatformNotSupportedException)
             {
                 _status($"Clipboard failed: {ex.Message}");
+                _state?.Invoke(DictationUiState.Error, 0f);
             }
         }
         catch (Exception ex) when (ex is TranscribeException or InvalidOperationException or DllNotFoundException or PlatformNotSupportedException or OperationCanceledException)
         {
             _status($"Error: {ex.Message}");
+            _state?.Invoke(DictationUiState.Error, 0f);
         }
         finally
         {

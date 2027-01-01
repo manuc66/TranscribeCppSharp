@@ -127,7 +127,7 @@ public sealed class App : Application, IDisposable
                     utteranceSeconds,
                     SetStatus,
                     AcquireParentWindowAsync,
-                    (active, level) => _floating?.SetMeter(active, level));
+                    (state, level) => _floating?.SetState(state, level));
                 dictateItem.Click += (_, _) => _controller.Toggle();
                 configureItem.Click += (_, _) => _ = _controller.ConfigureShortcutAsync();
                 quitItem.Click += (_, _) => desktop.TryShutdown();

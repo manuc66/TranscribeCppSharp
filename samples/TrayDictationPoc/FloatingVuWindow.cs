@@ -10,13 +10,25 @@ using Avalonia.Threading;
 
 namespace TrayDictationPoc;
 
+/// <summary>Visual state shown by the floating dictation indicator.</summary>
+internal enum DictationUiState
+{
+    Idle,
+    Loading,
+    Listening,
+    Processing,
+    Copied,
+    NoText,
+    Error,
+}
+
 /// <summary>
-/// Small always-on-top floating icon with a VU meter. Left click toggles
-/// dictation, right-drag moves the window.
+/// Small always-on-top floating icon with a state label and a VU meter. Left
+/// click toggles dictation, right-drag moves the window.
 /// </summary>
 internal sealed class FloatingVuWindow : Window
 {
-    private readonly VuMeter _vu = new() { Width = 68, Height = 12, VerticalAlignment = VerticalAlignment.Center };
+    private readonly VuMeter _vu = new() { Width = 52, Height = 10, VerticalAlignment = VerticalAlignment.Center };
     private readonly Ellipse _dot = new()
     {
         Width = 8,
@@ -25,7 +37,17 @@ internal sealed class FloatingVuWindow : Window
         VerticalAlignment = VerticalAlignment.Center,
     };
 
+    private readonly TextBlock _label = new()
+    {
+        Text = "PRÊT",
+        FontSize = 10,
+        FontWeight = FontWeight.SemiBold,
+        Foreground = Brushes.White,
+        VerticalAlignment = VerticalAlignment.Center,
+    };
+
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(33) };
+    private readonly DispatcherTimer _resetTimer = new() { Interval = TimeSpan.FromSeconds(4) };
     private float _targetLevel;
     private float _shownLevel;
 
@@ -44,22 +66,22 @@ internal sealed class FloatingVuWindow : Window
 
         var icon = new Image
         {
-            Width = 18,
-            Height = 18,
+            Width = 16,
+            Height = 16,
             Source = new Bitmap(AssetLoader.Open(new Uri("avares://TrayDictationPoc/Assets/icon.png"))),
             VerticalAlignment = VerticalAlignment.Center,
         };
         var stack = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = 6,
+            Spacing = 5,
             VerticalAlignment = VerticalAlignment.Center,
-            Children = { icon, _dot, _vu },
+            Children = { icon, _dot, _label, _vu },
         };
         Content = new Border
         {
             Background = new SolidColorBrush(Color.Parse("#F01F1F1F")),
-            CornerRadius = new CornerRadius(17),
+            CornerRadius = new CornerRadius(16),
             Padding = new Thickness(8, 6, 10, 6),
             Child = stack,
         };
@@ -69,14 +91,34 @@ internal sealed class FloatingVuWindow : Window
             _shownLevel = MathF.Max(_targetLevel, _shownLevel * 0.85f);
             _vu.Level = _shownLevel;
         };
+        _resetTimer.Tick += (_, _) =>
+        {
+            _resetTimer.Stop();
+            SetState(DictationUiState.Idle, 0f);
+        };
     }
 
-    public void SetMeter(bool active, float rms)
+    public void SetState(DictationUiState state, float rms)
     {
         Dispatcher.UIThread.Post(() =>
         {
-            _dot.Fill = active ? Brushes.LimeGreen : Brushes.Gray;
-            _targetLevel = active ? ToLevel(rms) : 0f;
+            (_label.Text, _dot.Fill) = state switch
+            {
+                DictationUiState.Listening => ("PARLEZ", Brushes.LimeGreen),
+                DictationUiState.Loading => ("CHARGEMENT…", Brushes.Orange),
+                DictationUiState.Processing => ("FINALISATION…", Brushes.DodgerBlue),
+                DictationUiState.Copied => ("COPIÉ ✓", Brushes.DeepSkyBlue),
+                DictationUiState.NoText => ("AUCUN TEXTE", Brushes.Goldenrod),
+                DictationUiState.Error => ("ERREUR", Brushes.Red),
+                _ => ("PRÊT", Brushes.Gray),
+            };
+            _targetLevel = state == DictationUiState.Listening ? ToLevel(rms) : 0f;
+
+            _resetTimer.Stop();
+            if (state is DictationUiState.Copied or DictationUiState.NoText or DictationUiState.Error)
+            {
+                _resetTimer.Start();
+            }
         });
     }
 
@@ -102,7 +144,7 @@ internal sealed class FloatingVuWindow : Window
         if (Screens.Primary is { } screen)
         {
             PixelRect area = screen.WorkingArea;
-            Position = new PixelPoint(Math.Max(area.X, area.Right - 160), area.Y + 24);
+            Position = new PixelPoint(Math.Max(area.X, area.Right - 190), area.Y + 24);
         }
 
         _timer.Start();
@@ -111,6 +153,7 @@ internal sealed class FloatingVuWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         _timer.Stop();
+        _resetTimer.Stop();
         base.OnClosed(e);
     }
 
