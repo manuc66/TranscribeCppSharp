@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Platform;
+using Avalonia.Themes.Fluent;
 using Tmds.DBus.Protocol;
 using System.Diagnostics;
 
@@ -24,6 +25,12 @@ internal static class Program
 
 public sealed class App : Application, IDisposable
 {
+    public override void Initialize()
+    {
+        Styles.Add(new FluentTheme());
+        base.Initialize();
+    }
+
     private TrayIcon? _tray;
     private DictationController? _controller;
     private FloatingVuWindow? _floating;
