@@ -436,18 +436,28 @@ internal sealed class XdgPortalShortcut : IGlobalShortcut
     {
         var reader = message.GetBodyReader();
         uint response = reader.ReadUInt32();
+        var results = reader.ReadDictionaryOfStringToVariantValue();
         string trigger = string.Empty;
-        var shortcuts = reader.ReadArrayStart(DBusType.Struct);
-        while (reader.HasNext(shortcuts))
+        if (results.TryGetValue("shortcuts", out VariantValue shortcuts)
+            && shortcuts.Type == VariantValueType.Array)
         {
-            string id = reader.ReadString();
-            var props = reader.ReadDictionaryOfStringToVariantValue();
-            if (id == ShortcutId && props.TryGetValue("trigger_description", out var value))
+            for (int i = 0; i < shortcuts.Count; i++)
             {
-                trigger = value.GetString();
+                VariantValue entry = shortcuts.GetItem(i);
+                string id = entry.GetItem(0).GetString();
+                if (id != ShortcutId)
+                {
+                    continue;
+                }
+
+                Dictionary<string, VariantValue> props = entry.GetItem(1).GetDictionary<string, VariantValue>();
+                if (props.TryGetValue("trigger_description", out VariantValue value))
+                {
+                    trigger = value.GetString();
+                }
             }
         }
-        reader.SkipTo(shortcuts);
+
         return (response, trigger);
     }
 
