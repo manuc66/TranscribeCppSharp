@@ -32,32 +32,41 @@ C# port, and compares outputs **bit for bit** for floats (`BitConverter` bit
 patterns) and exactly for ints/decisions. A mismatch fails with the value,
 index, and expected/actual bit patterns.
 
-Function coverage:
+Function coverage in the lean suite (3 tests):
 
-| C function(s) | Parity test |
+| C function(s) | Verified by |
 |---|---|
-| `cv_power_db`, `cv_logistic`, `cv_evidence`, `cv_presence` | `MathX_MatchesC` |
-| `cv_fft_init`, `cv_fft_real` | `Fft_MatchesC` |
-| `cv_frontend_reset`, `cv_frontend_run` | `Frontend_MatchesC`, `Pipeline_MatchesC` |
-| `cv_pitch_reset`, `cv_pitch_run` | `Pitch_MatchesC`, `Pipeline_MatchesC` |
-| `cv_shape_reset`, `cv_shape_run`, `cv_spectral_reset`, `cv_spectral_run` | `ShapeAndSpectral_MatchC`, `Pipeline_MatchesC` |
-| `cv_stm_reset`, `cv_stm_run` | `Stm_MatchesC_PresenceSweep`, `Pipeline_MatchesC` |
-| `cv_noise_floor_reset`, `cv_noise_floor_update` | `NoiseFloor_MatchesC_Random`, `Pipeline_MatchesC` |
-| `cv_context_reset`, `cv_context_update` | `Context_MatchesC_Random`, `Pipeline_MatchesC` |
-| `cv_texture_reset`, `cv_texture_update` | `Texture_MatchesC_Random`, `Pipeline_MatchesC` |
-| `cv_views_reset`, `cv_views_update` | `Views_MatchesC_Random`, `Pipeline_MatchesC` |
-| `cv_activity_reset`, `cv_activity_update` | `Activity_MatchesC_Random`, `Pipeline_MatchesC` |
-| `cv_logit_ctx_reset`, `cv_logit_ctx_update` | `LogitCtx_MatchesC_Random`, `Pipeline_MatchesC` |
-| `cv_head_stage1`, `cv_head_stage2` | `Head_MatchesC_Random`, `Pipeline_MatchesC` |
-| `cv_active` | `Scorer_MatchesC_Random`, `Pipeline_MatchesC` |
-| `cv_temporal_reset`, `cv_temporal_update` | `Temporal_MatchesC_Random`, `Pipeline_MatchesC` |
-| `code_vad_reset`, `code_vad_push_frame` | `EndToEnd_MatchesC`, `EndToEnd_MatchesC_OnJfkAudio` |
+| `cv_power_db`, `cv_logistic`, `cv_evidence`, `cv_presence` | `MathX_MatchesC_Smoke` and inside `Pipeline_MatchesC` (via the layers that call them) |
+| `cv_fft_init`, `cv_fft_real` | `Pipeline_MatchesC` (frontend/pitch/STM outputs depend on them and are compared every frame) |
+| `cv_frontend_reset`, `cv_frontend_run` | `Pipeline_MatchesC` |
+| `cv_pitch_reset`, `cv_pitch_run` | `Pipeline_MatchesC` |
+| `cv_shape_reset`, `cv_shape_run`, `cv_spectral_reset`, `cv_spectral_run` | `Pipeline_MatchesC` |
+| `cv_stm_reset`, `cv_stm_run` | `Pipeline_MatchesC` |
+| `cv_noise_floor_reset`, `cv_noise_floor_update` | `Pipeline_MatchesC` |
+| `cv_context_reset`, `cv_context_update` | `Pipeline_MatchesC` |
+| `cv_texture_reset`, `cv_texture_update` | `Pipeline_MatchesC` |
+| `cv_views_reset`, `cv_views_update` | `Pipeline_MatchesC` |
+| `cv_activity_reset`, `cv_activity_update` | `Pipeline_MatchesC` |
+| `cv_logit_ctx_reset`, `cv_logit_ctx_update` | `Pipeline_MatchesC` |
+| `cv_head_stage1`, `cv_head_stage2` | `Pipeline_MatchesC` |
+| `cv_active` | `Pipeline_MatchesC` |
+| `cv_temporal_reset`, `cv_temporal_update` | `Pipeline_MatchesC` |
+| `code_vad_reset`, `code_vad_push_frame` | `EndToEnd_MatchesC` |
 
 `Pipeline_MatchesC` drives every layer in lockstep on 360 frames of
 deterministic 16 kHz PCM (silence, noise, synthetic voiced speech, loud noise,
 edges) and compares the intermediate output of every module on every frame.
-`EndToEnd_MatchesC_OnJfkAudio` runs the real `test-audio/jfk.wav` when present
-and checks every frame's probability and 0/1 decision.
+`EndToEnd_MatchesC` runs the public API on the synthetic stream, after a reset,
+and on the real `test-audio/jfk.wav` when present, checking every frame's
+probability and 0/1 decision.
+
+**Lean-suite measurement**: the earlier version of this experiment had 18 tests
+(focused random tests per module plus the same pipeline and end-to-end tests;
+commit `651e5e1`). Replacing the focused tests with the pipeline probe cut the
+test project from 1,186 lines / 46.3 kB of C# to 669 lines / 27.0 kB (-42 %
+characters, roughly 5–7k tokens of source). The trade-off: random/extreme-value
+unit coverage per module is gone; the pipeline covers the functions on one
+realistic stream, not arbitrary inputs.
 
 ## Run
 
@@ -70,7 +79,7 @@ Windows; the P/Invoke tests then fail to load the reference library.
 
 ## Result measured here
 
-On Linux x86_64 (GCC 16.2.1, .NET 10.0.403), all 18 tests pass with **bit-exact**
+On Linux x86_64 (GCC 16.2.1, .NET 10.0.403), all 3 tests pass with **bit-exact**
 float outputs and identical integer decisions, including the `jfk.wav` run
 (~1100 frames). Exact equality depends on the platform `libm`; on another
 C runtime or architecture `MathF` transcendental functions may differ by an

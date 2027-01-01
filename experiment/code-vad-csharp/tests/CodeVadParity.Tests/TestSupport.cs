@@ -18,19 +18,6 @@ internal static class Signal
         return (short)((int)(Next(ref s) % (uint)(2 * amplitude)) - amplitude);
     }
 
-    internal static float[] RandomFloats(int count, float lo, float hi, uint seed = 123456789u)
-    {
-        uint s = seed;
-        var values = new float[count];
-        for (int i = 0; i < count; i++)
-        {
-            float u = (Next(ref s) & 0xFFFFFF) / (float)0x1000000;
-            values[i] = lo + ((hi - lo) * u);
-        }
-
-        return values;
-    }
-
     /// <summary>Deterministic 16 kHz mono PCM used by the pipeline tests.</summary>
     internal static short[][] Frames(int count)
     {
