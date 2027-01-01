@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using TranscribeCppSharp;
 using TranscribeCppSharp.Dictation;
-using TranscribeCppSharp.Interop;
 using Task = System.Threading.Tasks.Task;
 
 namespace TranscribeCppSharp.Dictation.Desktop;
@@ -21,6 +20,7 @@ internal sealed class DictationController : IDisposable
     private readonly Func<Task<string>>? _parentWindowProvider;
     private readonly Action<DictationUiState, float>? _uiState;
     private readonly IGlobalShortcut _shortcut;
+    private readonly IDictationEngineLoader _engineLoader;
     private readonly DictationOutput _output;
     private readonly TextPipeline _pipeline;
     private readonly IFocusedAppProvider? _focusProvider;
@@ -28,7 +28,7 @@ internal sealed class DictationController : IDisposable
     private readonly TriggerStateMachine _trigger;
     private readonly object _stateLock = new();
     private readonly SemaphoreSlim _gate = new(1, 1);
-    private Model? _model;
+    private IDictationEngine? _engine;
     private CancellationTokenSource? _cts;
     private IReadOnlyList<string> _vocabularyTerms = [];
     private bool _disposed;
@@ -39,8 +39,32 @@ internal sealed class DictationController : IDisposable
         Func<Task<string>>? parentWindowProvider = null,
         Action<DictationUiState, float>? uiState = null,
         string? language = null)
+        : this(
+            options,
+            status,
+            DictationControllerDependencies.CreateDefault(options),
+            parentWindowProvider,
+            uiState,
+            language)
+    {
+    }
+
+    internal DictationController(
+        DictationOptions options,
+        Action<string> status,
+        DictationControllerDependencies dependencies,
+        Func<Task<string>>? parentWindowProvider = null,
+        Action<DictationUiState, float>? uiState = null,
+        string? language = null)
     {
         ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(status);
+        ArgumentNullException.ThrowIfNull(dependencies);
+        ArgumentNullException.ThrowIfNull(dependencies.Shortcut);
+        ArgumentNullException.ThrowIfNull(dependencies.EngineLoader);
+        ArgumentNullException.ThrowIfNull(dependencies.Output);
+        ArgumentNullException.ThrowIfNull(dependencies.Pipeline);
+
         _modelPath = options.ModelPath;
         _language = language;
         _cpuOnly = options.CpuOnly;
@@ -48,39 +72,16 @@ internal sealed class DictationController : IDisposable
         _status = status;
         _parentWindowProvider = parentWindowProvider;
         _uiState = uiState;
-        _shortcut = ShortcutFactory.Create(options.Mode);
+        _shortcut = dependencies.Shortcut;
+        _engineLoader = dependencies.EngineLoader;
+        _output = dependencies.Output;
+        _pipeline = dependencies.Pipeline;
+        _focusProvider = dependencies.FocusProvider;
+        _historyStore = dependencies.HistoryStore;
+        StartupWarnings = dependencies.StartupWarnings;
         _shortcut.Pressed += OnPressed;
         _shortcut.Released += OnReleased;
         _shortcut.StatusChanged += status;
-        _output = DictationOutput.Create(options.AutoPaste);
-        _pipeline = TextPipeline.FromFile(options.ConfigPath, out string? configWarning);
-        var warnings = new List<string>();
-        if (configWarning is not null)
-        {
-            warnings.Add(configWarning);
-        }
-
-        _focusProvider = FocusedAppDetector.Create(_pipeline.Config.Apps.Count > 0, out string? focusWarning);
-        if (focusWarning is not null)
-        {
-            warnings.Add(focusWarning);
-        }
-
-        DictationHistoryStore? historyStore = null;
-        if (options.History)
-        {
-            try
-            {
-                historyStore = new DictationHistoryStore(DictationHistoryPath.ResolveDefault());
-            }
-            catch (InvalidOperationException ex)
-            {
-                warnings.Add($"Dictation history disabled: {ex.Message}");
-            }
-        }
-
-        _historyStore = historyStore;
-        StartupWarnings = warnings;
         ShortcutMode effective = ShortcutSelection.EffectiveMode(options.Mode, _shortcut.SupportsRelease);
         _trigger = new TriggerStateMachine(effective);
         string? fallback = ShortcutSelection.FallbackMessage(options.Mode, _shortcut.SupportsRelease);
@@ -96,6 +97,18 @@ internal sealed class DictationController : IDisposable
     public string ModelPath => _modelPath;
 
     public string? Language => _language;
+
+    /// <summary>True when no dictation run is active or finalising.</summary>
+    internal bool IsIdle
+    {
+        get
+        {
+            lock (_stateLock)
+            {
+                return _cts is null && _gate.CurrentCount == 1;
+            }
+        }
+    }
 
     /// <summary>
     /// Changes the model and language for the next dictation. Returns false while
@@ -120,8 +133,8 @@ internal sealed class DictationController : IDisposable
 
                 _modelPath = modelPath;
                 _language = language;
-                _model?.Dispose();
-                _model = null;
+                _engine?.Dispose();
+                _engine = null;
             }
 
             return true;
@@ -246,21 +259,14 @@ internal sealed class DictationController : IDisposable
 
         try
         {
-            if (_model is null)
+            if (_engine is null)
             {
                 _status("Loading model…");
                 _uiState?.Invoke(DictationUiState.Loading, 0f);
-                Backends.InitDefault();
-                _model = Model.Load(_modelPath, p =>
-                {
-                    if (_cpuOnly)
-                    {
-                        p.WithBackend(BackendRequest.BackendCpu);
-                    }
-                });
+                _engine = _engineLoader.Load(_modelPath, _cpuOnly);
                 VocabularyPlan vocabularyPlan = VocabularyPolicy.Decide(
                     _pipeline.Config.Vocabulary,
-                    _model.Supports(Feature.FeatureVocabulary));
+                    _engine.SupportsVocabulary);
                 _vocabularyTerms = vocabularyPlan.Terms;
                 if (vocabularyPlan.Warning is not null)
                 {
@@ -278,14 +284,13 @@ internal sealed class DictationController : IDisposable
             long durationMs;
             try
             {
-                var engine = new DictationEngine(_model);
+                IDictationEngine engine = _engine;
                 text = await engine.DictateAsync(
-                    StreamCommitPolicy.StreamCommitStablePrefix,
                     _utteranceSeconds,
-                    cts.Token,
-                    onLevel: level => _uiState?.Invoke(DictationUiState.Listening, level),
-                    vocabulary: _vocabularyTerms,
-                    language: _language).ConfigureAwait(false);
+                    level => _uiState?.Invoke(DictationUiState.Listening, level),
+                    _vocabularyTerms,
+                    _language,
+                    cts.Token).ConfigureAwait(false);
             }
             finally
             {
@@ -403,7 +408,8 @@ internal sealed class DictationController : IDisposable
         _shortcut.Pressed -= OnPressed;
         _shortcut.Released -= OnReleased;
         _shortcut.Dispose();
-        _model?.Dispose();
+        _engine?.Dispose();
+        _engine = null;
         _gate.Dispose();
     }
 }

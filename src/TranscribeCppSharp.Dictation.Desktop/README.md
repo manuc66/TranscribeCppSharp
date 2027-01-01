@@ -209,7 +209,11 @@ POC.
   store round-trips/ordering/atomic owner-only files, history path resolution,
   LexiSharp-backed search (AND terms, tokenization, BM25 order determinism,
   limits), the JSON contract, the `transcribe history` CLI commands and the
-  history window view model (search, selection, copy, deletion, error status).
+  history window view model (search, selection, copy, deletion, error status),
+  and the dictation controller orchestration with fake shortcut/engine/output
+  (toggle/hold, cancellation, busy-during-finalisation, errors, pipeline errors,
+  focused-app rules, vocabulary support, history save, model/language update,
+  dispose, startup warnings, arbitrary text/events/app ids).
 - Portal sequence on KDE Wayland 1.21+ (from the earlier POC run): `Register`,
   `CreateSession` with both `handle_token` and `session_handle_token`,
   `BindShortcuts` returning response 0, and the tray reporting
@@ -232,7 +236,9 @@ POC.
   subscribes to it, but pressing/holding the real shortcut needs a human on the
   desktop; the KDE `KGlobalAccel` fallback reports no release.
 - **End-to-end shortcut activation** (`Pressed`/`Released` → dictation →
-  paste/clipboard) on any platform.
+  paste/clipboard) on any platform: the controller is tested with fake
+  engine/shortcut/output, not with the real native model and desktop shortcut
+  together.
 - **Real vocabulary effect on transcription**: the policy (pass only when
   supported, warn otherwise) is tested and the engine passes the terms through
   `RunParamsBuilder.WithVocabulary` on stream `Begin`, but no real model run
