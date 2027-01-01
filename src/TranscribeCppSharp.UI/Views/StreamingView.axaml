@@ -209,7 +209,7 @@
       <Button Margin="8,0,0,0" IsEnabled="{Binding CanCopyBlock}"
               AutomationProperties.AutomationId="streaming-copy-block"
               AutomationProperties.Name="Copy one block"
-              ToolTip.Tip="Copy one block instead of the whole transcript. A block starts after a pause in speech (about 1 s of silence); the transcript shows the same breaks as blank lines. A block copy holds the committed text of that block, not its tentative part.">
+              ToolTip.Tip="Copy one block instead of the whole transcript. A new block starts only after all of: speech was heard, the microphone level then stayed below the meter's silence threshold for at least 1 s, speech resumed, and committed text had grown since the previous block. The break is placed at the committed text as it stood when speech resumed, and appears as a blank line once more committed text arrives. A block copy holds that block's committed text, not its tentative part.">
         <Button.Flyout>
           <MenuFlyout Opening="OnBlockCopyMenuOpening" />
         </Button.Flyout>

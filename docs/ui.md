@@ -451,9 +451,28 @@ part concatenated to the last one the way the stream composes its full text. A c
 a run therefore includes tentative words the model may still revise, and after `Clear` it does
 not bring back the hidden prefix — it copies what is shown.
 
-A pause in speech starts a new block: after speech, about one second of input below the level
-the meter treats as silence, then speech again, ends the previous block where the committed
-text stood when speech resumed. The transcript shows the blocks separated by a blank line.
+A block is a stretch of committed text between pauses. A new block boundary is recorded only
+when **all** of these hold, in this order:
+
+1. the service has fed at least one chunk whose input level reached the silence threshold
+   (0.04 on the meter's 0..1 display scale, i.e. RMS 0.0016), so silence before any speech
+   never starts a block;
+2. the input level then stayed below that threshold for at least one second of captured audio
+   (chunks are the reads the capture loop takes, about 50 ms each);
+3. a later chunk reached the threshold again — the boundary is recorded on that resuming chunk,
+   not when the silence begins;
+4. the committed text at that update is longer than the start of the previous block. If the
+   model has not committed anything since the last block (for instance with the `On Finalize`
+   commit policy, which holds text back until the segment is final), the pause marks nothing
+   and no block is added.
+
+The boundary is placed at the length of the committed text as it stood on the resuming update,
+so the text spoken before the pause stays in the previous block even if the model commits it
+late. Because an empty trailing block is not shown, the break appears as a blank line in the
+transcript only once committed text arrives after that offset. `Clear` hides the earlier blocks
+as it hides the earlier text; boundaries already inside the hidden part are dropped. The
+tentative part is never split and always follows the last block.
+
 `Copy block…`, beside `Copy`, lists the blocks numbered and previewed with their opening words;
 choosing one copies that block's committed text, without its tentative part. This split is a
 heuristic: the silence threshold is the uncalibrated display scale from the meter, not a voice
