@@ -38,7 +38,7 @@ RUN dotnet run --project tools/FetchNative \
 # decoders and parsers needed for common audio formats, no external libraries,
 # no x86 asm and no video stack. The resulting binary is a few MB and links
 # only the glibc already present in the runtime image.
-FROM ubuntu:24.04 AS ffmpeg-build
+FROM ubuntu:26.04 AS ffmpeg-build
 ARG FFMPEG_VERSION=6.1.1
 ARG FFMPEG_SHA256=8684f4b00f94b85461884c3719382f1261f0d9eb3d59640a1f4ac0873616f968
 
