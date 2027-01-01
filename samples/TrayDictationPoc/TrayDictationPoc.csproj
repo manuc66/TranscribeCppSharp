@@ -33,7 +33,6 @@
     <!-- One implementation of the proven live dictation pipeline and its
          helpers, linked instead of copied into a second POC. -->
     <Compile Include="..\..\src\Shared\SafeToolResolver.cs" Link="Shared\SafeToolResolver.cs" />
-    <Compile Include="..\..\src\Shared\PrivateTempFile.cs" Link="Shared\PrivateTempFile.cs" />
     <Compile Include="..\..\src\TranscribeCppSharp.UI\Services\MicrophoneCapture.cs" Link="Services\MicrophoneCapture.cs" />
     <Compile Include="..\..\src\TranscribeCppSharp.UI\Services\UtteranceRotation.cs" Link="Services\UtteranceRotation.cs" />
     <Compile Include="..\DictationPoc\DictationEngine.cs" Link="Dictation\DictationEngine.cs" />
