@@ -36,6 +36,11 @@
     </PackageReference>
     <PackageReference Include="Avalonia.Headless" Version="12.2.2" />
     <PackageReference Include="Avalonia.Headless.XUnit" Version="12.2.2" />
+    <!-- Core FsCheck only: FsCheck.Xunit 3.6.1 asks for xunit v2
+         (xunit.extensibility.execution < 3.0), which this project cannot mix
+         with xunit.v3. The property tests therefore drive FsCheck through its
+         fluent API from [Fact] methods. -->
+    <PackageReference Include="FsCheck" Version="3.6.1" />
     <PackageReference Update="Microsoft.SourceLink.GitHub" Version="11.0.101" />
   </ItemGroup>
 

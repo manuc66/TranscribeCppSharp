@@ -17,7 +17,12 @@ internal sealed class PauseDetector
 
     private readonly double _pauseSeconds;
     private bool _heardSpeech;
-    private double _silenceSeconds;
+
+    // Counted in samples, not seconds: summing float seconds chunk by chunk
+    // can land a hair below the threshold (5334 + 5333 + 5333 samples at
+    // 16 kHz is exactly one second but 0.9999999999999999 s as doubles), which
+    // made a pause that is exactly the configured length miss its boundary.
+    private long _silenceSamples;
 
     /// <summary>
     /// <paramref name="pauseSeconds"/> is how much silence after speech counts
@@ -43,15 +48,15 @@ internal sealed class PauseDetector
         {
             if (_heardSpeech)
             {
-                _silenceSeconds += sampleCount / (double)SampleRate;
+                _silenceSamples += sampleCount;
             }
 
             return false;
         }
 
-        bool boundary = _heardSpeech && _silenceSeconds >= _pauseSeconds;
+        bool boundary = _heardSpeech && _silenceSamples >= _pauseSeconds * SampleRate;
         _heardSpeech = true;
-        _silenceSeconds = 0;
+        _silenceSamples = 0;
         return boundary;
     }
 }
