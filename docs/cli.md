@@ -120,6 +120,15 @@ Usage: transcribe <audio> [model] [options]
                  --json prints one object instead of the lines
   --version      print the tool and native library versions and exit
   --help         show this help
+
+Local dictation history (read-only, no model needed):
+
+  transcribe history [list|search|show]
+                 list saved dictations, search words across raw and
+                 delivered text, or show one entry by id; add
+                 --limit <n> (default 20) or --json. Stored under
+                 TranscribeCppSharp/dictation-history in the user data
+                 directory; TRANSCRIBE_DICTATION_HISTORY_DIR overrides it
 ```
 
 This block is kept honest by a test: `HelpTextBlock_ShouldBeTheRealHelpText`
@@ -158,6 +167,30 @@ alias that is not cached is not an error, and an unknown alias names
 `--list-models`. Files cached from a HuggingFace spec (not a curated alias) are
 not in the manifest, so they are reported by `--doctor --verify-cache` only when
 they match an alias; remove those from the cache directory by hand.
+
+## Dictation history
+
+The tray dictation POC appends every non-empty dictation to the local history
+(see [Tray dictation](../samples/TrayDictationPoc/README.md)). `transcribe
+history` reads it without a model, a network or the native library:
+
+```bash
+transcribe history                     # list, newest first, 20 entries max
+transcribe history list --limit 5 --json
+transcribe history search openai release
+transcribe history show 20270102-153000-123
+```
+
+- `search` requires every query word (tokens are normalized by LexiSharp:
+  case/accent folded; no stemming) and ranks matches with LexiSharp BM25 over
+  the raw and delivered text. A blank query lists everything newest first; a
+  query with only punctuation matches nothing.
+- `--json` prints the versioned document shape documented in
+  [Dictation history format](dictation-history.md).
+- Entries are plaintext JSON files owned by the user (directory 0700, file
+  0600 on Unix), **not encrypted with the OS vault**; the same data-protection
+  caveat as any local text file applies. `TRANSCRIBE_DICTATION_HISTORY_DIR`
+  overrides the directory.
 
 ## What the CLI does not do
 

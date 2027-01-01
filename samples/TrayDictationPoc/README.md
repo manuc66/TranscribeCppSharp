@@ -32,6 +32,7 @@ Options:
   `$XDG_CONFIG_HOME/TranscribeCppSharp/dictation.json` or
   `~/.config/TranscribeCppSharp/dictation.json` on Linux,
   `%APPDATA%\TranscribeCppSharp\dictation.json` on Windows).
+- `--no-history`: do not save finished dictations to the local history.
 
 Microphone and ffmpeg overrides follow the app's `TRANSCRIBE_MIC_*` /
 `TRANSCRIBE_FFMPEG` variables.
@@ -156,6 +157,25 @@ Rules and limits, stated plainly:
   `TRANSCRIBE_FEATURE_VOCABULARY`); the real effect on transcription is not
   verified in this repository.
 
+## Dictation history
+
+Every non-empty dictation is saved after delivery to the local history
+(`TranscribeCppSharp/dictation-history` in the user data directory; override
+with `TRANSCRIBE_DICTATION_HISTORY_DIR`; disable with `--no-history`):
+
+- raw text, delivered text, timestamp, model path, focused app id, capture
+  duration in milliseconds, delivery result (`pasted`, `clipboard`, `failed`)
+  and any delivery/pipeline error;
+- one versioned JSON file per entry, owner-only (`0600`, directory `0700` on
+  Unix), written atomically; **plaintext, not encrypted with the OS vault**
+  (see [Dictation history](../../docs/dictation-history.md) for the format and
+  the protection caveat);
+- read back with `transcribe history [list|search|show]` (see
+  [Command-line tool](../../docs/cli.md#dictation-history)); search uses
+  LexiSharp BM25 with every query word required;
+- a failed save is reported in the status (`history save failed: ...`) and
+  never loses or blocks the delivered text.
+
 ## What is verified
 
 - Build on Linux: 0 warnings / 0 errors.
@@ -166,7 +186,10 @@ Rules and limits, stated plainly:
   and clipboard fallback, CLI option parsing, injector argument builders and
   missing-tool failures, text pipeline identity/cleanup idempotence/replacement
   and app-rule scoping, config parsing/validation and config path resolution,
-  vocabulary support policy and focused-app planning/normalization.
+  vocabulary support policy and focused-app planning/normalization, history
+  store round-trips/ordering/atomic owner-only files, history path resolution,
+  LexiSharp-backed search (AND terms, tokenization, BM25 order determinism,
+  limits), the JSON contract and the `transcribe history` CLI commands.
 - Portal sequence on KDE Wayland 1.21+ (from the earlier POC run): `Register`,
   `CreateSession` with both `handle_token` and `session_handle_token`,
   `BindShortcuts` returning response 0, and the tray reporting

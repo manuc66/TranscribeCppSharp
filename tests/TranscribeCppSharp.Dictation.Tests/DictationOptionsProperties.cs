@@ -31,7 +31,8 @@ public class DictationOptionsProperties
         string utterance = ((seed >> 3) & 0x7FFFFFFF) % 2 == 0 ? "30" : "0";
         bool cpu = ((seed >> 5) & 1) == 1;
         bool noPaste = ((seed >> 6) & 1) == 1;
-        string config = ((seed >> 7) & 1) == 1 ? "/tmp/a.json" : "/tmp/b.json";
+        bool noHistory = ((seed >> 7) & 1) == 1;
+        string config = ((seed >> 8) & 1) == 1 ? "/tmp/a.json" : "/tmp/b.json";
 
         List<string[]> chunks = [["--model", model], ["--utterance", utterance], ["--config", config]];
         if (cpu)
@@ -44,6 +45,11 @@ public class DictationOptionsProperties
             chunks.Add(["--no-paste"]);
         }
 
+        if (noHistory)
+        {
+            chunks.Add(["--no-history"]);
+        }
+
         DictationOptions forward = DictationOptions.Parse(chunks.SelectMany(c => c).ToArray());
         chunks.Reverse();
         DictationOptions reversed = DictationOptions.Parse(chunks.SelectMany(c => c).ToArray());
@@ -53,6 +59,7 @@ public class DictationOptionsProperties
         Assert.Equal(int.Parse(utterance, CultureInfo.InvariantCulture), forward.UtteranceSeconds);
         Assert.Equal(cpu, forward.CpuOnly);
         Assert.Equal(!noPaste, forward.AutoPaste);
+        Assert.Equal(!noHistory, forward.History);
         Assert.Equal(config, forward.ConfigPath);
         return true;
     }

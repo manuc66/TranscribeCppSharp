@@ -25,6 +25,11 @@
           "System.IO.Hashing": "11.0.1"
         }
       },
+      "LexiSharp": {
+        "type": "Transitive",
+        "resolved": "1.7.0",
+        "contentHash": "aFaUsW9hoxq1+4zjGWlCZbfH4OxGXnV5OjMGjRBlC8k+8TV3zSqti8TquENMla4s61fvhYqnj11hfXebPmyhIQ=="
+      },
       "Microsoft.Build.Tasks.Git": {
         "type": "Transitive",
         "resolved": "11.0.101",
@@ -47,6 +52,12 @@
         "type": "Project",
         "dependencies": {
           "TranscribeCppSharp.Interop": "[0.6.0, )"
+        }
+      },
+      "transcribecppsharp.dictation": {
+        "type": "Project",
+        "dependencies": {
+          "LexiSharp": "[1.7.0, )"
         }
       },
       "transcribecppsharp.interop": {

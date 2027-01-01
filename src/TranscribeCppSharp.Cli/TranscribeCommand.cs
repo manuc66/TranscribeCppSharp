@@ -89,6 +89,15 @@ internal static partial class TranscribeCommand
                          --json prints one object instead of the lines
           --version      print the tool and native library versions and exit
           --help         show this help
+
+        Local dictation history (read-only, no model needed):
+
+          transcribe history [list|search|show]
+                         list saved dictations, search words across raw and
+                         delivered text, or show one entry by id; add
+                         --limit <n> (default 20) or --json. Stored under
+                         TranscribeCppSharp/dictation-history in the user data
+                         directory; TRANSCRIBE_DICTATION_HISTORY_DIR overrides it
         """;
 
     /// <summary>
@@ -435,7 +444,15 @@ internal static partial class TranscribeCommand
     /// </summary>
     private static bool TryRunImmediateCommand(string[] args, TextWriter stdout, TextWriter stderr, out int exitCode)
     {
-        // --version comes first, because it must work even when the native library
+        // Local dictation history comes first: it needs no model, no network and
+        // no native library, and must work even when one of those is unavailable.
+        if (args.Length > 0 && args[0] == "history")
+        {
+            exitCode = HistoryCommand.Run(args[1..], stdout, stderr);
+            return true;
+        }
+
+        // --version comes next, because it must work even when the native library
         // is missing or a backend fails to initialise: a bug report needs both
         // versions.
         if (Has(args, "--version"))

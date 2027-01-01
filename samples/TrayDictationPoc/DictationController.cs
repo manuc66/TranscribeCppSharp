@@ -1,5 +1,7 @@
+using System.Diagnostics;
 using DictationPoc;
 using TranscribeCppSharp;
+using TranscribeCppSharp.Dictation;
 using TranscribeCppSharp.Interop;
 using Task = System.Threading.Tasks.Task;
 
@@ -23,6 +25,7 @@ internal sealed class DictationController : IDisposable
     private readonly DictationOutput _output;
     private readonly TextPipeline _pipeline;
     private readonly IFocusedAppProvider? _focusProvider;
+    private readonly DictationHistoryStore? _historyStore;
     private readonly TriggerStateMachine _trigger;
     private readonly object _stateLock = new();
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -64,6 +67,20 @@ internal sealed class DictationController : IDisposable
             warnings.Add(focusWarning);
         }
 
+        DictationHistoryStore? historyStore = null;
+        if (options.History)
+        {
+            try
+            {
+                historyStore = new DictationHistoryStore(DictationHistoryPath.ResolveDefault());
+            }
+            catch (InvalidOperationException ex)
+            {
+                warnings.Add($"Dictation history disabled: {ex.Message}");
+            }
+        }
+
+        _historyStore = historyStore;
         StartupWarnings = warnings;
         ShortcutMode effective = ShortcutSelection.EffectiveMode(options.Mode, _shortcut.SupportsRelease);
         _trigger = new TriggerStateMachine(effective);
@@ -258,6 +275,8 @@ internal sealed class DictationController : IDisposable
             _uiState?.Invoke(DictationUiState.Listening, 0f);
 
             string text;
+            var stopwatch = Stopwatch.StartNew();
+            long durationMs;
             try
             {
                 var engine = new DictationEngine(_model);
@@ -271,15 +290,45 @@ internal sealed class DictationController : IDisposable
             }
             finally
             {
+                stopwatch.Stop();
                 _uiState?.Invoke(DictationUiState.Processing, 0f);
             }
 
+            durationMs = stopwatch.ElapsedMilliseconds;
             string? appId = _focusProvider?.GetFocusedAppId();
             TextPipelineResult processed = _pipeline.Run(text, new TextPipelineContext(appId));
             OutputResult result = _output.Deliver(processed.Text);
             string status = processed.Success
                 ? result.Status
                 : $"{result.Status} (output pipeline error: {processed.Error})";
+            if (_historyStore is not null && result.Kind != OutputKind.Empty)
+            {
+                string? entryError = result.Error;
+                if (!processed.Success)
+                {
+                    entryError = entryError is null ? processed.Error : $"{processed.Error}; {entryError}";
+                }
+
+                try
+                {
+                    _historyStore.Save(new DictationHistoryEntry
+                    {
+                        SavedAt = DateTimeOffset.Now,
+                        RawText = text,
+                        DeliveredText = processed.Text,
+                        Model = _modelPath,
+                        AppId = appId,
+                        DurationMs = durationMs,
+                        Delivery = DeliveryName(result.Kind),
+                        Error = entryError,
+                    });
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+                {
+                    status = $"{status} (history save failed: {ex.Message})";
+                }
+            }
+
             _status(status);
             _uiState?.Invoke(result.Kind switch
             {
@@ -315,6 +364,14 @@ internal sealed class DictationController : IDisposable
             _gate.Release();
         }
     }
+
+    private static string DeliveryName(OutputKind kind) => kind switch
+    {
+        OutputKind.Pasted => "pasted",
+        OutputKind.ClipboardOnly => "clipboard",
+        OutputKind.Failed => "failed",
+        _ => "empty",
+    };
 
     public void Dispose()
     {

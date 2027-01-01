@@ -90,6 +90,11 @@
         "resolved": "1.0.1",
         "contentHash": "X+G6A2PsC/1gIjgY/45vEZYftayw7QRqo90fvnq7LfcW3TES31ncGipuDT3wAKwhi5EueFYevw4yzSYY8OuIZw=="
       },
+      "LexiSharp": {
+        "type": "Transitive",
+        "resolved": "1.7.0",
+        "contentHash": "aFaUsW9hoxq1+4zjGWlCZbfH4OxGXnV5OjMGjRBlC8k+8TV3zSqti8TquENMla4s61fvhYqnj11hfXebPmyhIQ=="
+      },
       "Microsoft.Build.Tasks.Git": {
         "type": "Transitive",
         "resolved": "11.0.101",
@@ -185,7 +190,14 @@
         "dependencies": {
           "JsonSubTypes.Text.Json": "[1.0.0, )",
           "JsonSubTypes.Text.Json.Aot": "[1.0.1, )",
-          "TranscribeCppSharp": "[0.6.0, )"
+          "TranscribeCppSharp": "[0.6.0, )",
+          "TranscribeCppSharp.Dictation": "[0.6.0, )"
+        }
+      },
+      "transcribecppsharp.dictation": {
+        "type": "Project",
+        "dependencies": {
+          "LexiSharp": "[1.7.0, )"
         }
       },
       "transcribecppsharp.interop": {

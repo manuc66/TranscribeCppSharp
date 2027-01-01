@@ -16,6 +16,7 @@ public class DictationOptionsTests
         Assert.Equal(15, options.UtteranceSeconds);
         Assert.Equal(ShortcutMode.Toggle, options.Mode);
         Assert.True(options.AutoPaste);
+        Assert.True(options.History);
     }
 
     [Fact]
@@ -28,13 +29,14 @@ public class DictationOptionsTests
     public void ParsesAllFlags()
     {
         DictationOptions options = DictationOptions.Parse(
-            ["--model", "custom.gguf", "--cpu", "--utterance", "30", "--mode", "hold", "--no-paste", "--config", "/tmp/dictation.json"]);
+            ["--model", "custom.gguf", "--cpu", "--utterance", "30", "--mode", "hold", "--no-paste", "--no-history", "--config", "/tmp/dictation.json"]);
 
         Assert.Equal("custom.gguf", options.ModelPath);
         Assert.True(options.CpuOnly);
         Assert.Equal(30, options.UtteranceSeconds);
         Assert.Equal(ShortcutMode.Hold, options.Mode);
         Assert.False(options.AutoPaste);
+        Assert.False(options.History);
         Assert.Equal("/tmp/dictation.json", options.ConfigPath);
     }
 

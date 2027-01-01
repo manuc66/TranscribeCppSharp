@@ -14,6 +14,7 @@
     <Project Path="src/TranscribeCppSharp.MeetingAnalytics/TranscribeCppSharp.MeetingAnalytics.csproj" />
     <Project Path="src/TranscribeCppSharp.MeetingAnalytics.Voiceprint/TranscribeCppSharp.MeetingAnalytics.Voiceprint.csproj" />
     <Project Path="src/TranscribeCppSharp.Cli/TranscribeCppSharp.Cli.csproj" />
+    <Project Path="src/TranscribeCppSharp.Dictation/TranscribeCppSharp.Dictation.csproj" />
     <Project Path="src/TranscribeCppSharp.Server/TranscribeCppSharp.Server.csproj" />
     <Project Path="src/TranscribeCppSharp.UI/TranscribeCppSharp.UI.csproj" />
   </Folder>
