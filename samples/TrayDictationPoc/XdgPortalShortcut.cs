@@ -24,12 +24,26 @@ internal sealed class XdgPortalShortcut : IGlobalShortcut
     private const string RequestInterface = "org.freedesktop.portal.Request";
     private const string ShortcutId = "dictate";
     private const string PreferredTrigger = "<Ctrl><Alt>Space";
+    private const string KdeAccelService = "org.kde.kglobalaccel";
+    private const string KdeAccelPath = "/kglobalaccel";
+    private const string KdeAccelInterface = "org.kde.KGlobalAccel";
+
+    // Qt6: ControlModifier | AltModifier | Key_Space.
+    private static readonly int[] PreferredTriggerKeys = [0x04000000 | 0x08000000 | 0x20];
+    private static readonly string[] ActionId =
+    [
+        ShortcutFactory.AppId,
+        ShortcutId,
+        "TranscribeCppSharp Dictation",
+        "Toggle local dictation",
+    ];
 
     private readonly List<IDisposable> _subscriptions = [];
     private DBusConnection? _connection;
     private string? _sessionHandle;
     private string _parentWindow = string.Empty;
     private bool _disposed;
+    private bool _kdeShortcutBound;
     private long _lastTriggerTicks;
 
     public string Description => $"Ctrl+Alt+Space (portal, app id {ShortcutFactory.AppId})";
@@ -268,6 +282,15 @@ internal sealed class XdgPortalShortcut : IGlobalShortcut
             return;
         }
 
+        // xdg-desktop-portal-kde 1.21 registers the KGlobalAccel component but
+        // never answers BindShortcuts, so assign the preferred key directly
+        // when the component exists and has no key yet. A key the user already
+        // chose in System Settings is left alone.
+        if (!_kdeShortcutBound)
+        {
+            await EnsureKdeShortcutAsync(connection).ConfigureAwait(false);
+        }
+
         try
         {
             var result = await bindResponse.Task.WaitAsync(TimeSpan.FromMinutes(2)).ConfigureAwait(false);
@@ -279,11 +302,66 @@ internal sealed class XdgPortalShortcut : IGlobalShortcut
         }
         catch (TimeoutException)
         {
-            StatusChanged?.Invoke("Shortcut approval timed out — assign a key in System Settings → Shortcuts or via Configure shortcut.");
+            if (!_kdeShortcutBound)
+            {
+                StatusChanged?.Invoke("Shortcut approval timed out — assign a key in System Settings → Shortcuts or via Configure shortcut.");
+            }
         }
         catch (Exception ex) when (ex is DBusErrorReplyException or InvalidOperationException)
         {
-            StatusChanged?.Invoke($"Shortcut binding failed: {ex.Message}");
+            if (!_kdeShortcutBound)
+            {
+                StatusChanged?.Invoke($"Shortcut binding failed: {ex.Message}");
+            }
+        }
+    }
+
+    /// <summary>
+    /// KDE fallback: assigns Ctrl+Alt+Space through KGlobalAccel when the portal
+    /// never completes BindShortcuts. Existing user bindings are preserved.
+    /// </summary>
+    private async Task EnsureKdeShortcutAsync(DBusConnection connection)
+    {
+        try
+        {
+            var readWriter = connection.GetMessageWriter();
+            readWriter.WriteMethodCallHeader(KdeAccelService, KdeAccelPath, KdeAccelInterface, "shortcut", "as");
+            readWriter.WriteArray(ActionId);
+            int[] existing = await connection.CallMethodAsync<int[]>(
+                readWriter.CreateMessage(),
+                static (Message message, object? _) =>
+                {
+                    var reader = message.GetBodyReader();
+                    var array = reader.ReadArrayStart(DBusType.Int32);
+                    var keys = new List<int>();
+                    while (reader.HasNext(array))
+                    {
+                        keys.Add(reader.ReadInt32());
+                    }
+
+                    reader.SkipTo(array);
+                    return keys.ToArray();
+                }).ConfigureAwait(false);
+
+            if (existing.Length == 0)
+            {
+                var writer = connection.GetMessageWriter();
+                writer.WriteMethodCallHeader(KdeAccelService, KdeAccelPath, KdeAccelInterface, "setForeignShortcut", "asai");
+                writer.WriteArray(ActionId);
+                writer.WriteArray(PreferredTriggerKeys);
+                await connection.CallMethodAsync(writer.CreateMessage()).ConfigureAwait(false);
+                _kdeShortcutBound = true;
+                StatusChanged?.Invoke("Shortcut active: Ctrl+Alt+Space (KGlobalAccel).");
+                return;
+            }
+
+            _kdeShortcutBound = true;
+            StatusChanged?.Invoke("Shortcut active (KGlobalAccel).");
+        }
+        catch (Exception ex) when (ex is DBusErrorReplyException or InvalidOperationException)
+        {
+            // No KGlobalAccel (non-KDE desktop or not registered): keep waiting
+            // for the portal response and report its failure normally.
         }
     }
 
