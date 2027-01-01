@@ -12,7 +12,8 @@ namespace TrayDictationPoc;
 /// </summary>
 internal sealed class DictationController : IDisposable
 {
-    private readonly string _modelPath;
+    private string _modelPath;
+    private string? _language;
     private readonly bool _cpuOnly;
     private readonly int _utteranceSeconds;
     private readonly Action<string> _status;
@@ -34,10 +35,12 @@ internal sealed class DictationController : IDisposable
         DictationOptions options,
         Action<string> status,
         Func<Task<string>>? parentWindowProvider = null,
-        Action<DictationUiState, float>? uiState = null)
+        Action<DictationUiState, float>? uiState = null,
+        string? language = null)
     {
         ArgumentNullException.ThrowIfNull(options);
         _modelPath = options.ModelPath;
+        _language = language;
         _cpuOnly = options.CpuOnly;
         _utteranceSeconds = options.UtteranceSeconds;
         _status = status;
@@ -73,6 +76,45 @@ internal sealed class DictationController : IDisposable
 
     public string ShortcutDescription
         => $"{_shortcut.Description} — {(_trigger.Mode == ShortcutMode.Hold ? "hold to talk" : "toggle")}";
+
+    public string ModelPath => _modelPath;
+
+    public string? Language => _language;
+
+    /// <summary>
+    /// Changes the model and language for the next dictation. Returns false while
+    /// a dictation is in progress instead of disposing a model in use.
+    /// </summary>
+    public bool TryUpdateModel(string modelPath, string? language)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(modelPath);
+        if (_disposed || !_gate.Wait(0))
+        {
+            return false;
+        }
+
+        try
+        {
+            lock (_stateLock)
+            {
+                if (_cts is not null)
+                {
+                    return false;
+                }
+
+                _modelPath = modelPath;
+                _language = language;
+                _model?.Dispose();
+                _model = null;
+            }
+
+            return true;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
 
     /// <summary>Config and focused-app limitations reported once at startup.</summary>
     public IReadOnlyList<string> StartupWarnings { get; }
@@ -224,7 +266,8 @@ internal sealed class DictationController : IDisposable
                     _utteranceSeconds,
                     cts.Token,
                     onLevel: level => _uiState?.Invoke(DictationUiState.Listening, level),
-                    vocabulary: _vocabularyTerms).ConfigureAwait(false);
+                    vocabulary: _vocabularyTerms,
+                    language: _language).ConfigureAwait(false);
             }
             finally
             {

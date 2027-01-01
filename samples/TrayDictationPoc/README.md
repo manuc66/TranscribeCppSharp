@@ -36,6 +36,18 @@ Options:
 Microphone and ffmpeg overrides follow the app's `TRANSCRIBE_MIC_*` /
 `TRANSCRIBE_FFMPEG` variables.
 
+### Choosing the model and language
+
+**Modèle et langue…** in the tray menu opens a small window listing the downloaded
+streaming ASR models with the languages their catalog record declares, and a
+language picker passed as `r.WithLanguage(...)` (`(auto)` leaves the hint unset).
+The choice is saved in `dictation-model.json` next to `dictation.json`; `--model`
+and `TRANSCRIBE_DICTATION_MODEL` still take precedence and `--config` only selects
+the text-pipeline config. The default `moonshine-streaming-tiny` declares only
+`en`: for French pick `nemotron-labs-unified-asr-0.6b` (25 languages, streaming
+verified) or `nemotron-3.5-asr-streaming-0.6b` (declared, not verified).
+
+
 ## Shortcut backends
 
 - **Linux Wayland** (`WAYLAND_DISPLAY` set): `xdg-desktop-portal` GlobalShortcuts

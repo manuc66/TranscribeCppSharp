@@ -35,13 +35,24 @@ public sealed class App : Application, IDisposable
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
+            string[] cliArgs = desktop.Args ?? [];
+            string? modelEnvironment = Environment.GetEnvironmentVariable("TRANSCRIBE_DICTATION_MODEL");
+            bool modelForced = !string.IsNullOrWhiteSpace(modelEnvironment)
+                || cliArgs.Contains("--model", StringComparer.Ordinal);
             DictationOptions options = DictationOptions.Parse(
                 desktop.Args,
-                Environment.GetEnvironmentVariable("TRANSCRIBE_DICTATION_MODEL"));
+                modelEnvironment);
+            DictationSelection? savedSelection = modelForced ? null : DictationSelectionStore.Load();
+            string? language = savedSelection?.Language;
+            if (savedSelection is { } saved && File.Exists(saved.ModelPath))
+            {
+                options = options with { ModelPath = saved.ModelPath };
+            }
 
             var statusItem = new NativeMenuItem("Starting…") { IsEnabled = false };
             var dictateItem = new NativeMenuItem("Dictate (toggle)");
             var configureItem = new NativeMenuItem("Configure shortcut");
+            var modelItem = new NativeMenuItem("Modèle et langue…");
             var indicatorItem = new NativeMenuItem("Hide indicator");
             var quitItem = new NativeMenuItem("Quit");
 
@@ -49,6 +60,7 @@ public sealed class App : Application, IDisposable
             menu.Items.Add(statusItem);
             menu.Items.Add(dictateItem);
             menu.Items.Add(configureItem);
+            menu.Items.Add(modelItem);
             menu.Items.Add(indicatorItem);
             menu.Items.Add(quitItem);
 
@@ -121,19 +133,59 @@ public sealed class App : Application, IDisposable
                 _ = NotifyAsync(status);
             }
 
+            ModelSettingsWindow? settingsWindow = null;
+            void OpenModelSettings()
+            {
+                if (settingsWindow is not null)
+                {
+                    settingsWindow.Activate();
+                    return;
+                }
+
+                string currentPath = _controller?.ModelPath ?? options.ModelPath;
+                IReadOnlyList<ModelChoice> choices = DictationModelCatalog.Choices(currentPath);
+                settingsWindow = new ModelSettingsWindow(
+                    choices,
+                    currentPath,
+                    language,
+                    (choice, selectedLanguage) =>
+                    {
+                        if (_controller is null || !_controller.TryUpdateModel(choice.Path, selectedLanguage))
+                        {
+                            return false;
+                        }
+
+                        language = selectedLanguage;
+                        if (!DictationSelectionStore.Save(new DictationSelection(choice.Path, selectedLanguage)))
+                        {
+                            SetStatus("Modèle changé, mais impossible d'enregistrer le choix.");
+                        }
+                        else
+                        {
+                            SetStatus($"Model: {choice.Alias} · langue {(selectedLanguage ?? "auto")}");
+                        }
+
+                        return true;
+                    });
+                settingsWindow.Closed += (_, _) => settingsWindow = null;
+                settingsWindow.Show();
+            }
+
             try
             {
                 _controller = new DictationController(
                     options,
                     SetStatus,
                     AcquireParentWindowAsync,
-                    (state, level) => _floating?.SetState(state, level));
+                    (state, level) => _floating?.SetState(state, level),
+                    language);
                 dictateItem.Click += (_, _) => _controller.Toggle();
                 configureItem.Click += (_, _) => _ = _controller.ConfigureShortcutAsync();
+                modelItem.Click += (_, _) => OpenModelSettings();
                 quitItem.Click += (_, _) => desktop.TryShutdown();
                 _tray.Clicked += (_, _) => _controller.Toggle();
 
-                SetStatus($"Ready — {_controller.ShortcutDescription}");
+                SetStatus($"Ready — {_controller.ShortcutDescription} · {DictationModelCatalog.DisplayName(_controller.ModelPath)}");
                 foreach (string warning in _controller.StartupWarnings)
                 {
                     SetStatus(warning);
