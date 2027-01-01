@@ -124,6 +124,7 @@ public class AutomationIdTests
         "streaming-start",
         "streaming-stop",
         "streaming-clear",
+        "streaming-copy",
         "streaming-support-hint",
         "streaming-status",
         "streaming-committed-text",

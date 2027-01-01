@@ -434,7 +434,11 @@ can still be revised). The Stable Prefix agreement count is how many unchanged p
 prefix needs before it is committed.
 
 Both text areas are selectable: drag for a range, double-click for a word, and the right-click
-Copy item or Ctrl+C copies the selection. `Clear`, beside Stop, empties both. During a run it
+Copy item or Ctrl+C copies the selection. `Copy`, beside `Clear`, puts the two panels as they
+stand on the clipboard: the committed text, then the tentative part, concatenated the way the
+stream composes its full text. A copy taken during a run therefore includes tentative words the
+model may still revise, and after `Clear` it does not bring back the hidden prefix — it copies
+what is shown. `Clear`, beside Stop, empties both. During a run it
 does not reset the native stream — committed text is append-only — so it hides what was shown
 up to the click and displays what comes after it; the model keeps the audio context it has
 already captured. After a run, Clear just empties the two panels.

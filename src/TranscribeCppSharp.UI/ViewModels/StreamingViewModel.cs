@@ -50,9 +50,11 @@ public partial class StreamingViewModel : ObservableObject, IDisposable
     private bool _isStreaming;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanCopyText))]
     private string _committedText = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanCopyText))]
     private string _tentativeText = string.Empty;
 
     [ObservableProperty]
@@ -526,6 +528,27 @@ public partial class StreamingViewModel : ObservableObject, IDisposable
         _cts?.Cancel();
         StatusMessage = "Stopping...";
     }
+
+    /// <summary>
+    /// Whether there is anything in the two text areas to copy.
+    /// </summary>
+    // Bound from StreamingView.axaml; a static member is not reachable through the DataContext.
+    public bool CanCopyText // NOSONAR S2325
+        => CommittedText.Length > 0 || TentativeText.Length > 0;
+
+    /// <summary>
+    /// The text the Copy button puts on the clipboard: what the two panels show,
+    /// committed first and tentative after it.
+    /// </summary>
+    /// <remarks>
+    /// This is the visible text, not the whole run: after Clear the hidden
+    /// committed prefix stays hidden, so a copy is not a way to get it back. The
+    /// parts are concatenated rather than separated by a newline because that is
+    /// how the native stream composes its full text — the tentative part usually
+    /// starts mid-word. A copy taken during a run therefore contains words the
+    /// model may still revise; see the button's tooltip.
+    /// </remarks>
+    public string BuildCopyText() => CommittedText + TentativeText;
 
     /// <summary>
     /// Empties the two text areas. While streaming, only text produced after the

@@ -183,6 +183,15 @@
           <TextBlock Text="Clear" />
         </StackPanel>
       </Button>
+      <Button Click="OnCopyText" Margin="8,0,0,0" IsEnabled="{Binding CanCopyText}"
+              AutomationProperties.AutomationId="streaming-copy"
+              AutomationProperties.Name="Copy streamed text"
+              ToolTip.Tip="Copy the two panels as they stand: the committed text, then the tentative part. A copy taken during a run contains tentative words the model may still revise. A passage can also be selected in either panel and copied by hand.">
+        <StackPanel Classes="buttonContent">
+          <materialIcons:MaterialIcon Kind="ContentCopy" />
+          <TextBlock Text="Copy" />
+        </StackPanel>
+      </Button>
       <!-- Why Start is disabled when the loaded model says the selected model
            cannot stream. Models upstream records as unable to stream — MOSS, the
            default, among them — are already left out of the picker, so this shows
