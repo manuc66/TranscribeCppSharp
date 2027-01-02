@@ -48,6 +48,8 @@ internal sealed class FakeEngine : IDictationEngine
 
     public bool SupportsVocabulary { get; set; }
 
+    public string? LoadWarning { get; set; }
+
     public int DisposeCount { get; private set; }
     public int DictateCount { get; private set; }
     public int LastUtteranceSeconds { get; private set; }
@@ -114,7 +116,7 @@ internal sealed class FakeEngineLoader : IDictationEngineLoader
     public ManualResetEventSlim? LoadGate { get; set; }
     public TaskCompletionSource? LoadEntered { get; set; }
 
-    public IDictationEngine Load(string modelPath, bool cpuOnly)
+    public IDictationEngine Load(string modelPath, bool cpuOnly, VadLoadSettings? vad = null)
     {
         Paths.Add(modelPath);
         CpuFlags.Add(cpuOnly);

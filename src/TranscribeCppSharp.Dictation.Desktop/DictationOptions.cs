@@ -8,10 +8,13 @@ internal sealed record DictationOptions(
     ShortcutMode Mode,
     bool AutoPaste,
     string? ConfigPath = null,
-    bool History = true)
+    bool History = true,
+    bool VadEnabled = false,
+    string? VadModel = null)
 {
     internal const string DefaultModelPath = "test-models/moonshine-streaming-tiny-Q8_0.gguf";
     internal const int DefaultUtteranceSeconds = 15;
+    internal const string DefaultVadModel = "silero-vad-v6.2";
 
     /// <summary>
     /// Parses the flags accepted by the tray app. Unknown flags and missing
@@ -28,6 +31,8 @@ internal sealed record DictationOptions(
         bool autoPaste = true;
         bool history = true;
         string? configPath = null;
+        bool vadEnabled = false;
+        string? vadModel = null;
 
         string?[] actualArgs = args ?? [];
         for (int i = 0; i < actualArgs.Length; i++)
@@ -68,6 +73,13 @@ internal sealed record DictationOptions(
                 case "--no-history":
                     history = false;
                     break;
+                case "--vad":
+                    vadEnabled = true;
+                    break;
+                case "--vad-model" when HasValue(actualArgs, i):
+                    vadModel = actualArgs[++i]!;
+                    vadEnabled = true;
+                    break;
             }
         }
 
@@ -78,7 +90,9 @@ internal sealed record DictationOptions(
             mode,
             autoPaste,
             configPath,
-            history);
+            history,
+            vadEnabled,
+            vadModel);
     }
 
     private static bool HasValue(string?[] args, int flagIndex)

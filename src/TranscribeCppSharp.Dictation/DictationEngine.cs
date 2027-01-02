@@ -1,4 +1,5 @@
 using TranscribeCppSharp;
+using TranscribeCppSharp.Dictation.Vad;
 using TranscribeCppSharp.Interop;
 
 namespace TranscribeCppSharp.Dictation;
@@ -24,7 +25,8 @@ public sealed class DictationEngine(Model model)
         Action<string>? onUpdate = null,
         Action<float>? onLevel = null,
         IReadOnlyList<string>? vocabulary = null,
-        string? language = null)
+        string? language = null,
+        IVoiceEndpointDetector? endpointDetector = null)
     {
         ArgumentNullException.ThrowIfNull(model);
 
@@ -51,14 +53,27 @@ public sealed class DictationEngine(Model model)
         stream.Begin(runConfig, sp => sp.WithCommitPolicy(commitPolicy));
         microphone.Start();
 
+        // Closes the current utterance at a natural boundary (time cap or VAD
+        // silence) and starts a fresh one on the same stream.
+        void CloseUtterance()
+        {
+            stream.Complete();
+            rotation.Close(stream.GetCurrentText().CommittedText);
+            rotation.ResetFed();
+            stream.Reset();
+            stream.Begin(runConfig, sp => sp.WithCommitPolicy(commitPolicy));
+        }
+
         try
         {
             while (!cancellationToken.IsCancellationRequested)
             {
                 float[] samples = microphone.ReadAvailable();
+                VadEndpointUpdate vadUpdate = VadEndpointUpdate.None;
                 if (samples.Length > 0)
                 {
                     stream.Feed(samples);
+                    vadUpdate = endpointDetector?.Observe(samples) ?? VadEndpointUpdate.None;
                     if (onLevel is not null)
                     {
                         double sum = 0.0;
@@ -79,12 +94,18 @@ public sealed class DictationEngine(Model model)
                     onUpdate?.Invoke(display);
                 }
 
-                if (samples.Length > 0 && rotation.AddFed(samples.Length))
+                bool timeBoundary = samples.Length > 0 && rotation.AddFed(samples.Length);
+                bool vadBoundary = vadUpdate.SpeechEnded;
+                if (timeBoundary || vadBoundary)
                 {
-                    stream.Complete();
-                    rotation.Close(stream.GetCurrentText().CommittedText);
-                    stream.Reset();
-                    stream.Begin(runConfig, sp => sp.WithCommitPolicy(commitPolicy));
+                    CloseUtterance();
+                }
+
+                if (vadUpdate.AutoStopRequested)
+                {
+                    // Hands-free endpointing: the VAD already waited out the
+                    // trailing silence, so end the dictation cleanly.
+                    break;
                 }
 
                 try

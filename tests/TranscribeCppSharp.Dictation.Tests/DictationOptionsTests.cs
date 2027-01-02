@@ -69,6 +69,20 @@ public class DictationOptionsTests
     }
 
     [Fact]
+    public void VadFlagsEnableTheOptionalEndpointingModel()
+    {
+        Assert.False(DictationOptions.Parse([]).VadEnabled);
+
+        DictationOptions vad = DictationOptions.Parse(["--vad"]);
+        Assert.True(vad.VadEnabled);
+        Assert.Null(vad.VadModel);
+
+        DictationOptions vadModel = DictationOptions.Parse(["--vad-model", "custom-vad.gguf"]);
+        Assert.True(vadModel.VadEnabled);
+        Assert.Equal("custom-vad.gguf", vadModel.VadModel);
+    }
+
+    [Fact]
     public void MissingFlagValuesAreIgnored()
     {
         DictationOptions options = DictationOptions.Parse(["--model", "--mode", "--utterance"]);

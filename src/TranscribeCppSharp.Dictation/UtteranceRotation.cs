@@ -50,6 +50,13 @@ public sealed class UtteranceRotation
     public bool IsEnabled => samplesPerUtterance > 0;
 
     /// <summary>
+    /// Clears the accumulated sample counter after an externally triggered
+    /// boundary (for example a VAD endpoint), so the new utterance does not
+    /// immediately hit the time cap.
+    /// </summary>
+    public void ResetFed() => fed = 0;
+
+    /// <summary>
     /// The committed text of every utterance closed so far, to prepend to the
     /// current utterance's text so the display stays one growing transcript.
     /// Cached rather than rebuilt on read: it is read on every stream update,

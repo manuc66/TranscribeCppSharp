@@ -38,6 +38,16 @@ Options:
   `~/.config/TranscribeCppSharp/dictation.json` on Linux,
   `%APPDATA%\TranscribeCppSharp\dictation.json` on Windows).
 - `--no-history`: do not save finished dictations to the local history.
+- `--vad`: enable experimental Silero VAD endpointing with the curated
+  `silero-vad-v6.2` model (downloaded once, ~1.2 MB, cached).
+- `--vad-model PATH_OR_ALIAS`: same, with a specific VAD model file/alias.
+
+VAD endpointing is **off by default** and experimental: the pure timing policy
+and the native detector are tested, but the thresholds have not been tuned on a
+real microphone. When enabled, a detected end of speech closes the current
+utterance early; the time-based `--utterance` rotation stays as the hard
+maximum-length guard. The JSON `vad` section and hands-free auto-stop are not
+exposed yet (the policy supports them).
 
 Microphone and ffmpeg overrides follow the app's `TRANSCRIBE_MIC_*` /
 `TRANSCRIBE_FFMPEG` variables.
@@ -192,7 +202,10 @@ itself is a thin control layer and is not covered by headless UI tests yet.
   and the dictation controller orchestration with fake shortcut/engine/output
   (toggle/hold, cancellation, busy-during-finalisation, errors, pipeline errors,
   focused-app rules, vocabulary support, history save, model/language update,
-  dispose, startup warnings, arbitrary text/events/app ids).
+  dispose, startup warnings, arbitrary text/events/app ids), VAD endpoint policy
+  properties (start/end alternation, short-noise rejection, hangover, reset,
+  determinism) and a real Silero VAD detector run on `jfk.wav` plus appended
+  silence when the pinned model is present.
 - Portal sequence on KDE Wayland 1.21+ (from the earlier POC run): `Register`,
   `CreateSession` with both `handle_token` and `session_handle_token`,
   `BindShortcuts` returning response 0, and the tray reporting

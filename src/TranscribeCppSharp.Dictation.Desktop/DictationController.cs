@@ -16,6 +16,8 @@ internal sealed class DictationController : IDisposable
     private string? _language;
     private readonly bool _cpuOnly;
     private readonly int _utteranceSeconds;
+    private readonly bool _vadEnabled;
+    private readonly string? _vadModel;
     private readonly Action<string> _status;
     private readonly Func<Task<string>>? _parentWindowProvider;
     private readonly Action<DictationUiState, float>? _uiState;
@@ -72,6 +74,8 @@ internal sealed class DictationController : IDisposable
         _language = language;
         _cpuOnly = options.CpuOnly;
         _utteranceSeconds = options.UtteranceSeconds;
+        _vadEnabled = options.VadEnabled;
+        _vadModel = options.VadModel;
         _status = status;
         _parentWindowProvider = parentWindowProvider;
         _uiState = uiState;
@@ -254,7 +258,15 @@ internal sealed class DictationController : IDisposable
             {
                 _status("Loading model…");
                 _uiState?.Invoke(DictationUiState.Loading, 0f);
-                _engine = _engineLoader.Load(_modelPath, _cpuOnly);
+                _engine = _engineLoader.Load(
+                    _modelPath,
+                    _cpuOnly,
+                    new VadLoadSettings(_vadEnabled, _vadModel ?? DictationOptions.DefaultVadModel));
+                if (_engine.LoadWarning is { } vadWarning)
+                {
+                    _status(vadWarning);
+                }
+
                 VocabularyPlan vocabularyPlan = VocabularyPolicy.Decide(
                     _pipeline.Config.Vocabulary,
                     _engine.SupportsVocabulary);

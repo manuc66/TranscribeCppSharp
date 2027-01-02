@@ -66,8 +66,22 @@ internal sealed class ProcessTextInjector : ITextInjector
 
             using Process process = Process.Start(psi)
                 ?? throw new InvalidOperationException($"Could not start {_displayName}.");
-            process.StandardInput.Write(text);
-            process.StandardInput.Close();
+
+            try
+            {
+                process.StandardInput.Write(text);
+                process.StandardInput.Close();
+            }
+            catch (IOException)
+            {
+                // The tool exited before reading stdin (a failing or missing
+                // argument case). Fall through to its exit code/stderr, which
+                // carry the real reason instead of a broken-pipe message.
+            }
+            catch (InvalidOperationException)
+            {
+                // The process already exited and its stdin pipe is gone.
+            }
 
             if (!process.WaitForExit((int)_timeout.TotalMilliseconds))
             {
