@@ -74,6 +74,9 @@ internal sealed class FloatingVuWindow : Window
         SizeToContent = SizeToContent.WidthAndHeight;
         WindowStartupLocation = WindowStartupLocation.Manual;
         Background = Brushes.Transparent;
+        // Prevent the indicator from stealing focus from the target app before auto-paste.
+        ShowActivated = false;
+        Focusable = false;
         ToolTip.SetTip(this, "Glisser pour déplacer · icône = dicter · × = masquer vers le tray");
 
         var icon = new Image
@@ -281,6 +284,40 @@ internal sealed class FloatingVuWindow : Window
                 && point.Y < area.Bottom - 40;
         });
 
+    private void ApplyNoActivateHint()
+    {
+        // Best effort: avoid stealing focus from the app being dictated into.
+        // ShowActivated/Focusable are set in the constructor; on Windows we also
+        // set WS_EX_NOACTIVATE so clicks do not activate the window.
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        try
+        {
+            IPlatformHandle? handle = TryGetPlatformHandle();
+            if (handle is null || handle.Handle == IntPtr.Zero)
+            {
+                return;
+            }
+
+            const int gwlExStyle = -20;
+            const nint wsExNoActivate = 0x08000000;
+            nint style = GetWindowLongPtr(handle.Handle, gwlExStyle);
+            _ = SetWindowLongPtr(handle.Handle, gwlExStyle, style | wsExNoActivate);
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
+        {
+            // Non-Windows desktop or unexpected platform handle: ignore.
+        }
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
+    private static extern nint GetWindowLongPtr(IntPtr hWnd, int nIndex);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
+    private static extern nint SetWindowLongPtr(IntPtr hWnd, int nIndex, nint dwNewLong);
 }
 
 internal sealed class VuMeter : Control
