@@ -112,6 +112,7 @@ internal sealed class FakeEngineLoader : IDictationEngineLoader
     public List<string> Paths { get; } = [];
     public List<bool> CpuFlags { get; } = [];
     public List<FakeEngine> Engines { get; } = [];
+    public List<VadLoadSettings?> VadSettings { get; } = [];
     public Func<string, bool, FakeEngine> Factory { get; set; } = (_, _) => new FakeEngine();
     public ManualResetEventSlim? LoadGate { get; set; }
     public TaskCompletionSource? LoadEntered { get; set; }
@@ -120,6 +121,7 @@ internal sealed class FakeEngineLoader : IDictationEngineLoader
     {
         Paths.Add(modelPath);
         CpuFlags.Add(cpuOnly);
+        VadSettings.Add(vad);
         LoadEntered?.TrySetResult();
         LoadGate?.Wait(TimeSpan.FromSeconds(5));
         FakeEngine engine = Factory(modelPath, cpuOnly);
@@ -487,6 +489,38 @@ public class DictationControllerTests
             Assert.Equal(["OpenAI", "Manu"], engine.LastVocabulary);
             Assert.DoesNotContain(supported.Status.All, s => s.Contains("ignores", StringComparison.OrdinalIgnoreCase));
         }
+    }
+
+    [Fact]
+    public async Task VadConfigIsMergedIntoTheLoaderSettings()
+    {
+        var vad = new VadConfig(
+            Enabled: true,
+            Model: "vad-from-config.gguf",
+            Threshold: 0.4f,
+            MinSpeechMs: 100,
+            MinSilenceMs: 300,
+            HangoverMs: 40,
+            AutoStop: true);
+        var pipeline = new TextPipeline(
+            new TextPipelineConfig(1, new CleanupOptions(), [], []) { Vad = vad });
+        using var harness = new ControllerHarness(pipeline: pipeline);
+        FakeEngine engine = new();
+        harness.Loader.Factory = (_, _) => engine;
+
+        harness.Shortcut.RaisePress();
+
+        VadLoadSettings? settings = Assert.Single(harness.Loader.VadSettings);
+        Assert.NotNull(settings);
+        Assert.True(settings!.Enabled);
+        Assert.Equal("vad-from-config.gguf", settings.ModelSpec);
+        Assert.NotNull(settings.EndpointOptions);
+        Assert.True(settings.EndpointOptions!.AutoStop);
+        Assert.Equal(0.4f, settings.EndpointOptions.Threshold, 3);
+
+        Task<string> done = harness.Status.WaitForNext(s => s.StartsWith("Pasted", StringComparison.Ordinal));
+        engine.Complete("ok");
+        await done;
     }
 
     [Fact]

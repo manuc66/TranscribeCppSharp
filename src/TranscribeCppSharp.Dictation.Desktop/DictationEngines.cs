@@ -5,7 +5,7 @@ using TranscribeCppSharp.Models;
 namespace TranscribeCppSharp.Dictation.Desktop;
 
 /// <summary>VAD model loading settings for one dictation engine load.</summary>
-internal sealed record VadLoadSettings(bool Enabled, string ModelSpec);
+internal sealed record VadLoadSettings(bool Enabled, string ModelSpec, VadEndpointOptions? EndpointOptions = null);
 
 /// <summary>
 /// Loaded speech-to-text engine used by the controller for one model. Kept
@@ -77,7 +77,7 @@ internal sealed class NativeDictationEngineLoader : IDictationEngineLoader
                     vadSession,
                     info.FrameSamples,
                     info.SampleRate,
-                    new VadEndpointOptions());
+                    vad.EndpointOptions ?? new VadEndpointOptions());
             }
             catch (Exception ex) when (ex is TranscribeException or InvalidOperationException or DllNotFoundException or FileNotFoundException or IOException or UnauthorizedAccessException)
             {

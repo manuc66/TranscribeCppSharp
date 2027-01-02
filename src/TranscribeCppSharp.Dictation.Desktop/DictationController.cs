@@ -258,10 +258,15 @@ internal sealed class DictationController : IDisposable
             {
                 _status("Loading model…");
                 _uiState?.Invoke(DictationUiState.Loading, 0f);
+                VadConfig vadConfig = _pipeline.Config.Vad;
+                bool vadEnabled = _vadEnabled || vadConfig.Enabled;
+                string vadModelSpec = _vadModel
+                    ?? vadConfig.Model
+                    ?? DictationOptions.DefaultVadModel;
                 _engine = _engineLoader.Load(
                     _modelPath,
                     _cpuOnly,
-                    new VadLoadSettings(_vadEnabled, _vadModel ?? DictationOptions.DefaultVadModel));
+                    new VadLoadSettings(vadEnabled, vadModelSpec, vadConfig.ToEndpointOptions()));
                 if (_engine.LoadWarning is { } vadWarning)
                 {
                     _status(vadWarning);

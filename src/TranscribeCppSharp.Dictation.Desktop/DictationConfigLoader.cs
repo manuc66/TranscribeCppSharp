@@ -43,6 +43,7 @@ internal static class DictationConfigLoader
             var apps = new List<AppRuleSet>();
             var appIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var vocabulary = new List<string>();
+            var vad = new VadConfig();
 
             foreach (JsonProperty property in root.EnumerateObject())
             {
@@ -90,6 +91,13 @@ internal static class DictationConfigLoader
                         }
 
                         break;
+                    case "vad":
+                        if (!TryParseVad(property.Value, out vad, out error))
+                        {
+                            return false;
+                        }
+
+                        break;
                     default:
                         error = $"Unknown config property '{property.Name}'.";
                         return false;
@@ -99,6 +107,7 @@ internal static class DictationConfigLoader
             config = new TextPipelineConfig(version, cleanup, replacements, apps)
             {
                 Vocabulary = vocabulary,
+                Vad = vad,
             };
             return true;
         }
@@ -419,6 +428,139 @@ internal static class DictationConfigLoader
 
             vocabulary.Add(term);
             index++;
+        }
+
+        return true;
+    }
+
+    private static bool TryParseVad(JsonElement element, out VadConfig vad, out string? error)
+    {
+        vad = new VadConfig();
+        error = null;
+
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            error = "'vad' must be an object.";
+            return false;
+        }
+
+        bool enabled = false;
+        string? model = null;
+        double threshold = 0.5;
+        int minSpeechMs = 250;
+        int minSilenceMs = 700;
+        int hangoverMs = 120;
+        bool autoStop = false;
+
+        foreach (JsonProperty property in element.EnumerateObject())
+        {
+            switch (property.Name)
+            {
+                case "enabled":
+                    if (!TryGetBool(property.Value, "vad.enabled", out enabled, out error))
+                    {
+                        return false;
+                    }
+
+                    break;
+                case "model":
+                    if (property.Value.ValueKind == JsonValueKind.Null)
+                    {
+                        model = null;
+                        break;
+                    }
+
+                    if (!TryGetString(property.Value, "vad.model", out model, out error))
+                    {
+                        return false;
+                    }
+
+                    if (string.IsNullOrWhiteSpace(model))
+                    {
+                        error = "'vad.model' must not be empty; omit it for the curated default.";
+                        return false;
+                    }
+
+                    break;
+                case "threshold":
+                    if (!TryGetDouble(property.Value, "vad.threshold", out threshold, out error))
+                    {
+                        return false;
+                    }
+
+                    break;
+                case "minSpeechMs":
+                    if (!TryGetNonNegativeInt(property.Value, "vad.minSpeechMs", out minSpeechMs, out error))
+                    {
+                        return false;
+                    }
+
+                    break;
+                case "minSilenceMs":
+                    if (!TryGetNonNegativeInt(property.Value, "vad.minSilenceMs", out minSilenceMs, out error))
+                    {
+                        return false;
+                    }
+
+                    break;
+                case "hangoverMs":
+                    if (!TryGetNonNegativeInt(property.Value, "vad.hangoverMs", out hangoverMs, out error))
+                    {
+                        return false;
+                    }
+
+                    break;
+                case "autoStop":
+                    if (!TryGetBool(property.Value, "vad.autoStop", out autoStop, out error))
+                    {
+                        return false;
+                    }
+
+                    break;
+                default:
+                    error = $"vad: unknown property '{property.Name}'.";
+                    return false;
+            }
+        }
+
+        if (threshold is < 0 or > 1 || double.IsNaN(threshold))
+        {
+            error = "vad.threshold must be within [0, 1].";
+            return false;
+        }
+
+        vad = new VadConfig(
+            enabled,
+            model,
+            (float)threshold,
+            minSpeechMs,
+            minSilenceMs,
+            hangoverMs,
+            autoStop);
+        return true;
+    }
+
+    private static bool TryGetDouble(JsonElement element, string path, out double value, out string? error)
+    {
+        error = null;
+        if (element.ValueKind != JsonValueKind.Number || !element.TryGetDouble(out value))
+        {
+            value = 0;
+            error = $"'{path}' must be a number.";
+            return false;
+        }
+
+        return true;
+    }
+
+    private static bool TryGetNonNegativeInt(JsonElement element, string path, out int value, out string? error)
+    {
+        error = null;
+        if (element.ValueKind != JsonValueKind.Number || !element.TryGetInt32(out value) || value < 0)
+        {
+            value = 0;
+            error = $"'{path}' must be a non-negative integer.";
+            return false;
         }
 
         return true;

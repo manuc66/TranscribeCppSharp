@@ -43,6 +43,61 @@ public class DictationConfigTests
     }
 
     [Fact]
+    public void ParsesTheVadSection()
+    {
+        const string Json = """
+        {
+          "vad": {
+            "enabled": true,
+            "model": "custom-silero.gguf",
+            "threshold": 0.42,
+            "minSpeechMs": 120,
+            "minSilenceMs": 500,
+            "hangoverMs": 60,
+            "autoStop": true
+          }
+        }
+        """;
+
+        Assert.True(DictationConfigLoader.TryParse(Json, out TextPipelineConfig config, out string? error), error);
+        Assert.True(config.Vad.Enabled);
+        Assert.Equal("custom-silero.gguf", config.Vad.Model);
+        Assert.Equal(0.42f, config.Vad.Threshold, 3);
+        Assert.Equal(120, config.Vad.MinSpeechMs);
+        Assert.Equal(500, config.Vad.MinSilenceMs);
+        Assert.Equal(60, config.Vad.HangoverMs);
+        Assert.True(config.Vad.AutoStop);
+
+        var options = config.Vad.ToEndpointOptions();
+        Assert.True(options.AutoStop);
+        Assert.Equal(0.42f, options.Threshold, 3);
+    }
+
+    [Fact]
+    public void VadSectionDefaultsAreDisabled()
+    {
+        Assert.True(DictationConfigLoader.TryParse("{}", out TextPipelineConfig config, out _));
+        Assert.False(config.Vad.Enabled);
+        Assert.Null(config.Vad.Model);
+        Assert.False(config.Vad.AutoStop);
+    }
+
+    [Theory]
+    [InlineData("""{"vad": {"threshold": 1.5}}""")]
+    [InlineData("""{"vad": {"threshold": "high"}}""")]
+    [InlineData("""{"vad": {"minSilenceMs": -1}}""")]
+    [InlineData("""{"vad": {"minSpeechMs": "fast"}}""")]
+    [InlineData("""{"vad": {"enabled": "yes"}}""")]
+    [InlineData("""{"vad": {"unknown": 1}}""")]
+    [InlineData("""{"vad": []}""")]
+    [InlineData("""{"vad": {"model": "  "}}""")]
+    public void InvalidVadSectionIsRejected(string json)
+    {
+        Assert.False(DictationConfigLoader.TryParse(json, out _, out string? error));
+        Assert.False(string.IsNullOrWhiteSpace(error));
+    }
+
+    [Fact]
     public void DefaultsApplyWhenSectionsAreOmitted()
     {
         Assert.True(DictationConfigLoader.TryParse("{}", out TextPipelineConfig config, out _));

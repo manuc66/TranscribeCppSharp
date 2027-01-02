@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.RegularExpressions;
+using TranscribeCppSharp.Dictation.Vad;
 
 namespace TranscribeCppSharp.Dictation.Desktop;
 
@@ -16,6 +17,20 @@ internal sealed record CleanupOptions(
 /// <summary>Replacements that only apply when the focused application matches <see cref="AppId"/>.</summary>
 internal sealed record AppRuleSet(string AppId, IReadOnlyList<ReplacementRule> Replacements);
 
+/// <summary>Optional Silero VAD endpointing configuration (off by default).</summary>
+internal sealed record VadConfig(
+    bool Enabled = false,
+    string? Model = null,
+    float Threshold = 0.5f,
+    int MinSpeechMs = 250,
+    int MinSilenceMs = 700,
+    int HangoverMs = 120,
+    bool AutoStop = false)
+{
+    internal VadEndpointOptions ToEndpointOptions()
+        => new(Threshold, MinSpeechMs, MinSilenceMs, HangoverMs, AutoStop);
+}
+
 /// <summary>Validated dictation output config (version 1).</summary>
 internal sealed record TextPipelineConfig(
     int Version,
@@ -27,6 +42,9 @@ internal sealed record TextPipelineConfig(
 
     /// <summary>Custom terms for models that support <c>FeatureVocabulary</c>.</summary>
     internal IReadOnlyList<string> Vocabulary { get; init; } = [];
+
+    /// <summary>Live VAD endpointing settings; disabled unless configured.</summary>
+    internal VadConfig Vad { get; init; } = new();
 }
 
 /// <summary>Per-dictation context; <see cref="AppId"/> is null when unknown.</summary>

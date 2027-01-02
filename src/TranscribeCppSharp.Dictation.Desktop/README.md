@@ -44,10 +44,14 @@ Options:
 
 VAD endpointing is **off by default** and experimental: the pure timing policy
 and the native detector are tested, but the thresholds have not been tuned on a
-real microphone. When enabled, a detected end of speech closes the current
-utterance early; the time-based `--utterance` rotation stays as the hard
-maximum-length guard. The JSON `vad` section and hands-free auto-stop are not
-exposed yet (the policy supports them).
+real microphone. It can be enabled with `--vad` / `--vad-model` or with the
+JSON `vad` section (`enabled`, optional `model`, `threshold`, `minSpeechMs`,
+`minSilenceMs`, `hangoverMs`, `autoStop`); explicit CLI flags win for the
+enable/model choice, while thresholds come from the config file. When enabled,
+a detected end of speech closes the current utterance early; the time-based
+`--utterance` rotation stays as the hard maximum-length guard. `autoStop` ends
+the dictation after the VAD trailing silence (hands-free toggle mode only in
+practice).
 
 Microphone and ffmpeg overrides follow the app's `TRANSCRIBE_MIC_*` /
 `TRANSCRIBE_FFMPEG` variables.
@@ -118,7 +122,16 @@ an app id is supplied. Everything is deterministic (no network, no scripts).
   "apps": [
     { "appId": "code", "replacements": [ { "from": "TODO", "to": "TODO:" } ] }
   ],
-  "vocabulary": [ "OpenAI", "Manu" ]
+  "vocabulary": [ "OpenAI", "Manu" ],
+  "vad": {
+    "enabled": false,
+    "model": "silero-vad-v6.2",
+    "threshold": 0.5,
+    "minSpeechMs": 250,
+    "minSilenceMs": 700,
+    "hangoverMs": 120,
+    "autoStop": false
+  }
 }
 ```
 
