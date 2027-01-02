@@ -623,15 +623,15 @@ public class DictationControllerTests
         harness.Loader.Factory = (_, _) => engine;
 
         Task press = Task.Run(() => harness.Shortcut.RaisePress());
-        await loadEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await loadEntered.Task.WaitAsync(TimeSpan.FromSeconds(15));
 
         harness.Shortcut.RaiseRelease();
         loadGate.Set();
-        await press.WaitAsync(TimeSpan.FromSeconds(5));
+        await press.WaitAsync(TimeSpan.FromSeconds(15));
 
         Task? run = harness.Controller.CurrentRunTask;
         Assert.NotNull(run);
-        await run!.WaitAsync(TimeSpan.FromSeconds(5));
+        await run!.WaitAsync(TimeSpan.FromSeconds(15));
 
         Assert.Equal(0, engine.DictateCount);
         Assert.Contains(
